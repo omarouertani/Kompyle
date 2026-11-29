@@ -961,8 +961,9 @@ export default function AdaptPage() {
               />
             )}
 
-            {activeRightTab === "ats" && (
+            <div className={activeRightTab === "ats" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
               <ATSChecker
+                active={activeRightTab === "ats"}
                 cvData={profile.currentCV}
                 cvDisplayName={cvDisplayName}
                 cvVersionId={currentCvVersionId}
@@ -976,7 +977,7 @@ export default function AdaptPage() {
                   setActiveRightTab("cv");
                 }}
               />
-            )}
+            </div>
           </div>
         </SidebarInset>
       </SidebarProvider>

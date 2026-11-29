@@ -89,17 +89,18 @@ function skillSupported(skill: string, cvNorm: string): boolean {
 }
 
 /** Removes from skills[].items the skills the original CV does not support. */
-export function guardSkills(adapted: CVData, original: CVData, fixes: string[]): void {
+export function guardSkills(adapted: CVData, original: CVData, fixes: string[], allowedSkills: readonly string[] = []): void {
   const cvNorm = norm(cvTexts(original).join(" "));
+  const allowed = new Set(allowedSkills.map(norm));
   adapted.skills = adapted.skills.map((group, i) => {
     const items = group.items.split(",").map((s) => s.trim()).filter(Boolean);
     const kept = items.filter((item) => {
-      const ok = skillSupported(item, cvNorm);
+      const ok = allowed.has(norm(item)) || skillSupported(item, cvNorm);
       if (!ok) fixes.push(`removed unsupported skill "${item}"`);
       return ok;
     });
     // Never empty a group the user filled: fall back to the original items.
-    return { ...group, items: kept.length > 0 ? kept.join(", ") : original.skills[i]?.items ?? group.items };
+    return { ...group, items: kept.length > 0 ? kept.join(", ") : original.skills[i]?.items ?? "" };
   });
 }
 
@@ -110,7 +111,7 @@ export function guardSkills(adapted: CVData, original: CVData, fixes: string[]):
  * CV (invented metric) to the original wording, then removes unsupported
  * skills. Returns the list of corrections (logged by the route).
  */
-export function guardAdaptedCV(adapted: CVData, original: CVData, extraAllowed: number[] = []): string[] {
+export function guardAdaptedCV(adapted: CVData, original: CVData, extraAllowed: number[] = [], allowedSkills: readonly string[] = []): string[] {
   const fixes: string[] = [];
   const allowed = numberSet(cvTexts(original));
   for (const n of extraAllowed) allowed.add(String(n));
@@ -139,7 +140,7 @@ export function guardAdaptedCV(adapted: CVData, original: CVData, extraAllowed: 
       content: check(`customSections[${i}]`, c.content, original.customSections?.[i]?.content ?? c.content),
     }));
   }
-  guardSkills(adapted, original, fixes);
+  guardSkills(adapted, original, fixes, allowedSkills);
   return fixes;
 }
 

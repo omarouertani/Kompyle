@@ -16,7 +16,7 @@ import type { RequirementCategory, RequirementImportance, RequirementStatus } fr
  * Bump `version` whenever a number changes, so reports stay explainable.
  */
 export const HYBRID_SCORING = {
-  version: 1,
+  version: 2,
 
   importanceWeight: {
     critical: 3,

@@ -12,8 +12,11 @@ import {
   extractEducationRequirement,
   extractLanguageRequirements,
   extractYearsRequirement,
+  languageLevel,
   LANGUAGE_NAMES,
   locateInPosting,
+  matchesDegreeField,
+  meetsLanguageLevel,
   postingMentions,
   surfaceForm,
   type JdLine,
@@ -229,21 +232,26 @@ function educationRequirement(cv: CVData, segments: CvSegment[], lines: JdLine[]
   const wanted = extractEducationRequirement(lines);
   if (!wanted) return null;
   const eduSegments = segments.filter((s) => s.section === "education");
-  let best: { level: number; seg: CvSegment } | null = null;
-  for (const seg of eduSegments) {
-    const lvl = degreeLevel(seg.text)?.level ?? 0;
-    if (!best || lvl > best.level) best = { level: lvl, seg };
-  }
-  const status = !best ? "missing" : best.level >= wanted.level ? "matched" : "partial";
+  const candidates = cv.education.map((e) => {
+    const degree = stripHtml(e.degree).trim();
+    const text = [e.degree, e.institution].filter(Boolean).join(" — ");
+    const segment = eduSegments.find((s) => s.text === stripHtml(text).trim());
+    const level = degreeLevel(degree)?.level ?? 0;
+    const fieldMatches = !wanted.field || [wanted.field, ...(wanted.alternateFields ?? [])].some((field) => matchesDegreeField(degree, field));
+    const credit = Number(level >= wanted.level) + Number(fieldMatches);
+    return { segment, credit, level };
+  }).filter(({ segment }) => segment).sort((a, b) => b.credit - a.credit || b.level - a.level);
+  const best = candidates[0];
+  const status = !best ? "missing" : best.credit === 2 ? "matched" : "partial";
   return {
     id: "education-degree",
-    name: wanted.label,
+    name: wanted.field ? `${wanted.label} · ${[wanted.field, ...(wanted.alternateFields ?? [])].join(" / ")}` : wanted.label,
     category: "education",
     importance: wanted.importance,
     weight: requirementWeight(wanted.importance, "education"),
     status,
     matchType: status === "matched" ? "computed" : status === "partial" ? "partial" : "none",
-    cvEvidence: best ? [{ section: "education", location: best.seg.location, excerpt: excerptAround(best.seg.text, 0, 0) }] : [],
+    cvEvidence: best?.segment ? [{ section: "education", location: best.segment.location, excerpt: excerptAround(best.segment.text, 0, 0) }] : [],
     jdEvidence: wanted.evidence,
     source: "jd",
   };
@@ -253,19 +261,19 @@ function languageRequirements(cv: CVData, segments: CvSegment[], lines: JdLine[]
   const langSegments = segments.filter((s) => s.section === "languages");
   return extractLanguageRequirements(lines).map((l) => {
     const names = LANGUAGE_NAMES[l.language] ?? [l.surface];
-    const hit = langSegments.find((s) => names.some((n) => containsToken(s.text, n)));
-    const excerpt = hit
-      ? (cv.spokenLanguages ?? []).map((x) => stripHtml(x)).find((x) => names.some((n) => containsToken(x, n))) ?? hit.text
-      : "";
+    const entries = cv.spokenLanguages.map((x) => stripHtml(x)).filter((x) => names.some((n) => containsToken(x, n)));
+    const match = entries.find((x) => !l.level || meetsLanguageLevel(languageLevel(x), l.level));
+    const excerpt = match ?? entries[0];
+    const status = match ? "matched" : excerpt ? "partial" : "missing";
     return {
       id: `language-${l.language}`,
-      name: l.surface.charAt(0).toUpperCase() + l.surface.slice(1),
+      name: l.surface.charAt(0).toUpperCase() + l.surface.slice(1) + (l.explicitLevel ? ` (${l.level})` : ""),
       category: "language" as const,
       importance: l.importance,
       weight: requirementWeight(l.importance, "language"),
-      status: hit ? ("matched" as const) : ("missing" as const),
-      matchType: hit ? ("exact" as const) : ("none" as const),
-      cvEvidence: hit ? [{ section: "languages" as const, location: hit.location, excerpt }] : [],
+      status,
+      matchType: status === "matched" ? "exact" : status === "partial" ? "partial" : "none",
+      cvEvidence: excerpt ? [{ section: "languages", location: langSegments[0]?.location ?? "spokenLanguages", excerpt }] : [],
       jdEvidence: l.evidence,
       source: "jd" as const,
     };

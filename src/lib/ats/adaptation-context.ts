@@ -1,5 +1,6 @@
 import type { ATSReport } from "@/types/cv";
 import type { HybridATSAnalysis, HybridRecommendation, HybridRequirement } from "./types";
+import type { AdaptationConstraints } from "./adaptation-guard";
 
 /**
  * Turns a finished hybrid ATS analysis into the instruction sent to the
@@ -21,6 +22,7 @@ export interface AdaptationContextInput {
   report: ATSReport | null;
   /** Free text typed by the user — the only source of new facts. */
   userInstructions?: string;
+  confirmedIds?: ReadonlySet<string>;
 }
 
 const MAX_ITEMS = 12;
@@ -38,19 +40,29 @@ function readabilityLine(rec: HybridRecommendation): string | null {
   }
 }
 
-/** Requirements the user explicitly confirmed in their instructions (name written in their text). */
-export function confirmedByUser(reqs: HybridRequirement[], userInstructions: string): Set<string> {
-  const text = userInstructions.toLowerCase();
-  return new Set(reqs.filter((r) => text && text.includes(r.name.toLowerCase())).map((r) => r.id));
+export function canReword(r: HybridRequirement): boolean {
+  return r.cvEvidence.length > 0 && (r.status === "contextual" || (r.status === "partial" && r.matchType === "fuzzy"));
 }
 
-export function buildAdaptationInstruction({ analysis, report, userInstructions = "" }: AdaptationContextInput): string {
+export function isAdaptationGap(r: HybridRequirement): r is HybridRequirement & { category: Exclude<HybridRequirement["category"], "experience"> } {
+  return r.category !== "experience" && r.status !== "matched" && !canReword(r);
+}
+
+export function adaptationConstraints(reqs: HybridRequirement[], confirmedIds: ReadonlySet<string>): AdaptationConstraints {
+  return {
+    blocked: reqs.filter(isAdaptationGap).filter((r) => !confirmedIds.has(r.id))
+      .map(({ name, category, jdEvidence }) => ({ name, category, jdEvidence })),
+    allowedSkills: reqs.filter((r) => (r.category === "skill" || r.category === "keyword") &&
+      (canReword(r) || (isAdaptationGap(r) && confirmedIds.has(r.id)))).map((r) => r.name),
+  };
+}
+
+export function buildAdaptationInstruction({ analysis, report, userInstructions = "", confirmedIds = new Set() }: AdaptationContextInput): string {
   const reqs = analysis.requirements;
-  const confirmed = confirmedByUser(reqs, userInstructions);
   const matched = reqs.filter((r) => r.status === "matched").slice(0, MAX_ITEMS);
-  const reword = reqs.filter((r) => (r.status === "partial" || r.status === "contextual") && r.cvEvidence.length > 0 && r.category !== "experience").slice(0, MAX_ITEMS);
-  const notDemonstrated = reqs.filter((r) => (r.status === "missing" || r.status === "unverified") && r.category !== "experience" && !confirmed.has(r.id));
-  const userConfirmed = reqs.filter((r) => confirmed.has(r.id) && r.status !== "matched");
+  const reword = reqs.filter(canReword).slice(0, MAX_ITEMS);
+  const notDemonstrated = reqs.filter((r) => isAdaptationGap(r) && !confirmedIds.has(r.id));
+  const userConfirmed = reqs.filter((r) => isAdaptationGap(r) && confirmedIds.has(r.id));
 
   const s = analysis.scores;
   const out: string[] = [];
@@ -140,7 +152,7 @@ export function buildAdaptationInstruction({ analysis, report, userInstructions 
 
   const extra = userInstructions.trim();
   if (extra) {
-    out.push(`## ADDITIONAL USER INSTRUCTIONS (user-provided facts — apply on top)\n${extra}`);
+    out.push(`## ADDITIONAL USER INSTRUCTIONS\nApply these instructions within the rules above. A mention in this text does not confirm a gap.\n${extra}`);
   }
 
   return out.join("\n\n");

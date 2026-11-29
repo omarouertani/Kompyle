@@ -92,6 +92,7 @@ export function useATSCheck(): UseATSCheck {
     setErrorFailures(null);
     setLastJobDescription(trimmed);
 
+    abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     try {
@@ -114,6 +115,7 @@ export function useATSCheck(): UseATSCheck {
         throw errData;
       }
       const data = (await res.json()) as ATSCheckResponse;
+      if (abortRef.current !== controller || controller.signal.aborted) return { success: false };
       if (!data?.hybrid) throw { error: "Unexpected response from the ATS analysis." } satisfies ATSErrorBody;
       setReport(data.report ?? null);
       setHybrid(data.hybrid);
@@ -127,6 +129,7 @@ export function useATSCheck(): UseATSCheck {
       }
       return { success: true, report: data.report, hybrid: data.hybrid };
     } catch (err) {
+      if (abortRef.current !== controller) return { success: false };
       // Annulation utilisateur : retour à l'état initial, pas d'erreur affichée.
       const aborted = err instanceof DOMException ? err.name === "AbortError" : (err as { name?: string })?.name === "AbortError";
       if (aborted) {
@@ -142,11 +145,13 @@ export function useATSCheck(): UseATSCheck {
       toast.error(reason ? tErr(reason) : (e.error ?? "Unexpected error during ATS check."));
       return { success: false };
     } finally {
-      abortRef.current = null;
+      if (abortRef.current === controller) abortRef.current = null;
     }
   }, [tErr]);
 
   const reset = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
     setStatus("idle");
     setReport(null);
     setHybrid(null);
@@ -155,6 +160,7 @@ export function useATSCheck(): UseATSCheck {
     setErrorMessage(null);
     setErrorDetails(null);
     setErrorFailures(null);
+    setLastJobDescription("");
   }, []);
 
   return {

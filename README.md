@@ -131,11 +131,12 @@ Your profiles are kept (they live in the `pgdata` volume). After the update, a s
 - Export as **PDF**, **DOCX** (editable, signature included, generated in your browser) or **TXT** (to paste into an application form).
 
 ### ATS checker
-- **Two engines, reconciled.** A **deterministic engine** (built on [`@pranavraut033/ats-checker`](https://github.com/Pranavraut033/ats-checker) plus Kompyle's own French/English rules, no AI) checks every requirement of the posting against your CV: exact terms, synonyms (`k8s` → Kubernetes), other spellings, close typos, multi-word terms, years of experience, degree level, languages and certifications. The **AI audit** adds its contextual reading: equivalent experience, relevance, personalised advice.
+- **Two engines, reconciled.** The deterministic engine uses [`@pranavraut033/ats-checker`](https://github.com/Pranavraut033/ats-checker) and French and English rules to check skills, years of experience, degree level and field of study, language proficiency and certifications. The AI audit adds contextual matches, personalised advice and priority suggestions for requirements whose wording the rules leave ambiguous. Priority suggestions need a quote from the posting.
 - **Evidence for everything**: each requirement shows its status (*matched*, *partial*, *contextual*, *missing*, *unverified*), its importance (*critical*, *important*, *optional*, read from the posting), the exact excerpt of your CV and the line of the posting. An AI claim counts only if its quote is found in your CV; otherwise it is shown as *unverified*.
 - **Separate, explained scores**: hybrid, deterministic, AI contextual, requirement coverage, keyword coverage and ATS readability, with the calculation shown. Weights live in one file (`src/lib/ats/config.ts`); missing critical requirements cap the score and the AI can never lift it far above the evidence.
 - **Works without an API key**: the deterministic analysis runs on its own, and a failed AI call still returns it, marked as partial.
-- **Prioritised recommendations** (what, why, where, and whether it needs a fact only you can confirm), and **Adapt this CV**, which sends the whole analysis to the existing CV editing engine: proven requirements are highlighted, existing evidence is reworded with the posting's terms, gaps are never invented unless you confirm them (*I have it*).
+- **Prioritised recommendations** and **Adapt this CV**. Mark each gap you can confirm with *I have it* and use the instructions field to supply details. The server checks the edited CV for unsupported skills and additions matching unconfirmed gaps before applying it.
+- **Results stay available** when you switch tabs. Changing the selected CV version clears the audit.
 
 ### Export
 - **PDF**: vector PDF rendered on the server, identical to the canvas.
@@ -234,7 +235,7 @@ Without PostgreSQL the app still starts: only saving profiles is unavailable.
 | `npm run db:up` / `db:down` | Start / stop the PostgreSQL container (`docker compose up -d db`) |
 | `npm run db:seed` | Insert the fictional sample profile ([`scripts/seed_profiles.sql`](scripts/seed_profiles.sql)) |
 | `npm run ats:check` | Verify PDF and Word text extraction for all three templates in French and English |
-| `npm run ats:hybrid-check` | Verify the hybrid ATS engine: matching, weights, evidence, scoring, AI/deterministic reconciliation, engine failures and the hand-off to CV adaptation (simulated AI, no network) |
+| `npm run ats:hybrid-check` | Verify ATS matching, posting priorities, language levels, degree fields, scoring, engine failures, and the CV adaptation safeguards (simulated AI, no network) |
 | `npm run facts:check` | Verify the anti-hallucination guards: invented figures and unsupported skills never reach the adapted CV or the cover letter |
 | `npm run letter:check` | Verify the cover letter PDF, DOCX and TXT exports for the three layouts |
 | `npm run import:check` | Verify CV import without AI: two-column PDF reading, link URLs, contact recovery, section mapping, missing-line detection |
@@ -293,7 +294,7 @@ src/
 │                          CV language (cv-i18n), experience-years guard, releases,
 │                          skill levels, DOCX export, database access
 │  └─ ats/                 Hybrid ATS engine: deterministic engine, posting parser,
-│                          matching, scoring config, AI reconciliation, adaptation context
+│                          matching, scoring, AI reconciliation, adaptation context and safeguards
 ├─ schemas/                Zod schemas for CV, cover letter and ATS results
 └─ hooks/                  Profile manager, AI submission, outside-click dismiss
 messages/                  en.json / fr.json (UI, CV labels, guided tour)
