@@ -15,6 +15,7 @@ export type BlockPos = {
   page?: number;
   /** Échelle de police appliquée au contenu (resize diagonal). */
   fontScale?: number;
+  contentScale?: number;
   /** Bloc verrouillé : ni drag ni resize. */
   locked?: boolean;
   /** Identifiant de groupe : les blocs partageant un groupId se déplacent et

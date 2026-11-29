@@ -4,7 +4,7 @@ import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import type { CVData, CVLang, CoverLetterData } from "@/types/cv";
 import { isCVLang } from "@/lib/cv-i18n";
 import { isSampleCV } from "@/lib/cv-import/apply";
-import { defaultLayout, normalizeTemplate, switchCVTemplate } from "@/lib/cv-layout";
+import { currentTemplateData, defaultLayout, normalizeTemplate, switchCVTemplate } from "@/lib/cv-layout";
 import { DEFAULT_TEMPLATE } from "@/lib/cv-templates";
 import { mockCV } from "@/lib/mock-cv";
 import { getModelName, DEFAULT_MODEL } from "@/lib/ai-models";
@@ -203,7 +203,7 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
   const loadRow = useCallback((row: { cv_data: CVData; template: string; id: string; cover_letter?: CoverLetterData | null }) => {
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
     isInitialLoad.current = true;
-    const cv = injectIds(row.cv_data);
+    const cv = injectIds(currentTemplateData(row.cv_data, row.template));
     setCurrentCV(cv);
     setSelectedTemplate(normalizeTemplate(row.template));
     setCoverLetterData(row.cover_letter ?? null);
@@ -292,8 +292,8 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
         try {
           const { adaptedCV, originalCV: origCV, profile, template: pendingTemplate, model: pendingModel } = JSON.parse(pending);
           pendingProfile = profile;
-          setCurrentCV(adaptedCV);
-          setOriginalCV(origCV);
+          setCurrentCV(currentTemplateData(adaptedCV, pendingTemplate));
+          setOriginalCV(origCV ? currentTemplateData(origCV, pendingTemplate) : null);
           setIsAdapted(true);
           const template = normalizeTemplate(pendingTemplate);
           setSelectedTemplate(template);
@@ -521,10 +521,10 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
         // l'adaptation (même langue, figé), sinon on retombe sur le CV parent
         // courant pour les anciennes adaptations sans snapshot.
         if (row.original_cv) {
-          setOriginalCV(injectIds(row.original_cv));
+          setOriginalCV(injectIds(currentTemplateData(row.original_cv, row.template)));
         } else {
           const main = allRows.find((r) => r.id === row.parent_id);
-          setOriginalCV(main ? injectIds(main.cv_data) : null);
+          setOriginalCV(main ? injectIds(currentTemplateData(main.cv_data, main.template)) : null);
         }
         setIsAdapted(true);
       } else {

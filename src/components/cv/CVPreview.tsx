@@ -1,14 +1,14 @@
 "use client";
 
-import React, { useState, useMemo, useCallback, useSyncExternalStore, useEffect, useRef } from "react";
+import React, { useState, useCallback, useSyncExternalStore, useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import CVInteractiveCanvas from "./CVInteractiveCanvas";
 import { AIProgressOverlay } from "./AIProgress";
 import { Spinner } from "@/components/ui/motion";
 import { DownloadMenu } from "./DownloadMenu";
 import type { CVData } from "@/types/cv";
-import { normalizeTemplate, switchCVTemplate } from "@/lib/cv-layout";
-import { TEMPLATES, isCollectionTemplate } from "@/lib/cv-templates";
+import { normalizeTemplate } from "@/lib/cv-layout";
+import { TEMPLATES } from "@/lib/cv-templates";
 import { TemplateThumbnail } from "./TemplateThumbnail";
 import { safeFileName, stripHtml } from "@/utils/strip-html";
 import { LayoutPanelLeft, History, AlertTriangle, LayoutTemplate, Trash2, ShieldCheck, Info, PenLine, Eye } from "@/components/icons";
@@ -173,15 +173,9 @@ export default function CVPreview({
   const isAdaptedVersion = !!currentProfileId && currentProfileId !== mainProfileId;
   const selectedVersionName = stripHtml(versions.find((v) => v.id === currentProfileId)?.name ?? "");
 
-  // Template normalisé : les anciennes lignes "chaima" → "modern".
+  // Older profiles open in the default collection template.
   const tpl = normalizeTemplate(template);
   const TEMPLATE_OPTIONS = TEMPLATES.map((tp) => ({ id: tp.id, label: t(`template_${tp.id}`) }));
-  const [previewTemplate, setPreviewTemplate] = useState<string | null>(null);
-  const converted = useMemo(() => previewTemplate ? switchCVTemplate(data, tpl, previewTemplate) : null,
-    [data, tpl, previewTemplate]);
-  const preview = useServerPdfUrl(converted, previewTemplate ?? tpl, !!converted);
-  const isLegacy = !isCollectionTemplate(tpl);
-
   const handleCanvasChange = (newData: CVData) => {
     if (onChange) onChange(newData);
   };
@@ -279,19 +273,6 @@ export default function CVPreview({
         </AlertDialogContent>
       </AlertDialog>
       {/* Confirmation de suppression d'un CV adapté (thème de l'app) */}
-      <AlertDialog open={!!previewTemplate} onOpenChange={open => { if (!open) setPreviewTemplate(null); }}>
-        <AlertDialogContent className="max-w-2xl">
-          <AlertDialogTitle>{previewTemplate && t("conversion_title", { name: t(`template_${previewTemplate}`) })}</AlertDialogTitle>
-          <AlertDialogDescription>{t("conversion_desc")}</AlertDialogDescription>
-          <div className="flex h-[55vh] flex-col">
-            {preview.loading || preview.url ? <PdfIframe url={preview.url} loading={preview.loading} /> : t("preview_failed")}
-          </div>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
-            <AlertDialogAction disabled={preview.loading || !preview.url} onClick={() => previewTemplate && onTemplateChange(previewTemplate)}>{t("apply_template")}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
       <ConfirmDialog
         open={confirmDeleteVersion}
         onOpenChange={setConfirmDeleteVersion}
@@ -337,7 +318,7 @@ export default function CVPreview({
 
           {/* Mise en page : modèle + format */}
           {/* Sélecteur de Template (dropdown, comme le choix de modèle IA) */}
-          <Select value={tpl} onValueChange={(val) => val && (isLegacy ? setPreviewTemplate(val) : onTemplateChange(val))}>
+          <Select value={tpl} onValueChange={(val) => val && onTemplateChange(val)}>
             <SelectTrigger className={cn(SELECT_TRIGGER, "w-[150px]")} title={t("label_template")}>
               <LayoutTemplate size={13} className="text-primary shrink-0" />
               <SelectValue>{t(`template_${tpl}`)}</SelectValue>

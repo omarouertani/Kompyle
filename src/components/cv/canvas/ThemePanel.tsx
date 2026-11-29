@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { toolbarPill } from "./toolbar-styles";
 import { PHOTO_BORDER_WIDTHS, DEFAULT_PHOTO_BORDER_WIDTH } from "@/lib/photo-frame";
+import { ITEM_SEPARATORS, separatorSpec } from "@/lib/item-separator";
 
 const PRESETS = [
   { name: "preset_amber", primary: "#fbbf24", sidebarBg: "#f4f4f5", textColor: "#27272a" },
@@ -502,6 +503,47 @@ export function ThemePanel({ theme, onThemeChange, compact = false }: ThemePanel
                 swatches={QUICK_SWATCHES.accent}
                 onChange={(v) => onThemeChange({ photoBorderColor: v })}
               />
+            </div>
+          </Section>
+
+          {/* Séparateur entre expériences (optionnel, purement graphique) */}
+          <Section title={t("separator")}>
+            <div className="flex flex-col gap-2">
+              <div className="grid grid-cols-3 gap-2">
+                {ITEM_SEPARATORS.map((value) => {
+                  const active = (theme.itemSeparator ?? "none") === value;
+                  const spec = separatorSpec({ ...theme, itemSeparator: value }, "#1f2d3d");
+                  const line = spec && {
+                    width: spec.width === "100%" ? "100%" : 14,
+                    borderTop: `${Math.max(1, spec.thickness * 1.5)}px ${spec.style} ${spec.color}`,
+                  };
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => onThemeChange({ itemSeparator: value }, { reflow: true })}
+                      className={cn(
+                        "flex flex-col items-center gap-1.5 px-2 py-2.5 rounded-xl border transition-all",
+                        active ? "border-primary bg-primary/5 text-foreground shadow-sm" : "border-border/60 bg-card hover:border-border hover:bg-muted/40 text-muted-foreground"
+                      )}
+                      title={t(`sep_${value}`)}
+                    >
+                      <span className="flex h-6 w-full flex-col justify-center gap-[2px] rounded-md bg-white px-1.5">
+                        {line ? (
+                          <>
+                            <span className="block" style={line} />
+                            {spec.double && <span className="block" style={line} />}
+                          </>
+                        ) : (
+                          <span className="block text-center text-[9px] text-zinc-400">—</span>
+                        )}
+                      </span>
+                      <span className="text-[9px] font-medium">{t(`sep_${value}`)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="text-[10px] text-muted-foreground">{t("separator_hint")}</span>
             </div>
           </Section>
 

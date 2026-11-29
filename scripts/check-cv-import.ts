@@ -91,7 +91,8 @@ async function datesRightPdf() {
 async function main() {
   // 1. Deux colonnes
   const pdf = await twoColumnPdf();
-  const { text, links } = await readPdfLayout(pdf.slice());
+  const { text, links, pageCount } = await readPdfLayout(pdf.slice());
+  assert.equal(pageCount, 1);
   const full = appendLinks(text, links);
   const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
   const idx = (s: string) => lines.findIndex((l) => l.includes(s));

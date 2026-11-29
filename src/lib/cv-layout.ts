@@ -91,10 +91,7 @@ export function canadianLayout(): CVLayout {
 /** Initial document order for the gallery, independent of the legacy engines. */
 export function layoutForTemplate(template: string): CVLayout {
   const def = getTemplateDef(template);
-  if (!isCollectionTemplate(template)) {
-    return isCanadianTemplate(template) ? canadianLayout() : { ...defaultLayout(), theme: { ...def.theme } };
-  }
-  const main = template === "aurore"
+  const main = def.id === "aurore"
     ? ["summary", "education", "projects", "skills", "experience"]
     : ["summary", "experience", "skills", "education", "projects"];
   return { pages: [{ sidebar: [], main: [...main, "languages", "certifications", "interests"] }], theme: { ...def.theme } };
@@ -140,6 +137,11 @@ export function migrateLayoutForTemplate(data: CVData, template: string): CVData
   };
 }
 
+/** Convert retired CV templates when loading an existing profile or export. */
+export function currentTemplateData(data: CVData, template: string): CVData {
+  return isCollectionTemplate(template) ? data : switchCVTemplate(data, template, DEFAULT_TEMPLATE);
+}
+
 export function switchCVTemplate(data: CVData, from: string, to: string): CVData {
   const migrated = migrateLayoutForTemplate(data, to);
   const layout = migrated.layout ?? layoutForTemplate(to);
@@ -151,6 +153,28 @@ export function switchCVTemplate(data: CVData, from: string, to: string): CVData
     useAbsolutePositioning: undefined,
     autoPaginated: false,
   } };
+}
+
+/** Re-measure automatic layouts when the portrait changes the header width.
+ * In a manually positioned CV only the header's photo clearance changes. */
+export function withProfilePhoto(data: CVData, photo: string): CVData {
+  const next = { ...data, personalInfo: { ...data.personalInfo, photo } };
+  const layout = data.layout;
+  if (!layout?.absolutePositions || Boolean(photo) === Boolean(data.personalInfo.photo)) return next;
+  if (layout.autoPaginated) {
+    return { ...next, layout: { ...layout, freeElements: bakeFreeElementPositions(layout), absolutePositions: undefined } };
+  }
+  const positions = { ...layout.absolutePositions };
+  const portrait = getDefaultPhotoPosition(DEFAULT_TEMPLATE, layout.sidebarWidth, getPageDims(layout).widthPt);
+  for (const id of ["name", "role", "contactLine"]) {
+    const pos = positions[id];
+    if (!pos?.w) continue;
+    const available = Math.max(1, portrait.x - pos.x - 12);
+    if (photo && pos.w > available) positions[id] = { ...pos, w: available };
+    if (!photo && pos.w === available) positions[id] = { ...pos, w: 547 };
+  }
+  delete positions.photo;
+  return { ...next, layout: { ...layout, absolutePositions: positions } };
 }
 
 /** Page de layout vide (pour l'ajout de page en Phase C). */
@@ -318,11 +342,13 @@ export function estimateAbsolutePageHeightPt(
   return maxBottom + 20;
 }
 
-/** Position photo alignée sur le mode colonnes (sidebar, pas coin haut-droit). */
+/** Portrait position in page coordinates (pt). */
 export function getDefaultPhotoPosition(
   template: string,
-  sidebarWidth = DEFAULT_SIDEBAR_WIDTH
+  sidebarWidth = DEFAULT_SIDEBAR_WIDTH,
+  pageWidth = getPageDims().widthPt,
 ): { x: number; y: number; w: number } {
+  if (isCollectionTemplate(template)) return { x: pageWidth - 24 - 64, y: 14, w: 64 };
   if (isModernTemplate(template)) {
     return { x: 40, y: 24, w: 65 };
   }
@@ -354,10 +380,14 @@ export function computeDefaultPositions(template: string, data: CVData): Record<
 
   // Default header heights — alignés sur le rendu colonnes / PDF
   if (isCanadian) {
-    // En-tête minimaliste : nom + titre + ligne de coordonnées (pas de photo).
-    positions["name"] = { x: CANADIAN_X, y: 12, w: CANADIAN_W };
-    positions["role"] = { x: CANADIAN_X, y: 44, w: CANADIAN_W };
-    positions["contactLine"] = { x: CANADIAN_X, y: 64, w: CANADIAN_W };
+    const photo = data.personalInfo.photo && isCollectionTemplate(template)
+      ? getDefaultPhotoPosition(template, sidebarWidth, getPageDims(layout).widthPt)
+      : undefined;
+    if (photo) positions.photo = photo;
+    const headerWidth = photo ? photo.x - CANADIAN_X - 12 : CANADIAN_W;
+    positions["name"] = { x: CANADIAN_X, y: 12, w: headerWidth };
+    positions["role"] = { x: CANADIAN_X, y: 44, w: headerWidth };
+    positions["contactLine"] = { x: CANADIAN_X, y: 64, w: headerWidth };
   } else if (isChaima) {
     positions["photo"] = getDefaultPhotoPosition("modern", sidebarWidth);
     positions["name"] = { x: 200, y: 20, w: 370 };
@@ -638,10 +668,11 @@ export function getColumnSections(layout: CVLayout): { sidebar: string[]; main: 
 export function computePaginatedFlow(
   template: string,
   data: CVData,
-  measureHeightPt: (blockId: string) => number | null
-): { positions: Record<string, { x: number; y: number; w: number; h?: number; page: number }>; pageCount: number } {
+  measureHeightPt: (blockId: string) => number | null,
+  fitSinglePage = false,
+): { positions: Record<string, { x: number; y: number; w: number; h?: number; page: number; contentScale?: number }>; pageCount: number } {
   const base = computeDefaultPositions(template, data);
-  const positions: Record<string, { x: number; y: number; w: number; h?: number; page: number }> = {};
+  const positions: Record<string, { x: number; y: number; w: number; h?: number; page: number; contentScale?: number }> = {};
   for (const [k, v] of Object.entries(base)) positions[k] = { ...v, page: 0 };
 
   const isChaima = isModernTemplate(template);
@@ -665,10 +696,17 @@ export function computePaginatedFlow(
 
   // En-tête (page 0 uniquement) : empilé par hauteur mesurée.
   let headerY = positions["name"]?.y ?? (isChaima ? 20 : 12);
-  for (const id of getHeaderStackIds(isCanadian)) {
-    if (!positions[id]) continue;
-    positions[id] = { ...positions[id], y: Math.round(headerY), h: undefined, page: 0 };
-    headerY += (measureHeightPt(id) ?? 16) + 3;
+  const header = getHeaderStackIds(isCanadian).filter(id => positions[id])
+    .map(id => ({ id, height: (measureHeightPt(id) ?? 16) + 3 }));
+  const headerHeight = header.reduce((total, block) => total + block.height, 0);
+  const headerScale = fitSinglePage && headerHeight > 0
+    ? Math.min(1, (PAGE_BOTTOM / 2 - headerY) / headerHeight)
+    : 1;
+  for (const { id, height } of header) {
+    positions[id] = { ...positions[id], y: Math.round(headerY), h: undefined, page: 0,
+      ...(headerScale < 1 ? { contentScale: headerScale } : {}),
+    };
+    headerY += height * headerScale;
   }
   if (positions["photo"]) positions["photo"].page = 0;
   const starts = firstPageColumnStarts(template, data, positions, headerY, FIRST_START);
@@ -710,7 +748,10 @@ export function computePaginatedFlow(
       sectionGap = best;
     }
 
-    const fitsOnePage = columnHeight(sectionGap) <= capacityFirst + OVERFLOW_TOL;
+    const height = columnHeight(sectionGap);
+    const fitsOnePage = height <= capacityFirst + OVERFLOW_TOL;
+    // Preserve the entire column of a dense one-page original, including its gaps.
+    const scale = fitSinglePage && !fitsOnePage ? Math.min(1, capacityFirst / height) : 1;
 
     let page = 0;
     let y = firstStart;
@@ -721,7 +762,7 @@ export function computePaginatedFlow(
       const gb = gapBefore(i, sectionGap);
 
       // Saut de page uniquement si la colonne ne tient PAS sur une page.
-      if (!fitsOnePage) {
+      if (!fitsOnePage && !fitSinglePage) {
         const isTitle = b.id.startsWith("title_");
         // Anti-orphelin : un titre entraîne le bloc suivant sur la même page.
         let needed = gb + b.h;
@@ -736,9 +777,11 @@ export function computePaginatedFlow(
         }
       }
 
-      y += gb;
-      positions[b.id] = { ...positions[b.id], y: Math.round(y), h: undefined, page };
-      y += b.h;
+      y += gb * scale;
+      positions[b.id] = { ...positions[b.id], y: Math.round(y), h: undefined, page,
+        ...(scale < 1 ? { contentScale: scale } : {}),
+      };
+      y += b.h * scale;
     }
     maxPage = Math.max(maxPage, page);
   };

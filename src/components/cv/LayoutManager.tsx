@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import React from "react";
+import React, { useState } from "react";
 import type { CVData, LayoutPage } from "@/types/cv";
 import {
   defaultLayout,
@@ -14,6 +14,17 @@ import {
   dedupePages,
 } from "@/lib/cv-layout";
 import { stripHtml } from "@/utils/strip-html";
+import { cvDocText, cvLanguage } from "@/lib/cv-i18n";
+import {
+  LANGUAGE_LEVELS,
+  formatLanguage,
+  insertSectionInOrder,
+  isPromptedSection,
+  isSectionEmpty,
+  languageSuggestions,
+  withFirstEntry,
+  type LanguageLevel,
+} from "@/lib/section-entry";
 import { Eye, EyeOff, Trash2, SquarePlus } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -31,6 +42,9 @@ export default function LayoutManager({
   onChange: (data: CVData) => void;
 }) {
   const tu = useTranslations("UI");
+  const tf = useTranslations("CanvasFields");
+  // Section vide en attente de son premier élément (formulaire ouvert sous la ligne).
+  const [pending, setPending] = useState<string | null>(null);
   const layout = data.layout ?? defaultLayout();
   const pages: LayoutPage[] = layout.pages.length > 0 ? layout.pages : [emptyLayoutPage()];
 
@@ -58,12 +72,20 @@ export default function LayoutManager({
   const SIDEBAR_SECTIONS = new Set(["contact", "skills", "languages", "education", "certifications", "interests"]);
   const hasSidebar = pages.some((p) => p.sidebar.length > 0);
 
-  const show = (id: string) => {
+  // Réaffichage à la place naturelle de la section (ordre standard d'un CV) ;
+  // le canvas ré-empile ensuite les blocs à partir de leurs hauteurs mesurées.
+  const showWith = (id: string, next: CVData) => {
     const toSidebar = hasSidebar && SIDEBAR_SECTIONS.has(id);
-    const first = toSidebar
-      ? { ...pages[0], sidebar: [...pages[0].sidebar, id] }
-      : { ...pages[0], main: [...pages[0].main, id] };
-    commitPages([first, ...pages.slice(1)]);
+    const nextPages = dedupePages(insertSectionInOrder(pages, id, toSidebar));
+    onChange({ ...next, layout: { ...layout, pages: nextPages } });
+  };
+
+  const show = (id: string) => {
+    if (!isSectionEmpty(data, id)) return showWith(id, data);
+    // Section vide : on demande son premier élément (langue + niveau, texte)
+    // ou on ajoute un élément vierge éditable directement sur le canvas.
+    if (isPromptedSection(id)) return setPending(id);
+    showWith(id, withFirstEntry(data, id));
   };
 
   // Sections affichées dans le panneau : built-in + customs, visibles d'abord
@@ -81,7 +103,7 @@ export default function LayoutManager({
           <div
             key={id}
             className={cn(
-              "flex items-center gap-1 rounded-lg border border-border/60 bg-card px-2 py-1 transition-opacity",
+              "flex flex-wrap items-center gap-1 rounded-lg border border-border/60 bg-card px-2 py-1 transition-opacity",
               !isVisible && "opacity-55"
             )}
           >
@@ -98,7 +120,7 @@ export default function LayoutManager({
               className="size-6 text-muted-foreground"
               title={isVisible ? tu("hide") : tu("show")}
               aria-label={isVisible ? tu("hide") : tu("show")}
-              onClick={() => (isVisible ? hide(id) : show(id))}
+              onClick={() => (isVisible ? hide(id) : pending === id ? setPending(null) : show(id))}
             >
               {isVisible ? <Eye size={12} /> : <EyeOff size={12} />}
             </Button>
@@ -114,6 +136,18 @@ export default function LayoutManager({
                 <Trash2 size={12} />
               </Button>
             )}
+            {pending === id && (
+              <FirstEntryForm
+                sectionId={id}
+                data={data}
+                placeholder={id === "languages" ? "" : tf(id as "certifications" | "interests")}
+                onCancel={() => setPending(null)}
+                onSubmit={(text) => {
+                  setPending(null);
+                  showWith(id, withFirstEntry(data, id, text));
+                }}
+              />
+            )}
           </div>
         );
       })}
@@ -127,5 +161,77 @@ export default function LayoutManager({
         <SquarePlus size={13} /> {tu("add_custom_section")}
       </Button>
     </div>
+  );
+}
+
+/** Premier élément d'une section vide : langue + niveau (CECRL) ou texte libre.
+ *  Le texte inséré suit la langue du CV, pas celle de l'interface. */
+function FirstEntryForm({
+  sectionId,
+  data,
+  placeholder,
+  onSubmit,
+  onCancel,
+}: {
+  sectionId: string;
+  data: CVData;
+  placeholder: string;
+  onSubmit: (text: string) => void;
+  onCancel: () => void;
+}) {
+  const tu = useTranslations("UI");
+  const lang = cvLanguage(data);
+  const doc = cvDocText(lang);
+  const [text, setText] = useState("");
+  const [level, setLevel] = useState<LanguageLevel>("c1");
+  const isLanguage = sectionId === "languages";
+  const value = text.trim();
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (value) onSubmit(isLanguage ? formatLanguage(lang, value, level) : value);
+  };
+  const field = "h-7 min-w-0 rounded-md border border-border/70 bg-input-bg px-2 text-xs focus:border-ring/40 focus:outline-none";
+  return (
+    <form onSubmit={submit} className="basis-full flex flex-col gap-1.5 border-t border-border/50 mt-1 pt-2 pb-1">
+      <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{tu("entry_title")}</span>
+      {isLanguage ? (
+        <div className="flex gap-1.5">
+          <input
+            autoFocus
+            list="kompyle-language-suggestions"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={tu("entry_language")}
+            aria-label={tu("entry_language")}
+            className={cn(field, "flex-1")}
+          />
+          <datalist id="kompyle-language-suggestions">
+            {languageSuggestions(lang).map((n) => <option key={n} value={n} />)}
+          </datalist>
+          <select
+            value={level}
+            onChange={(e) => setLevel(e.target.value as LanguageLevel)}
+            aria-label={tu("entry_level")}
+            title={tu("entry_level")}
+            className={cn(field, "w-[132px]")}
+          >
+            {LANGUAGE_LEVELS.map((l) => <option key={l} value={l}>{doc.language_levels[l]}</option>)}
+          </select>
+        </div>
+      ) : (
+        <input
+          autoFocus
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={placeholder}
+          aria-label={tu("entry_text")}
+          className={field}
+        />
+      )}
+      <div className="flex justify-end gap-1.5">
+        <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={onCancel}>{tu("entry_cancel")}</Button>
+        <Button type="submit" size="sm" className="h-7 text-xs" disabled={!value}>{tu("entry_add")}</Button>
+      </div>
+    </form>
   );
 }

@@ -101,3 +101,39 @@ export function bakeFreeElementPositions(layout: CVLayout): FreeElement[] | unde
     return { ...el, x: p.x, y: p.y, w: p.w ?? el.w, h: p.h ?? el.h, page: p.page ?? 0, z: p.z, hidden: p.hidden };
   });
 }
+
+type Box = { x: number; y: number; w: number; h: number };
+
+/**
+ * Place a new element of size `w`×`h` in the first empty area of the visible
+ * part of the page (`fromY`..`toY`, pt), scanning top to bottom and trying the
+ * centre, then the left and right margins. Nothing free → centre of the
+ * visible area, so the element is always in view.
+ */
+export function findFreeSpot(
+  occupied: Box[],
+  w: number,
+  h: number,
+  page: { width: number; height: number },
+  fromY: number,
+  toY: number,
+  margin = 24,
+  gap = 6,
+): { x: number; y: number } {
+  const xs = [(page.width - w) / 2, margin, page.width - w - margin].map((x) => Math.max(0, Math.round(x)));
+  const hits = (x: number, y: number) =>
+    occupied.some((b) => x < b.x + b.w + gap && x + w + gap > b.x && y < b.y + b.h + gap && y + h + gap > b.y);
+  const scan = (from: number, to: number) => {
+    const top = Math.max(margin / 2, from + 12);
+    const bottom = Math.min(page.height - margin / 2, to - 12);
+    for (let y = top; y + h <= bottom; y += 6) {
+      for (const x of xs) if (!hits(x, y)) return { x, y: Math.round(y) };
+    }
+    return null;
+  };
+  // Visible area first, then anywhere on the page.
+  const spot = scan(fromY, toY) ?? scan(0, page.height);
+  if (spot) return spot;
+  const y = Math.max(0, Math.min(page.height - h, (fromY + toY - h) / 2));
+  return { x: xs[0], y: Math.round(y) };
+}

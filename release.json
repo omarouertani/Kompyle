@@ -3,6 +3,15 @@
   "repository": "omarouertani/Kompyle",
   "releases": [
     {
+      "version": "0.3.1",
+      "date": "2026-11-29",
+      "type": "fix",
+      "summary": {
+        "fr": "Éditeur de CV et de lettre plus fiable : photo de profil, dates alignées, séparateurs, compétences compactes, sections et éléments insérés bien placés, lettre identique au PDF, et adaptation IA sans chiffres ni compétences inventés.",
+        "en": "More reliable CV and letter editor: profile photo, aligned dates, separators, compact skills, well-placed sections and inserted elements, letter identical to its PDF, and AI adaptation without invented figures or skills."
+      }
+    },
+    {
       "version": "0.3.0",
       "date": "2026-11-29",
       "type": "feature",

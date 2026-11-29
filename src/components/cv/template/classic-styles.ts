@@ -1,3 +1,4 @@
+import { SKILL_BAR_WIDTH } from "@/lib/skill-layout";
 import { StyleSheet } from "@/components/pdf-primitives";
 import type { CVTheme } from "@/types/cv";
 
@@ -186,7 +187,7 @@ export const getStyles = (theme?: CVTheme, sidebarWidth = 165, variant: CVTempla
       lineHeight: lh,
     },
     skillBarTrack: {
-      width: 36,
+      width: SKILL_BAR_WIDTH,
       height: 2.5,
       borderRadius: 1.25,
       backgroundColor: "#e4e4e7",

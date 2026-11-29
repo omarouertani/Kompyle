@@ -1,22 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import React from "react";
 import { renderToBuffer, type DocumentProps } from "@react-pdf/renderer";
-import CVTemplate from "@/components/cv/CVTemplate";
-import CVTemplateModern from "@/components/cv/CVTemplateModern";
 import CVTemplateCanadian from "@/components/cv/CVTemplateCanadian";
-import type { CVData } from "@/types/cv";
-import { getTemplateEngine, isCollectionTemplate, type TemplateEngine } from "@/lib/cv-templates";
+import { currentTemplateData } from "@/lib/cv-layout";
 import { readRenderRequest } from "@/lib/render-request";
 
 const RENDER_TIMEOUT_MS = 30_000;
-
-/** Composant PDF de chaque moteur. Les modèles (registre `TEMPLATES`) ne
- *  diffèrent ensuite que par leur thème, porté par `data.layout.theme`. */
-const PDF_ENGINES: Record<TemplateEngine, React.ComponentType<{ data: CVData; originalData?: CVData; collection?: boolean }>> = {
-  classic: CVTemplate,
-  modern: CVTemplateModern,
-  canadian: CVTemplateCanadian,
-};
 
 export async function POST(req: NextRequest) {
   const parsed = await readRenderRequest(req, "pdf");
@@ -25,11 +14,11 @@ export async function POST(req: NextRequest) {
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const Template = PDF_ENGINES[getTemplateEngine(template)];
+
     // Les templates renvoient un <Document> : on le type comme tel pour renderToBuffer.
-    const doc = React.createElement(Template, {
-      data,
-      collection: isCollectionTemplate(template),
+    const doc = React.createElement(CVTemplateCanadian, {
+      data: currentTemplateData(data, template),
+      collection: true,
       originalData: sideBySide && originalData ? originalData : undefined,
     }) as unknown as React.ReactElement<DocumentProps>;
 

@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { useTranslations } from "next-intl";
 import type { CVData, FreeElement, FreeElementKind } from "@/types/cv";
-import { createFreeElement, freeElementPos, freeElementsOnPage, freeImagesSize, isFreeElementId, MAX_FREE_IMAGES_TOTAL_CHARS } from "@/lib/free-elements";
+import { createFreeElement, findFreeSpot, freeElementPos, freeElementsOnPage, freeImagesSize, isFreeElementId, MAX_FREE_IMAGES_TOTAL_CHARS } from "@/lib/free-elements";
 import { toast } from "sonner";
 import type { InsertedImage } from "./canvas/InsertMenu";
 import type { CvIconName } from "@/lib/cv-icons";
@@ -159,7 +159,7 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
   // Formatage au niveau bloc (sur la donnée, un seul onChange) : sélectionner un
   // bloc = styliser tout son texte. SET pour couleur/police, bascule pour gras…
   const { applyStyles, toggleCommand, clearFormat } = useSelectionFormat({ data, onChange });
-  const canFormatSelection = selectedIds.some((id) => id !== "photo");
+  const canFormatSelection = selectedIds.some((id) => id !== "photo" && (!isFreeElementId(id) || layout.freeElements?.find((f) => f.id === id)?.kind === "text"));
   // Pont vers les barres d'outils : foreColor / hiliteColor = SET couleur ;
   // removeFormat = tout effacer ; le reste = bascule.
   const runBlockCommand = (command: string, value?: string) => {
@@ -206,7 +206,7 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
   );
 
   // ── Pagination / reflow / débordement / thème ───────────────────────────────
-  const { measureHeightPt, realign, realignAfterRender, realignPreservingAfterRender, updateTheme, paginate, isOverflowing, pageHeightPx } = useCanvasPagination({
+  const { measureHeightPt, buildPaginatedLayout, realign, realignAfterRender, realignPreservingAfterRender, updateTheme, paginate, isOverflowing, pageHeightPx } = useCanvasPagination({
     data,
     layout,
     template,
@@ -346,8 +346,17 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
       const d = columnDefaults[blockId];
       if (d) positions[blockId] = { ...(saved[blockId] ?? d), x: d.x, w: d.w };
     }
-    onChange({ ...data, layout: { ...nextLayout, absolutePositions: positions } }, "section-order");
-    realignAfterRender();
+    const nextData = { ...data, layout: { ...nextLayout, absolutePositions: positions } };
+    // Remise en page IMMÉDIATE dans le nouvel ordre (hauteurs mesurées) : les
+    // blocs sont déjà rangés verticalement comme dans le panneau. Avant, le
+    // ré-empilement automatique (qui trie par Y actuel) passait après et
+    // remettait l'ancien ordre.
+    const built = buildPaginatedLayout(nextData, nextData.layout, template);
+    onChange(built ? { ...data, layout: built } : nextData, "section-order");
+    // Changement de colonne : la largeur change, donc la hauteur aussi →
+    // nouvelle mesure une fois le rendu à la bonne largeur.
+    const changedColumn = cols.sidebar.includes(sectionId) !== sidebar.includes(sectionId);
+    if (changedColumn) realignAfterRender();
   };
 
   // ── Menu contextuel ─────────────────────────────────────────────────────────
@@ -449,6 +458,32 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
       const h = Math.max(8, Math.round((w * image.height) / Math.max(1, image.width)));
       el = { ...el, src: image.src, w: Math.round(w), h, x: Math.round((pageDims.widthPt - w) / 2) };
     }
+    // Emplacement : première zone vide de la partie VISIBLE de la page active
+    // (jamais posé sur le texte s'il reste de la place), sinon centre de la vue.
+    {
+      const positions = layout.absolutePositions ?? defaultPositions;
+      const occupied = Object.entries(positions)
+        .filter(([, p]) => (p.page ?? 0) === activePageIndex && !p.hidden)
+        .map(([id, p]) => ({ x: p.x, y: p.y, w: p.w ?? pageDims.widthPt - p.x, h: p.h ?? measureHeightPt(id) ?? 20 }));
+      const pageEl = scrollContainerRef.current?.querySelector(`[data-page-index="${activePageIndex}"]`) as HTMLElement | null;
+      const view = scrollContainerRef.current?.getBoundingClientRect();
+      let fromY = 0;
+      let toY = pageDims.heightPt;
+      if (pageEl && view) {
+        const r = pageEl.getBoundingClientRect();
+        const scale = r.width / pageDims.widthPt;
+        const top = (view.top - r.top) / scale;
+        const bottom = (view.bottom - r.top) / scale;
+        if (bottom > 0 && top < pageDims.heightPt) {
+          fromY = Math.max(0, top);
+          toY = Math.min(pageDims.heightPt, bottom);
+        }
+      }
+      const spot = findFreeSpot(occupied, el.w, el.h, { width: pageDims.widthPt, height: pageDims.heightPt }, fromY, toY);
+      el = { ...el, ...spot };
+    }
+    // Au premier plan de la page : un nouvel élément ne se cache jamais sous un autre.
+    const topZ = Math.max(1, ...Object.values(layout.absolutePositions ?? {}).filter((p) => (p.page ?? 0) === activePageIndex).map((p) => (p.z ?? 0) + 1));
     onChange({
       ...data,
       layout: {
@@ -456,11 +491,14 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
         freeElements: [...(layout.freeElements ?? []), el],
         absolutePositions: {
           ...(layout.absolutePositions ?? defaultPositions),
-          [el.id]: { x: el.x, y: el.y, w: el.w, h: el.h, page: el.page },
+          [el.id]: { x: el.x, y: el.y, w: el.w, h: el.h, page: el.page, z: topZ },
         },
       },
     });
     setSelectedIds([el.id]);
+    // Placé hors de la vue (page pleine à cet endroit) : on l'amène à l'écran.
+    requestAnimationFrame(() => requestAnimationFrame(() =>
+      document.querySelector(`[data-block-id="${el.id}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" })));
   };
   const patchFreeElement = (id: string, patch: Partial<FreeElement>) =>
     onChange({
@@ -532,6 +570,7 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
         onCanvasBgChange={setCanvasBg}
         onReflow={realignPreservingAfterRender}
         selectedIds={selectedIds}
+        textTools={selectedIds.length === 0 || selectedIds.some((id) => !isFreeElementId(id) || layout.freeElements?.find((f) => f.id === id)?.kind === "text")}
         onBlockCommand={(cmd, val) => runBlockCommand(cmd, val)}
         onBlockStyles={(styles) => applyStyles(selectedIds, styles)}
         onBlockAlign={setBlocksTextAlign}
@@ -651,7 +690,11 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
         <FreeElementStyleBar
           el={selectedFree}
           defaultTextColor={textColor}
+          accent={primaryColor}
+          brandColors={theme.brandColors}
           onPatch={(patch) => patchFreeElement(selectedFree.id, patch)}
+          onDuplicate={() => duplicateItem(selectedFree.id)}
+          onDelete={() => { deleteBlock(selectedFree.id); clearSelection(); }}
         />
       )}
 

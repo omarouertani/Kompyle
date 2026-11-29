@@ -151,17 +151,6 @@
     "use_sillage": "All-round",
     "use_aurore": "Early career",
     "use_atlas": "Experienced",
-    "conversion_title": "Preview {name}",
-    "conversion_desc": "Review your sections and their new layout before applying this template.",
-    "apply_template": "Apply template",
-    "preview_failed": "Could not generate the preview. Close it and try again.",
-    "template_default": "Without photo",
-    "template_modern": "With photo",
-    "template_canadian": "Canadian",
-    "template_elegant": "Elegant",
-    "template_minimal": "Minimal",
-    "template_creative": "Creative",
-    "template_executive": "Executive",
     "version_main": "Main CV",
     "overflow_warning": "Content overflows the page",
     "downloading": "Generating…",
@@ -280,6 +269,7 @@
   },
   "Canvas": {
     "insert": "Insert",
+    "insert_portrait": "Profile photo",
     "insert_text": "Text box",
     "insert_line": "Line",
     "insert_rect": "Rectangle",
@@ -332,7 +322,7 @@
     "free_no_fill": "No fill",
     "free_stroke": "Border",
     "free_stroke_width": "Width",
-    "free_radius": "Corners",
+    "free_radius": "Rounded corners",
     "hint": "Drag to move · Space+drag: pan · Ctrl+G group · Ctrl+0 fit · Ctrl+Z undo.",
     "shortcuts_title": "Shortcuts",
     "shortcuts_help": "Help & shortcuts",
@@ -452,7 +442,13 @@
     "free_elements_hint": "Top of the list = front.",
     "menu_add_item": "Add an item",
     "menu_move_up": "Move up",
-    "menu_move_down": "Move down"
+    "menu_move_down": "Move down",
+    "free_none": "None",
+    "free_custom_color": "Other color…",
+    "free_style_title": "Element style",
+    "free_text_color": "Text color",
+    "free_border": "Border",
+    "free_border_color": "Border color"
   },
   "Builder": {
     "photo_error": "This image could not be read. Try a JPEG or PNG file under 15 MB.",
@@ -542,7 +538,8 @@
     "signature_remove": "Remove",
     "signature_hint": "PNG with a transparent background works best. It is never sent to the AI.",
     "signature_error": "This image could not be read. Try a PNG or JPEG.",
-    "sender_hint_canvas": "Taken from your CV: edit it in the CV Preview tab."
+    "sender_hint_canvas": "Taken from your CV: edit it in the CV Preview tab.",
+    "page_break": "Page {page}"
   },
   "LetterPreview": {
     "download": "Export",
@@ -673,7 +670,16 @@
     "contact_birth": "Date of birth",
     "stack": "Stack: ",
     "new_skill": "New skill",
-    "new_bullet": "New achievement..."
+    "new_bullet": "New achievement...",
+    "language_levels": {
+      "native": "Native",
+      "c2": "Bilingual – C2",
+      "c1": "Fluent – C1",
+      "b2": "Upper intermediate – B2",
+      "b1": "Intermediate – B1",
+      "a2": "Elementary – A2",
+      "a1": "Beginner – A1"
+    }
   },
   "LetterTemplate": {
     "subject": "Application",
@@ -723,7 +729,15 @@
     "preset_red": "Ruby Red",
     "preset_indigo": "Indigo Violet",
     "preset_dark": "Minimal Dark",
-    "border_none": "None"
+    "border_none": "None",
+    "separator": "Separator between experiences",
+    "separator_hint": "Visual only: ATS parsers ignore it.",
+    "sep_none": "None",
+    "sep_line": "Line",
+    "sep_dashed": "Dashed",
+    "sep_dotted": "Dotted",
+    "sep_accent": "Accent",
+    "sep_double": "Double"
   },
   "CanvasFields": {
     "full_name": "Full name",
@@ -777,7 +791,13 @@
     "pdf_preview": "PDF preview",
     "photo_alt": "Profile photo",
     "sections_hint": "Show, hide and rename your sections. Order, columns and pages are set on the canvas (drag, right-click).",
-    "add_custom_section": "Add a free section"
+    "add_custom_section": "Add a free section",
+    "entry_title": "Add a first entry",
+    "entry_language": "Language",
+    "entry_level": "Level",
+    "entry_text": "Content",
+    "entry_add": "Add",
+    "entry_cancel": "Cancel"
   },
   "Meta": {
     "title": "Kompyle — AI Resume Editor & ATS Auditor",

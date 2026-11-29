@@ -10,135 +10,100 @@ import {
 } from "@react-pdf/renderer";
 import type { CoverLetterData, CoverLetterTemplateId, CVTheme, PersonalInfo } from "@/types/cv";
 import { resolvePdfFontFamily } from "@/utils/pdf-fonts";
-import { stripHtml, normalizeSpaces } from "@/utils/strip-html";
-import { defaultLetterDate, displayUrl, fillNamePlaceholders, linkHref } from "@/lib/letter-content";
+import { normalizeSpaces } from "@/utils/strip-html";
+import { defaultLetterDate, displayUrl, fillNamePlaceholders, letterSender, linkHref } from "@/lib/letter-content";
+import { HEADER_LINE_GAP, SHORT_RULE, letterLayout, type LetterLayout } from "@/lib/letter-layout";
 
-/** Styles matching the CV theme: same font family (registered on demand,
- *  idempotent), text colour, page background and accent colour for the
- *  sender name, the rule under the header and the subject. Bold works for
- *  every family, including the standard Times-Roman / Courier (react-pdf
- *  maps fontWeight to Times-Bold / Courier-Bold). Without a theme the letter
- *  keeps its former look (Carlito, black text).
- *
- *  Two variants:
- *   - "classic": sender block on the left, thin accent rule underneath.
- *   - "modern": full-width accent header band with the sender in white. */
-function makeStyles(theme: CVTheme | undefined, variant: CoverLetterTemplateId) {
-  const fontFamily = resolvePdfFontFamily(variant === "folio" ? "serif" : theme?.fontFamily);
-  const textColor = theme?.textColor || "#000000";
-  const accentColor = theme?.primaryColor || textColor;
-  const folio = variant === "folio";
-  const modern = variant === "modern";
+/**
+ * PDF styles built from the shared letter layout (src/lib/letter-layout.ts),
+ * the same numbers the editable page uses: what you edit is what you export.
+ * Font, text colour, page background and accent follow the CV theme.
+ */
+function makeStyles(L: LetterLayout, fontFamily: string) {
+  const { header: H, colors: C, margin: M, gaps: G } = L;
+  const onBand = H.band;
   return StyleSheet.create({
     page: {
-      paddingTop: modern ? 0 : 40,
-      paddingBottom: 40,
-      paddingLeft: modern ? 0 : 50,
-      paddingRight: modern ? 0 : 50,
+      paddingTop: M.top,
+      paddingBottom: M.bottom,
+      paddingHorizontal: M.x,
       fontFamily,
-      fontSize: 11,
-      lineHeight: 1.5,
-      color: textColor,
-      ...(theme?.pageBg ? { backgroundColor: theme.pageBg } : {}),
+      fontSize: L.fontSize,
+      lineHeight: L.lineHeight,
+      color: C.text,
+      backgroundColor: C.page,
     },
-    /** Content wrapper: the modern header is full-bleed, the body keeps margins. */
-    body: modern ? { paddingLeft: 50, paddingRight: 50 } : {},
-
-    /* ---------- Header / Sender ---------- */
-    senderBlock: modern
+    header: onBand
       ? {
-          backgroundColor: accentColor,
-          paddingTop: 32,
-          paddingBottom: 22,
-          paddingLeft: 50,
-          paddingRight: 50,
-          marginBottom: 30,
+          // Bande pleine largeur : on « sort » des marges de la page 1 seulement
+          // (les pages suivantes gardent leur marge haute).
+          marginTop: -M.top,
+          marginHorizontal: -M.x,
+          paddingTop: H.bandPadding.top,
+          paddingBottom: H.bandPadding.bottom,
+          paddingHorizontal: M.x,
+          backgroundColor: C.accent,
+          marginBottom: H.gapAfter,
         }
       : {
-          textAlign: folio ? "center" : "left",
-          marginBottom: folio ? 18 : 30,
-          paddingBottom: 10,
-          borderBottomWidth: 1,
-          borderBottomColor: accentColor,
+          alignItems: H.align === "center" ? "center" : "flex-start",
+          marginBottom: H.gapAfter,
         },
-    senderName: {
-      fontSize: modern ? 22 : 18,
+    name: {
+      fontSize: H.nameSize,
       fontWeight: "bold",
-      color: modern ? "#ffffff" : accentColor,
-      marginBottom: 4,
+      lineHeight: 1.2,
+      letterSpacing: H.nameLetterSpacing,
+      textTransform: H.nameUppercase ? "uppercase" : "none",
+      color: onBand ? "#ffffff" : C.accent,
+      textAlign: H.align,
     },
-    senderContact: {
-      fontSize: 10,
-      color: modern ? "#ffffff" : theme?.textColor || "#444444",
-      marginBottom: 2,
+    role: {
+      fontSize: H.roleSize,
+      lineHeight: 1.3,
+      marginTop: HEADER_LINE_GAP,
+      color: onBand ? "#ffffff" : C.text,
+      textAlign: H.align,
     },
-    senderLink: {
-      fontSize: 10,
-      color: modern ? "#ffffff" : theme?.textColor || "#444444",
-      textDecoration: "none",
+    contact: {
+      fontSize: H.contactSize,
+      lineHeight: 1.35,
+      marginTop: HEADER_LINE_GAP,
+      color: onBand ? "#ffffff" : C.muted,
+      textAlign: H.align,
     },
+    link: { color: onBand ? "#ffffff" : C.muted, textDecoration: "none" },
+    rule: H.rule === "short"
+      ? { width: SHORT_RULE, borderBottomWidth: H.ruleWidth, borderBottomColor: C.accent, marginTop: 12 }
+      : { alignSelf: "stretch", borderBottomWidth: H.ruleWidth, borderBottomColor: C.accent, marginTop: 10 },
 
-    /* ---------- Recipient & Date ---------- */
-    recipientDateBlock: {
-      flexDirection: modern || folio ? "column" : "row",
+    recipientRow: {
+      flexDirection: L.recipientRow ? "row" : "column",
       justifyContent: "space-between",
-      marginBottom: 30,
+      marginBottom: G.afterRecipient,
     },
-    recipientBlock: {
-      flex: 1,
-    },
-    recipientText: {
-      fontSize: 11,
-      marginBottom: 2,
-    },
-    recipientName: {
-      fontWeight: "bold",
-    },
-    dateBlock: {
-      flex: 1,
-      marginTop: modern || folio ? 8 : 0,
-      alignItems: modern ? "flex-start" : "flex-end",
+    recipient: { flex: L.recipientRow ? 1 : undefined },
+    recipientStrong: { fontWeight: "bold" },
+    date: {
+      marginTop: L.recipientRow ? 0 : 10,
+      textAlign: L.recipientRow ? "right" : "left",
+      color: C.muted,
     },
 
-    /* ---------- Subject ---------- */
-    subjectBlock: {
-      marginBottom: 20,
-      ...(folio ? { paddingVertical: 8, borderTopWidth: 1, borderBottomWidth: 1, borderColor: accentColor } : {}),
-    },
-    subjectText: {
+    subject: {
       fontWeight: "bold",
-      fontSize: 11,
-      color: accentColor,
+      color: C.accent,
+      marginBottom: G.afterSubject,
+      ...(L.subjectRules ? { paddingVertical: 7, borderTopWidth: 0.75, borderBottomWidth: 0.75, borderColor: C.accent } : {}),
     },
+    salutation: { marginBottom: G.afterSalutation },
+    paragraph: { marginBottom: G.paragraph, textAlign: "justify" },
 
-    /* ---------- Body ---------- */
-    salutation: {
-      marginBottom: 15,
-    },
-    paragraph: {
-      marginBottom: 15,
-      textAlign: "justify",
-    },
-
-    /* ---------- Sign-off ---------- */
-    signOffBlock: {
-      marginTop: 20,
-    },
-    signOff: {
-      marginBottom: 30,
-    },
-    signOffWithImage: {
-      marginBottom: 6,
-    },
-    signatureImage: {
-      width: 140,
-      maxHeight: 60,
-      objectFit: "contain",
-      marginBottom: 6,
-    },
-    signatureName: {
-      fontWeight: "bold",
-    },
+    signOffBlock: { marginTop: G.beforeSignOff },
+    signOff: { marginBottom: 24 },
+    signOffWithImage: { marginBottom: 4 },
+    signatureImage: { width: L.signature.width, maxHeight: L.signature.maxHeight, objectFit: "contain", marginBottom: 4 },
+    signatureName: { fontWeight: "bold" },
   });
 }
 
@@ -189,104 +154,75 @@ const CoverLetterTemplate: React.FC<CoverLetterTemplateProps> = ({ data: rawData
   // l’espace insécable (U+00A0), qui fait planter le rendu PDF.
   const data = normalizeLetter(rawData);
   const variant: CoverLetterTemplateId = data.template ?? "classic";
-  const styles = makeStyles(theme, variant);
-  // Les champs du CV peuvent porter du HTML inline (mise en forme appliquée sur
-  // le canvas). Ce template utilise le <Text> brut de react-pdf (pas la primitive
-  // qui parse le HTML) : on nettoie donc ici, sinon la lettre afficherait des
-  // balises littérales (<b>…</b>) pour le nom/rôle/contact.
-  const senderName = stripHtml(personalInfo.name).trim();
-  const senderRole = stripHtml(personalInfo.role).trim();
-  const senderEmail = stripHtml(personalInfo.email).trim();
-  const senderPhone = stripHtml(personalInfo.phone).trim();
-  const senderLocation = stripHtml(personalInfo.location).trim();
-  const profileLinks = [stripHtml(personalInfo.linkedin ?? "").trim(), stripHtml(personalInfo.portfolio ?? "").trim()]
-    .filter(Boolean);
-  // Separator only between two present values (no orphan "•").
-  const senderContact = [senderEmail, senderPhone].filter(Boolean).join(" • ");
+  const L = letterLayout(variant, theme);
+  const styles = makeStyles(L, resolvePdfFontFamily(variant === "folio" ? "serif" : theme?.fontFamily));
+  // Mêmes lignes d'en-tête que le canvas (HTML du CV retiré).
+  const sender = letterSender(personalInfo);
   const letterDate = data.date?.trim() || defaultLetterDate(labels.locale);
   const signature = isEmbeddableImage(data.signature) ? data.signature : undefined;
+  const paragraphs = data.paragraphs.filter((p) => p.trim());
 
   return (
     <Document
-      title={senderName ? `${labels.documentTitle} - ${senderName}` : labels.documentTitle}
-      author={senderName}
+      title={sender.name ? `${labels.documentTitle} - ${sender.name}` : labels.documentTitle}
+      author={sender.name}
       subject={data.subject || undefined}
       creator="Kompyle"
       producer="Kompyle"
       language={labels.locale}
     >
       <Page size="A4" style={styles.page}>
-
-        {/* SENDER INFO */}
-        <View style={styles.senderBlock}>
-          <Text style={styles.senderName}>{senderName}</Text>
-          {senderRole && <Text style={styles.senderContact}>{senderRole}</Text>}
-          {senderContact && <Text style={styles.senderContact}>{senderContact}</Text>}
-          {senderLocation && <Text style={styles.senderContact}>{senderLocation}</Text>}
-          {profileLinks.length > 0 && (
-            <Text style={styles.senderContact}>
-              {profileLinks.map((url, i) => {
+        {/* EXPÉDITEUR */}
+        <View style={styles.header}>
+          <Text style={styles.name}>{sender.name}</Text>
+          {sender.role ? <Text style={styles.role}>{sender.role}</Text> : null}
+          {sender.contact ? <Text style={styles.contact}>{sender.contact}</Text> : null}
+          {sender.links.length > 0 && (
+            <Text style={styles.contact}>
+              {sender.links.map((url, i) => {
                 const href = linkHref(url);
                 return (
                   <React.Fragment key={url}>
                     {i > 0 && " • "}
-                    {href ? <Link src={href} style={styles.senderLink}>{displayUrl(url)}</Link> : displayUrl(url)}
+                    {href ? <Link src={href} style={styles.link}>{displayUrl(url)}</Link> : displayUrl(url)}
                   </React.Fragment>
                 );
               })}
             </Text>
           )}
+          {L.header.rule !== "none" && <View style={styles.rule} />}
         </View>
 
-        <View style={styles.body}>
-          {/* RECIPIENT & DATE */}
-          <View style={styles.recipientDateBlock}>
-            <View style={styles.recipientBlock}>
-              {data.recipientName && (
-                <Text style={[styles.recipientText, styles.recipientName]}>
-                  {data.recipientName}
-                </Text>
-              )}
-              {data.recipientCompany && (
-                <Text style={[styles.recipientText, styles.recipientName]}>
-                  {data.recipientCompany}
-                </Text>
-              )}
-              {data.recipientAddress && (
-                <Text style={styles.recipientText}>{data.recipientAddress}</Text>
-              )}
-            </View>
-            <View style={styles.dateBlock}>
-              <Text style={styles.recipientText}>{letterDate}</Text>
-            </View>
+        {/* DESTINATAIRE & DATE */}
+        <View style={styles.recipientRow}>
+          <View style={styles.recipient}>
+            {data.recipientName ? <Text style={styles.recipientStrong}>{data.recipientName}</Text> : null}
+            {data.recipientCompany ? <Text style={styles.recipientStrong}>{data.recipientCompany}</Text> : null}
+            {data.recipientAddress ? <Text>{data.recipientAddress}</Text> : null}
           </View>
-
-          {/* SUBJECT */}
-          <View style={styles.subjectBlock}>
-            <Text style={styles.subjectText}>{labels.subjectPrefix} {data.subject}</Text>
-          </View>
-
-          {/* SALUTATION */}
-          <Text style={styles.salutation}>{data.salutation}</Text>
-
-          {/* BODY PARAGRAPHS */}
-          {data.paragraphs.map((para, i) => (
-            <Text key={i} style={styles.paragraph}>
-              {fillNamePlaceholders(para, senderName)}
-            </Text>
-          ))}
-
-          {/* SIGN OFF */}
-          <View style={styles.signOffBlock} wrap={false}>
-            <Text style={signature ? styles.signOffWithImage : styles.signOff}>
-              {fillNamePlaceholders(data.signOff, senderName)}
-            </Text>
-            {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt */}
-            {signature && <Image src={signature} style={styles.signatureImage} />}
-            <Text style={styles.signatureName}>{senderName}</Text>
-          </View>
+          <Text style={styles.date}>{letterDate}</Text>
         </View>
 
+        {/* OBJET */}
+        {data.subject ? <Text style={styles.subject}>{labels.subjectPrefix} {data.subject}</Text> : null}
+
+        {data.salutation ? <Text style={styles.salutation}>{data.salutation}</Text> : null}
+
+        {paragraphs.map((para, i) => (
+          <Text key={i} style={styles.paragraph}>
+            {fillNamePlaceholders(para, sender.name)}
+          </Text>
+        ))}
+
+        {/* FORMULE + SIGNATURE (jamais coupées entre deux pages) */}
+        <View style={styles.signOffBlock} wrap={false}>
+          <Text style={signature ? styles.signOffWithImage : styles.signOff}>
+            {fillNamePlaceholders(data.signOff, sender.name)}
+          </Text>
+          {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt */}
+          {signature && <Image src={signature} style={styles.signatureImage} />}
+          <Text style={styles.signatureName}>{sender.name}</Text>
+        </View>
       </Page>
     </Document>
   );

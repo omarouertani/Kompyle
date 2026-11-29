@@ -35,6 +35,7 @@ import {
 import { useToolbarAutoHide } from "./use-toolbar-autohide";
 import type { BlockTextAlign, CVData, CVTheme, CVFontFamily } from "@/types/cv";
 import { FONT_FAMILIES, ThemePanel, fontKeyFromStack } from "./ThemePanel";
+import { withProfilePhoto } from "@/lib/cv-layout";
 import { InsertMenu, type InsertHandler } from "./InsertMenu";
 import { SectionsMenu } from "./SectionsMenu";
 import { ColorDrawer } from "./ColorDrawer";
@@ -67,6 +68,8 @@ interface CanvasToolbarProps {
   onReflow?: () => void;
   /** Blocs actuellement sélectionnés sur le canvas (sélection au niveau bloc). */
   selectedIds?: string[];
+  /** Faux quand la sélection ne contient que des formes (rien à mettre en forme comme du texte). */
+  textTools?: boolean;
   /** Applique une commande d'édition (bold/italic/underline/strikeThrough/foreColor)
    *  à TOUT le texte des blocs sélectionnés — vrai comportement bascule. Renvoie
    *  true si appliqué. Utilisé quand aucun texte n'est sélectionné DANS un éditeur. */
@@ -119,6 +122,7 @@ export function CanvasToolbar({
   onReflow,
   onThemeChange,
   selectedIds = [],
+  textTools = true,
   onBlockCommand,
   onBlockStyles,
   onBlockAlign,
@@ -254,7 +258,7 @@ export function CanvasToolbar({
   const viewGroups = (
     <>
             {/* Page controls */}
-            <ToolGroup>
+            <ToolGroup wrap={compact}>
               {Array.from({ length: pageCount }, (_, idx) => (
                 <ToolButton key={idx} onClick={() => onSelectPage(idx)} active={activePageIndex === idx} className="px-2 font-semibold">
                   P{idx + 1}
@@ -300,7 +304,7 @@ export function CanvasToolbar({
             {/* Info / shortcuts — single icon, tooltip on hover instead of the
                 long help-text strip that used to swallow horizontal space. */}
             <Divider />
-            <ShortcutsHelpButton />
+            <ShortcutsHelpButton compact={compact} />
     </>
   );
 
@@ -349,7 +353,7 @@ export function CanvasToolbar({
             !autoHide.expanded && "invisible pointer-events-none -translate-y-1 opacity-0",
           )}
         >
-        <div ref={rowRef} className="py-1.5 pl-3 pr-10 flex flex-wrap items-center gap-1.5">
+        <div ref={rowRef} className="@container py-1.5 pl-3 pr-10 flex flex-wrap items-center gap-1.5">
           {/* Thème & dimensions (palettes, couleurs, sidebar, compétences,
               tailles). Compact : police/taille restent inline ci-dessous. */}
           <ToolGroup>
@@ -365,7 +369,7 @@ export function CanvasToolbar({
 
           {data && onDataChange && <SectionsMenu data={data} onChange={onDataChange} />}
 
-          {onInsert && <InsertMenu onInsert={onInsert} />}
+          {onInsert && <InsertMenu onInsert={onInsert} onPhoto={data && onDataChange ? url => onDataChange(withProfilePhoto(data, url)) : undefined} />}
 
           {onToggleLayers && (
             <button
@@ -382,6 +386,7 @@ export function CanvasToolbar({
           )}
 
           {/* ── Format group : font · size · A · B I U S · align · lists · H1 H2 ── */}
+          {textTools && (<>
           <ToolGroup>
             <FontFamilyPicker
               value={activeFont}
@@ -517,6 +522,7 @@ export function CanvasToolbar({
               <Heading2 size={13} strokeWidth={2.5} />
             </ToolButton>
           </ToolGroup>
+          </>)}
 
           {/* Push the layout/zoom controls to the right edge */}
           {/* Sur une barre étroite, les commandes de vue (pages, fond, zoom, aide)
@@ -564,14 +570,14 @@ function MoreMenu({ title, children }: { title: string; children: React.ReactNod
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(open, () => setOpen(false), ref);
   return (
-    <div ref={ref} className="relative shrink-0">
+    <div ref={ref} className="relative ml-auto shrink-0">
       <ToolGroup>
         <ToolButton title={title} active={open} onClick={() => setOpen((o) => !o)}>
           <MoreHorizontal size={14} />
         </ToolButton>
       </ToolGroup>
       {open && (
-        <div className="absolute right-0 top-8 z-40 popover-surface motion-pop p-2 flex flex-wrap items-center gap-2 w-max max-w-[min(92vw,420px)]">
+        <div className="absolute right-0 top-8 z-40 popover-surface motion-pop p-2 flex flex-wrap items-center gap-2 w-max max-w-[min(100cqw,420px)]">
           {children}
         </div>
       )}
@@ -583,9 +589,9 @@ function Divider() {
   return <div className="w-px h-4 bg-border/60 mx-0.5 shrink-0" />;
 }
 
-function ToolGroup({ children }: { children: React.ReactNode }) {
+function ToolGroup({ children, wrap }: { children: React.ReactNode; wrap?: boolean }) {
   return (
-    <div className="flex items-center gap-px bg-card p-0.5 rounded-md border border-border shadow-sm h-7 shrink-0">
+    <div className={cn("flex items-center gap-px bg-card p-0.5 rounded-md border border-border shadow-sm", wrap ? "max-w-full flex-wrap" : "h-7 shrink-0")}>
       {children}
     </div>
   );
@@ -766,19 +772,19 @@ function FontSizeStepper({
   );
 }
 
-function ShortcutsHelpButton() {
+function ShortcutsHelpButton({ compact }: { compact: boolean }) {
   const t = useTranslations("Canvas");
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(open, () => setOpen(false), ref);
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className={compact ? "static" : "relative"}>
       <ToolButton onClick={() => setOpen((o) => !o)} title={t("shortcuts_help")}>
         <Info size={13} />
       </ToolButton>
       {open && (
         <>
-          <div className="absolute right-0 top-8 z-40 w-72 popover-surface motion-pop p-3 text-[11px] text-foreground/90 leading-relaxed">
+          <div className={cn("absolute right-0 top-full z-40 w-72 popover-surface motion-pop p-3 text-[11px] text-foreground/90 leading-relaxed", compact && "max-w-full")}>
             <div className="font-semibold text-xs text-foreground mb-1.5">{t("shortcuts_title")}</div>
             <div className="text-muted-foreground">{t("hint")}</div>
           </div>

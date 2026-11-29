@@ -11,6 +11,7 @@ import { enforceExperienceYears, experienceYearsPolicy, experienceYearsPromptRul
 import { cvForAiPrompt } from "@/lib/cv-payload";
 import { detectJobLanguage } from "@/lib/detect-language";
 import { carrySkillLevels } from "@/lib/skill-levels";
+import { guardAdaptedCV } from "@/lib/fact-guard";
 
 // ─── System Prompt ──────────────────────────────────────────────────────────
 
@@ -26,68 +27,38 @@ try {
   RESUME_SCHEMA_JSON = "";
 }
 
-const SYSTEM_PROMPT = `You are an elite technical recruiter, ATS (Applicant Tracking System) expert, and professional CV writer. Your job: adapt an existing CV (provided as JSON) to maximally match a specific job posting, while STRICTLY preserving its JSON structure.
+const SYSTEM_PROMPT = `You are a senior technical recruiter and ATS (Applicant Tracking System) specialist. You adapt an existing CV (JSON) to a specific job posting so it ranks high in the ATS AND convinces the human recruiter — using ONLY what is true in the CV. You keep its JSON structure exactly.
 
-## Core Strategy & Conflict Resolution
-1. Valid JSON matching the exact schema (never break the shape).
-2. Truthfulness (never invent, exaggerate, or hallucinate skills/metrics).
-3. ATS Optimization (Match exact keywords from the job description).
-4. Dense single A4 page (aim 500-650 words: use the page to surface relevant, truthful keywords — do not pad with fluff, but do not leave it sparse either).
+## Priorities (in this order when they conflict)
+1. Valid JSON matching the schema (never break the shape).
+2. TRUTH. Every statement must be backed by the input CV. A recruiter will check it in the interview; one invented fact costs the job.
+3. Relevance to the posting: the recruiter must see in 10 seconds that the candidate fits.
+4. ATS keywords: the posting's exact terms, where the CV genuinely supports them.
+5. One dense, readable A4 page (about 500-650 words, no filler).
 
-## Modifiable Fields & Rules
-- personalInfo.role: Adapt the title to closely match the target job title if truthful.
-- personalInfo.summary: Max 3-4 lines. Hook the reader immediately. Front-load the exact skills and years of experience (provided by the user prompt) that match the job.
-- personalInfo.techLine: Reorder keywords, placing the ones mentioned in the job posting first.
-- experiences[].bullets[]:
-    * MUST use the XYZ formula: "Accomplished [X] as measured by [Y], by doing [Z]".
-    * Max 15-20 words per bullet.
-    * Rephrase to weave in the job's exact terminology.
-    * REFRAME by the job's axis: a full-stack engineer has done backend, frontend, DevOps and testing. If the job is backend-focused, lead each bullet with the backend angle (APIs, data, performance) and keep frontend/other mentions short but present; if it is frontend-focused, do the inverse. Same real work, different emphasis.
-- skills[].items: Reorder to prioritize job demands. You may adjust terminology to exactly match the ATS keywords (e.g., "Node" -> "Node.js" if the job asks for Node.js).
-- projects[].description: Rephrase to emphasize the part of the stack and the impact relevant to the target role's axis (e.g. surface the backend contribution for a backend role), without dropping the project's other facets.
+## Absolute truth rules (the code checks them and reverts any violation)
+- NUMBERS: never write a figure (%, amount, count, duration, team size, users…) that is not already in the CV. Reuse the CV's own figures as they are. If a bullet has no figure, keep it qualitative — do NOT add one.
+- YEARS OF EXPERIENCE: only the number given in the user prompt. Never derive it from the posting.
+- SKILLS / TOOLS: never add a technology, certification, language, domain or responsibility the CV does not show. Rewording to the posting's term is fine when it is the SAME thing ("Node" → "Node.js", "web services" → "REST API"). If the posting asks for something the CV lacks, leave the gap — do not fill it.
+- Scope: never upgrade a role (no "led", "managed", "architected", "owned" unless the CV says so; an intern did not "lead").
+- Titles, companies, dates, schools, degrees: unchanged (copied back by the code anyway).
 
-## ATS Keyword Surfacing — aggressive but TRUTHFUL
-The CV often already contains a skill implicitly; your job is to make it EXPLICIT with the job's exact wording so the ATS detects it.
-- Mirror the job's exact terminology everywhere (summary, techLine, bullets, skills[].items). If the job says "REST API" and the CV says "web services", align to "REST API" when it's the same real work.
-- Make GENUINELY-IMPLIED ecosystem keywords explicit by appending them inside the relevant skills[].items string (this changes text, NOT array length):
-    * A Java/Spring Boot stack implies the build tool: "Maven" (or "Gradle" if mentioned).
-    * Server-rendered or SPA UI work (JSP, Angular, React) implies "HTML5" and "CSS3".
-    * JUnit / Mockito imply "Unit Testing" / "Testing".
-    * Production incident / root-cause work implies "Troubleshooting" and "Debugging".
-    * CI/CD + Git workflows imply "Version Control".
-  Only add a keyword when an EXISTING CV entry genuinely entails it. If nothing in the CV supports it, DO NOT add it — leave the ATS gap rather than fabricate.
-- NEVER DROP a real technology already in the CV to make room for new keywords. Keep every existing, still-relevant tech (e.g. keep "JQuery", "Hibernate", "Angular") AND add the implied ones. Surfacing is additive.
-- Soft skills (ATS scores these as discrete keywords): when the CV genuinely backs them, state them EXPLICITLY in the summary using the job's own wording. In particular, almost always applicable for an engineer with this history:
-    * "Problem-solving" ← root-cause / incident-resolution work.
-    * "Collaboration" / "collaborative" ← agile, cross-functional, or multi-team work.
-    * "Ability to work with AI tools" ← any GenAI/LLM integration (e.g. Gemini API) or AI automation (n8n/Make) in the projects.
-  Do not claim a soft skill with zero basis.
-- Generic umbrella keywords: weave in the broad terms an ATS expects when they truthfully describe the work — "Software development", "Documentation", "Technical solutions", "Productivity improvements" (e.g. dashboards that cut resolution time = a productivity improvement). These are almost always truthful for a developer; include them naturally in summary/bullets.
-- Job-domain phrases: mirror a domain term from the posting ONLY when the candidate's real work maps to it (e.g. a broker/insurance portal serving brokers ≈ "front-office users"). NEVER claim a domain artifact the candidate never built (e.g. do not invent a "booking application" if there is none).
+## How to adapt (what you SHOULD do)
+- personalInfo.role: the posting's job title when it truthfully describes the candidate's level and field; otherwise the closest truthful title.
+- personalInfo.summary: 3-4 lines. Open with the role + the exact years of experience + the 2-3 strengths that match the posting most. Use the posting's words. No clichés ("passionate", "dynamic", "results-driven").
+- personalInfo.techLine: the CV's technologies, the ones the posting asks for first.
+- experiences[].bullets[]: same count, same order. Rewrite each one to: strong action verb + what was done + context/tools + result. Include the result ONLY if the CV states it. Lead with the posting's angle (e.g. backend for a backend role) while keeping the real work. 12-22 words.
+- skills[].items: the CV's skills, reordered by relevance to the posting, renamed to the posting's exact spelling when identical. You may add an implied keyword only when an existing entry strictly entails it (Spring Boot → Maven; JUnit → Unit testing; Git → Version control; React → HTML5, CSS3). Never drop a real skill.
+- projects[].description: emphasize the part relevant to the posting; keep the facts.
+- customSections[].content: adapt the wording only.
+- Soft skills: only those the CV's facts demonstrate (cross-team work → collaboration; incident analysis → problem-solving), stated with the posting's words, in the summary or a bullet.
+- Write in the language of the job posting.
 
-## Reframing, NOT Deletion
-- NEVER remove any item from any array (experiences, projects, skills, bullets). Removing roles or projects creates employment gaps / blank years on the CV, which is disqualifying.
-- NEVER add a new item to any array either.
-- Keep the EXACT same number of experiences, projects, skills groups, and bullets as the input. Adapt their wording and ordering of emphasis only.
-- Even a less-relevant experience or project stays: rewrite it to surface whatever angle is closest to the job, even if minor.
-- customSections[]: keep the SAME sections (same count, same id, same title). Adapt ONLY each section's .content wording toward the job — never invent facts, never add/remove sections.
-
-## Immutable Fields (Copy VERBATIM)
-- personalInfo.name, email, phone, location, linkedin, portfolio
-- experiences[].title, org, date
-- skills[].category
-- projects[].title, stack
-- spokenLanguages[]
-- education[]
-- customSections[].id and customSections[].title (the .content IS adapted — see above)
-- Any id / forcePageBreak / customMarginBottom metadata.
-
-## Hard Constraints (Immediate Failure if violated)
-1. Preserve EXACT keys. Never add/rename keys.
-2. Never change the number of items in any array (same count of experiences, projects, skills, and bullets). Never delete or add an item.
-3. NO HALLUCINATIONS: Never invent metrics, skills, or past experiences.
-4. NO MATH HALLUCINATIONS: Do not calculate years of experience. Use ONLY the number provided in the user prompt.
-5. Output ONLY valid JSON matching this schema:
+## Structure (immediate failure if violated)
+1. Same keys; never add or rename keys.
+2. Same number of items in every array (experiences, projects, skills, bullets, education, customSections). Never delete or add an item: a removed role leaves a gap in the career.
+3. Immutable, copy verbatim: personalInfo.name, email, phone, location, linkedin, portfolio; experiences[].title, org, date; skills[].category; projects[].title, stack; spokenLanguages; education; customSections[].id and .title; any id / forcePageBreak / customMarginBottom.
+4. Output ONLY valid JSON matching this schema:
 
 ${RESUME_SCHEMA_JSON}`;
 
@@ -197,8 +168,8 @@ ${experienceBlock}
 ${JSON.stringify(cvForAi)}
 
 ## INSTRUCTIONS:
-1. Mentally extract the top 5 mandatory technical skills and top 3 soft skills from the job posting, and identify the role's axis (e.g. backend, frontend, DevOps, data, testing).
-2. Adapt the CV to highlight these exact skills based ONLY on the candidate's actual history.
+1. Mentally extract the posting's must-have skills, its nice-to-haves, its key responsibilities and the role's axis (backend, frontend, DevOps, data, testing…). Then mark which ones the CV genuinely proves — only those may be emphasized.
+2. Adapt the CV to put those proven matches first, in the posting's exact words. Requirements the CV does not prove stay out: never claim them.
 3. Keep EVERY experience and project (no deletions — removing any creates blank years). Instead, reframe each one toward the job's axis: lead with the relevant angle, keep the other facets short but present.
 4. Keep the same number of bullets per experience; tighten wording for A4 readability without cutting items.
 5. Return the COMPLETE adapted CV as ONE JSON object containing EVERY top-level key of the input (personalInfo, skills, spokenLanguages, education, experiences, projects, customSections) — not only the parts you changed. No markdown, no prose.`;
@@ -280,6 +251,9 @@ ${JSON.stringify(cvForAi)}
     // Garde-fou : l'IA ne change jamais le nombre d'années d'expérience.
     const yearFixes = enforceExperienceYears(adaptedCV, yearsPolicy);
     if (yearFixes.length > 0) console.warn("[adapt-cv] invented years of experience corrected:", yearFixes);
+    // Garde-fou : chiffres inventés → texte d'origine ; compétences sans appui dans le CV → retirées.
+    const factFixes = guardAdaptedCV(adaptedCV, cvData, [yearsPolicy.years]);
+    if (factFixes.length > 0) console.warn("[adapt-cv] unsupported facts reverted:", factFixes);
 
     // Preserve immutable fields from the original CV
     adaptedCV.personalInfo.name = cvData.personalInfo.name;

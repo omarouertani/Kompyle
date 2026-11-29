@@ -16,6 +16,9 @@ import type { BlockPos } from "./snap";
 import { freePositionsOf } from "@/lib/free-elements";
 import { AUTO_REFLOW_KEY } from "./constants";
 
+/** Bumped when block heights change for every CV (saved Y must be re-stacked). */
+const LAYOUT_SPACING_VERSION = 1;
+
 // ─── Auto-ajustement « tenir sur une page » ──────────────────────────────────
 // Bornes de lisibilité : on ne réduit jamais en deçà de ces seuils, même si le
 // contenu ne tient pas — on bascule alors sur une 2ᵉ page.
@@ -94,8 +97,8 @@ export function useCanvasPagination({
   // Construit un layout paginé : positions reflowées + blocs répartis sur
   // autant de pages que nécessaire (aucun bloc ne dépasse la hauteur A4).
   const buildPaginatedLayout = useCallback(
-    (d: CVData, l: CVLayout, tpl: string): CVLayout | null => {
-      const { positions, pageCount } = computePaginatedFlow(tpl, d, measureHeightPt);
+    (d: CVData, l: CVLayout, tpl: string, fitSinglePage = false): CVLayout | null => {
+      const { positions, pageCount } = computePaginatedFlow(tpl, d, measureHeightPt, fitSinglePage);
       if (Object.keys(positions).length === 0) return null;
       const cols = getColumnSections(l);
       const pages = Array.from({ length: pageCount }, (_, p) => ({
@@ -113,9 +116,10 @@ export function useCanvasPagination({
       for (const [id, pos] of Object.entries(positions)) {
         const old = saved[id];
         if (!old) continue;
-        const { fontScale, locked, groupId, align, z, hidden } = old;
+        const { contentScale, fontScale, locked, groupId, align, z, hidden } = old;
         positions[id] = {
           ...pos,
+          ...(contentScale !== undefined ? { contentScale } : {}),
           ...(fontScale !== undefined ? { fontScale } : {}),
           ...(locked !== undefined ? { locked } : {}),
           ...(groupId !== undefined ? { groupId } : {}),
@@ -152,18 +156,35 @@ export function useCanvasPagination({
   // `hasSavedPositions` passe à false → exécution unique, jamais en boucle.
   useEffect(() => {
     if (hasSavedPositions) { reflowCount.current = 0; return; }
-    if (reflowCount.current > 10) { console.error("[Kompyle] REFLOW LOOP DETECTED — positions re-stripped after write"); return; }
-    reflowCount.current++;
+    if (!layout.fitImportedPage && reflowCount.current > 10) { console.error("[Kompyle] REFLOW LOOP DETECTED — positions re-stripped after write"); return; }
+    if (!layout.fitImportedPage) reflowCount.current++;
 
     let cancelled = false;
     const apply = () => {
       requestAnimationFrame(() => {
         if (cancelled) return;
         const { data: d, layout: l, template: tpl, onChange: oc } = reflowRefs.current;
-        const nextLayout = buildPaginatedLayout(d, l, tpl);
+        const nextLayout = buildPaginatedLayout(d, l, tpl, !!l.fitImportedPage);
         // Garde anti-boucle : ne jamais écrire un layout vide (sinon
         // hasSavedPositions resterait false et l'effet se relancerait).
         if (!nextLayout) return;
+        if (l.fitImportedPage) {
+          if (Object.values(nextLayout.absolutePositions ?? {}).some(pos => pos.contentScale !== undefined)) {
+            const theme = l.theme ?? {};
+            const font = theme.fontSize ?? (isModernTemplate(tpl) ? 9.5 : BASE_FONT);
+            const heading = theme.headingSize ?? BASE_HEADING;
+            const gap = theme.sectionMargin ?? BASE_SECTION_GAP;
+            // Re-measure after each change: a smaller font can remove whole lines.
+            const fontSize = Math.min(font, Math.max(FIT_MIN_FONT, font - 0.5));
+            const headingSize = Math.min(heading, Math.max(FIT_MIN_HEADING, heading - 0.5));
+            const sectionMargin = Math.min(gap, Math.max(FIT_MIN_SECTION_GAP, gap - 1));
+            if (fontSize < font || headingSize < heading || sectionMargin < gap) {
+              oc({ ...d, layout: { ...l, theme: { ...theme, fontSize, headingSize, sectionMargin } } }, AUTO_REFLOW_KEY);
+              return;
+            }
+          }
+          delete nextLayout.fitImportedPage;
+        }
         oc({ ...d, layout: nextLayout }, AUTO_REFLOW_KEY);
       });
     };
@@ -175,7 +196,7 @@ export function useCanvasPagination({
       apply();
     }
     return () => { cancelled = true; };
-  }, [hasSavedPositions, measureHeightPt, buildPaginatedLayout]);
+  }, [hasSavedPositions, layout.fitImportedPage, layout.theme?.fontSize, layout.theme?.headingSize, layout.theme?.sectionMargin, measureHeightPt, buildPaginatedLayout]);
 
   // Réalignement différé : attend que le DOM reflète le dernier onChange
   // (double rAF) avant de mesurer — utilisé après un changement de thème.
@@ -304,10 +325,12 @@ export function useCanvasPagination({
   useEffect(() => {
     if (lastStructure.current === structure) return;
     lastStructure.current = structure;
+    if (reflowRefs.current.layout.fitImportedPage) return;
     const { relaxPreservingPositions, buildPaginatedLayout } = restackFns.current;
     afterRender(() => {
         if (unmounted.current) return;
         const { data: d, layout: l, template: tpl, onChange: oc } = reflowRefs.current;
+        if (l.fitImportedPage) return;
         const hasSaved = !!(l.absolutePositions && Object.keys(l.absolutePositions).length > 0);
         if (hasSaved) {
           // Placement manuel conservé (X, ordre, pages) ; seuls les Y sont recalculés.
@@ -351,10 +374,14 @@ export function useCanvasPagination({
           if (cancelled || overlapCheckDone.current) return;
           overlapCheckDone.current = true;
           const { data: d, layout: l, onChange: oc } = reflowRefs.current;
-          const next = relaxPreservingPositions("overlapsOnly");
+          // Layouts saved before v0.4 measured experiences with the hidden
+          // "add bullet" button in their height: re-stack them once.
+          const legacySpacing = (l.spacingVersion ?? 0) < LAYOUT_SPACING_VERSION;
+          const next = relaxPreservingPositions(legacySpacing ? "restack" : "overlapsOnly");
           const saved = l.absolutePositions ?? {};
-          if (!next || !Object.keys(next).some((id) => saved[id] && saved[id].y !== next[id].y)) return;
-          oc({ ...d, layout: { ...l, absolutePositions: { ...saved, ...next } } }, AUTO_REFLOW_KEY);
+          const moved = !!next && Object.keys(next).some((id) => saved[id] && saved[id].y !== next[id].y);
+          if (!next || (!moved && !legacySpacing)) return;
+          oc({ ...d, layout: { ...l, spacingVersion: LAYOUT_SPACING_VERSION, absolutePositions: { ...saved, ...next } } }, AUTO_REFLOW_KEY);
         })
       );
     if (typeof document !== "undefined" && document.fonts && document.fonts.status !== "loaded") {
@@ -515,7 +542,7 @@ export function useCanvasPagination({
   // expérience géante non sécable), on s'arrête au lieu de boucler.
   const paginateGuard = useRef(0);
   useEffect(() => {
-    if (!isOverflowing) { paginateGuard.current = 0; return; }
+    if (!hasSavedPositions || layout.fitImportedPage || !isOverflowing) { paginateGuard.current = 0; return; }
     // Placement manuel → on NE réorganise PAS automatiquement (sinon on efface le
     // travail de l'utilisateur : blocs déplacés, verrouillés, groupés, redimensionnés).
     if (isManualLayout) { paginateGuard.current = 0; return; }
@@ -539,7 +566,7 @@ export function useCanvasPagination({
       run();
     }
     return () => { cancelled = true; };
-  }, [isOverflowing, isManualLayout, buildPaginatedLayout]);
+  }, [hasSavedPositions, layout.fitImportedPage, isOverflowing, isManualLayout, buildPaginatedLayout]);
 
   /** Répartit les blocs sur autant de pages que nécessaire (sans condenser le
    *  thème) : action « Ajouter une page » de la bannière de débordement. */
@@ -548,5 +575,5 @@ export function useCanvasPagination({
     if (nextLayout) onChange({ ...data, layout: nextLayout });
   }, [data, layout, template, onChange, buildPaginatedLayout]);
 
-  return { measureHeightPt, realign, realignAfterRender, realignPreservingAfterRender, updateTheme, paginate, isOverflowing, pageHeightPx };
+  return { measureHeightPt, buildPaginatedLayout, realign, realignAfterRender, realignPreservingAfterRender, updateTheme, paginate, isOverflowing, pageHeightPx };
 }

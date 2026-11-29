@@ -7,13 +7,10 @@ export function isSectionBlock(blockId: string): boolean {
   return ALL_SECTION_IDS.includes(parent as SectionId) || parent.startsWith("custom_");
 }
 
-/** Ids des blocs de l'en-tête (page 1).
- *  - Canadien : nom + titre + ligne de coordonnées, jamais de photo (ATS).
- *  - Classique (« sans photo ») : nom + titre + techLine, jamais de photo.
- *  - Moderne (« avec photo ») : photo + nom + titre + techLine. */
+/** Header blocks on the first page, including the optional portrait. */
 export function getHeaderBlockIds(data: CVData, template: string): string[] {
   if (isCanadianTemplate(template)) {
-    return ["name", "role", "contactLine"];
+    return [...(data.personalInfo.photo ? ["photo"] : []), "name", "role", "contactLine"];
   }
   const isChaima = isModernTemplate(template);
   return [

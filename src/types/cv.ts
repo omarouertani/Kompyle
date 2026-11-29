@@ -94,6 +94,8 @@ export type CVFontFamily =
 export type SkillMode = "text" | "tags" | "bars";
 export type PhotoShape = "circle" | "rounded" | "square";
 
+export type ItemSeparator = "none" | "line" | "dashed" | "dotted" | "accent" | "double";
+
 export interface CVTheme {
   primaryColor?: string; // Couleur principale (titres, accents, puces)
   textColor?: string;    // Couleur du texte principal
@@ -111,6 +113,8 @@ export interface CVTheme {
   photoBorderWidth?: number;
   /** Couleur de la bordure de la photo (couleur d'accent par défaut). */
   photoBorderColor?: string;
+  /** Séparateur graphique entre deux expériences (aucun par défaut). */
+  itemSeparator?: ItemSeparator;
   /** Couleurs de marque épinglées par l'utilisateur (panneau « Identité visuelle »). */
   brandColors?: string[];
   /** Dernières couleurs utilisées (persistées pour survivre au rechargement). */
@@ -125,6 +129,7 @@ export interface ElementPosition {
   w?: number;
   h?: number; // hauteur explicite (pt) — sinon auto selon le contenu
   page?: number; // index de page (0-based) en mode pagination auto
+  contentScale?: number; // uniform fit of a dense imported block
   fontScale?: number; // échelle de police (resize diagonal) — 1 par défaut
   locked?: boolean;   // bloc verrouillé : ni drag ni resize
   groupId?: string;   // identifiant de groupe : les blocs partageant un groupId se déplacent ensemble
@@ -145,6 +150,10 @@ export interface CVLayout {
   useAbsolutePositioning?: boolean; // toggle to enable Canva absolute layout
   /** Renommage des sections built-in (id → titre affiché). Vide = libellé par défaut. */
   sectionTitles?: Record<string, string>;
+  /** Pending first measured layout of a single-page PDF import. */
+  fitImportedPage?: boolean;
+  /** Version of the block spacing the saved positions were measured with. */
+  spacingVersion?: number;
   autoPaginated?: boolean; // les blocs sont répartis sur plusieurs pages via ElementPosition.page
   /** Éléments libres posés sur les pages (texte, ligne, rectangle). */
   freeElements?: FreeElement[];

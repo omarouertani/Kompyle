@@ -39,6 +39,7 @@ export class ExtractError extends Error {
 export interface ExtractedText {
   text: string;
   kind: ImportFileKind;
+  pageCount?: number;
   /** Vrai si le texte a été coupé à MAX_IMPORT_TEXT_CHARS. */
   truncated: boolean;
 }
@@ -54,16 +55,16 @@ export function detectKind(file: { name: string; type: string }): ImportFileKind
 
 /** PDF : ordre de lecture reconstruit (colonnes) + URL des liens. Repli sur
  *  l'extraction brute si la lecture par positions échoue. */
-async function readPdfText(buffer: ArrayBuffer): Promise<string> {
+async function readPdfText(buffer: ArrayBuffer): Promise<{ text: string; pageCount: number }> {
   try {
-    const { text, links } = await readPdfLayout(new Uint8Array(buffer.slice(0)));
-    if (text.trim()) return appendLinks(text, links);
+    const { text, links, pageCount } = await readPdfLayout(new Uint8Array(buffer.slice(0)));
+    if (text.trim()) return { text: appendLinks(text, links), pageCount };
   } catch {
     /* repli ci-dessous */
   }
   const { extractText } = await import("unpdf");
-  const { text } = await extractText(new Uint8Array(buffer), { mergePages: true });
-  return text;
+  const { text, totalPages } = await extractText(new Uint8Array(buffer), { mergePages: true });
+  return { text, pageCount: totalPages };
 }
 
 /** Finalise un texte brut : nettoyage, contrôle de longueur, troncature. */
@@ -83,15 +84,16 @@ export async function extractCvText(file: File): Promise<ExtractedText> {
   if (file.size > MAX_IMPORT_FILE_BYTES) throw new ExtractError("too_large");
 
   let raw: string;
+  let pageCount: number | undefined;
   try {
     if (kind === "txt") raw = await file.text();
     else if (kind === "docx") {
       const buf = await file.arrayBuffer();
       raw = appendLinks(await extractDocxText(buf), await extractDocxLinks(buf).catch(() => []));
     }
-    else raw = await readPdfText(await file.arrayBuffer());
+    else ({ text: raw, pageCount } = await readPdfText(await file.arrayBuffer()));
   } catch {
     throw new ExtractError("read_failed");
   }
-  return finalizeText(raw, kind);
+  return { ...finalizeText(raw, kind), pageCount };
 }

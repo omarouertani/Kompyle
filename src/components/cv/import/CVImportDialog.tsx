@@ -50,7 +50,7 @@ interface CVImportDialogProps {
   /** Création d'un nouveau profil possible (base de données disponible). */
   canCreateProfile: boolean;
   /** Applique le CV importé ; renvoie false si l'application a échoué (dialog laissé ouvert). */
-  onApply: (cv: ImportedCV, target: ImportTarget) => Promise<boolean> | boolean;
+  onApply: (cv: ImportedCV, target: ImportTarget, pageCount?: number) => Promise<boolean> | boolean;
 }
 
 /** Raisons d'échec pour lesquelles un autre provider a une vraie chance de réussir. */
@@ -124,7 +124,7 @@ export function CVImportDialog({ open, onOpenChange, initialFile, provider, mode
   const apply = async (cv: ImportedCV, target: ImportTarget) => {
     setApplying(true);
     try {
-      const ok = await onApply(cv, target);
+      const ok = await onApply(cv, target, imp.source?.pageCount);
       if (ok) close();
     } finally {
       setApplying(false);

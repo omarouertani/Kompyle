@@ -7,7 +7,7 @@ import { mockCV } from "../src/lib/mock-cv";
 import { getTemplateEngine, TEMPLATES } from "../src/lib/cv-templates";
 import { cvToDocxBuffer } from "../src/lib/cv-docx";
 import { extractDocxText } from "../src/lib/cv-import/docx-text";
-import { switchCVTemplate } from "../src/lib/cv-layout";
+import { computePaginatedFlow, switchCVTemplate } from "../src/lib/cv-layout";
 
 async function checkExports() {
   for (const { id } of TEMPLATES) {
@@ -57,6 +57,22 @@ async function checkExports() {
   const bottom = await extractText(new Uint8Array(await renderToBuffer(document)), { mergePages: true });
   assert.equal(bottom.totalPages, 1);
   assert.ok(bottom.text.includes("Cuisine"));
+
+  // A dense imported page must keep its last section in both canvas and PDF.
+  const imported = mockCV("sillage", "en");
+  const measure = (id: string) => id.startsWith("experience_") ? 320 : 32;
+  assert.ok(computePaginatedFlow("sillage", imported, measure).pageCount > 1);
+  const fit = computePaginatedFlow("sillage", imported, measure, true);
+  assert.equal(fit.pageCount, 1);
+  for (const [id, pos] of Object.entries(fit.positions)) {
+    assert.ok(pos.y + measure(id) * (pos.contentScale ?? 1) < 842, id);
+  }
+  imported.layout!.absolutePositions = fit.positions;
+  const fittedDoc = React.createElement(CVTemplateCanadian, { data: imported, collection: true }) as React.ReactElement<DocumentProps>;
+  const fitted = await extractText(new Uint8Array(await renderToBuffer(fittedDoc)), { mergePages: true });
+  assert.equal(fitted.totalPages, 1);
+  assert.ok(fitted.text.includes(imported.education[0].institution));
+  assert.ok(fitted.text.includes(imported.experiences.at(-1)!.org));
 
   const legacy = mockCV("modern");
   const before = JSON.stringify(legacy);

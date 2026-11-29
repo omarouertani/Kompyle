@@ -136,7 +136,7 @@ export function pageText(items: PdfTextItem[], pageWidth: number): string {
 }
 
 /** Lecture d'un PDF avec pdf.js (via unpdf) : texte ordonné + URL des liens. */
-export async function readPdfLayout(data: Uint8Array): Promise<{ text: string; links: string[] }> {
+export async function readPdfLayout(data: Uint8Array): Promise<{ text: string; links: string[]; pageCount: number }> {
   const { getDocumentProxy } = await import("unpdf");
   const pdf = await getDocumentProxy(data);
   const pages: string[] = [];
@@ -166,5 +166,5 @@ export async function readPdfLayout(data: Uint8Array): Promise<{ text: string; l
   } finally {
     await pdf.loadingTask.destroy();
   }
-  return { text: pages.join("\n\n"), links };
+  return { text: pages.join("\n\n"), links, pageCount: pages.length };
 }

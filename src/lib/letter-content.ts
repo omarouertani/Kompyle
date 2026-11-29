@@ -55,6 +55,17 @@ export interface LetterContent {
 /** Texte propre d'un champ : sans HTML ni espace insécable. */
 const clean = (s: string | undefined) => normalizeSpaces(stripHtml(s ?? "")).trim();
 
+/** En-tête de la lettre, identique sur la page éditable et dans le PDF :
+ *  nom, titre, « e-mail • téléphone • ville », liens de profil. */
+export function letterSender(pi: PersonalInfo) {
+  return {
+    name: clean(pi.name),
+    role: clean(pi.role),
+    contact: [clean(pi.email), clean(pi.phone), clean(pi.location)].filter(Boolean).join(" • "),
+    links: [clean(pi.linkedin), clean(pi.portfolio)].filter(Boolean),
+  };
+}
+
 export function letterContent(
   data: CoverLetterData,
   personalInfo: PersonalInfo,

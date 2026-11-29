@@ -58,6 +58,10 @@ export function AbsoluteBlock({
 }: AbsoluteBlockProps) {
   const tu = useTranslations("UI");
   const locked = !!pos.locked;
+  // Keep the wrap limit, but let short text use its intrinsic selection width.
+  // Experiences keep the column width: their date is pinned to the right margin.
+  const fitText = !freeKind && id !== "photo" && !id.startsWith("title_") && !id.startsWith("experience_") && !id.startsWith("skill_") &&
+    (!pos.align || pos.align === "left");
   return (
     <div
       data-block-id={id}
@@ -66,7 +70,8 @@ export function AbsoluteBlock({
         position: "absolute",
         left: ptsToPx(pos.x),
         top: ptsToPx(pos.y),
-        width: pos.w ? ptsToPx(pos.w) : undefined,
+        width: fitText ? "fit-content" : pos.w ? ptsToPx(pos.w) : undefined,
+        maxWidth: fitText && pos.w ? ptsToPx(pos.w) : undefined,
         // minHeight (et non height) : le contenu n'est jamais coupé
         minHeight: pos.h ? ptsToPx(pos.h) : undefined,
         // L'ordre de superposition est respecté même sélectionné ; seul le
@@ -125,7 +130,7 @@ export function AbsoluteBlock({
           précoce et blocs plus hauts qu'en PDF (mesures de pagination faussées).
           data-block-content : sert au clonage « ghost » pendant le drag — on
           retrouve le wrapper exact (pas l'indicateur de hover ni le label). */}
-      <div data-block-content style={pos.align ? { textAlign: pos.align } : undefined}>{children}</div>
+      <div data-block-content style={{ textAlign: pos.align, zoom: pos.contentScale }}>{children}</div>
 
       {isSelected && !locked && HANDLES.map(({ edge, cursor, cls, corner }) => (
         <div

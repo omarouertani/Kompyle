@@ -11,8 +11,10 @@ import { PhotoCropDialog } from "../PhotoCropDialog";
 import { EditableText, ptsToPx } from "../cv-canvas-primitives";
 import { ExperienceDatePicker } from "../ExperienceDatePicker";
 import { CanvasSectionHeading } from "../canvas-section-heading";
-import { getSectionLabel, renameSection } from "@/lib/cv-layout";
+import { getSectionLabel, renameSection, withProfilePhoto } from "@/lib/cv-layout";
 import { photoFrame } from "@/lib/photo-frame";
+import { SKILL_BAR_CELL_GAP, SKILL_BAR_COLUMNS, SKILL_BAR_ROW_GAP, SKILL_CATEGORY_GAP, SKILL_CATEGORY_WIDTH, SKILL_TAG } from "@/lib/skill-layout";
+import { ITEM_SPACING, SEPARATOR_HEIGHT, SEPARATOR_LINE_TOP, separatorSpec } from "@/lib/item-separator";
 import { getSkillLevel, renameSkillLevel, setSkillLevel, skillFill } from "@/lib/skill-levels";
 import { stripHtml } from "@/utils/strip-html";
 import { SkillLevelBar } from "./SkillLevelBar";
@@ -56,7 +58,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
   const photoInputRef = useRef<HTMLInputElement>(null);
 
   const updatePersonalInfo = (field: string, value: string) =>
-    onChange({ ...data, personalInfo: { ...personalInfo, [field]: value } });
+    onChange(field === "photo" ? withProfilePhoto(data, value) : { ...data, personalInfo: { ...personalInfo, [field]: value } });
 
   const updateItem = <T,>(list: T[], index: number, patch: Partial<T>): T[] => {
     const next = [...list];
@@ -129,7 +131,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
   }
 
   if (blockId === "photo") {
-    const frame = photoFrame(cvTheme, photoSize, isChaima ? primaryColor : "#d4d4d8");
+    const frame = photoFrame(cvTheme, photoSize, isChaima || theme.collection ? primaryColor : "#d4d4d8");
     return (
       <div className="group/photo relative flex justify-center items-center">
         <div
@@ -317,58 +319,77 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
     const setLevelOf = (item: string, level: number) =>
       updateSkillGroup(idx, "levels", setSkillLevel(group, item, level).levels);
 
+    const category = (
+      <EditableText value={group.category} onChange={(v) => updateSkillGroup(idx, "category", v)} className="font-bold text-zinc-800" style={{ fontSize: toPx(baseFontSize), lineHeight: lh }} placeholder={tf("category")} />
+    );
+
+    // Tags / barres : catégorie à gauche, compétences sur toute la largeur restante
+    // (même géométrie que le PDF, cf. skill-layout).
+    if (mode !== "text") {
+      return (
+        <div className="flex w-full text-left items-start" style={{ gap: toPx(SKILL_CATEGORY_GAP) }}>
+          <div className="shrink-0 break-words flex" style={{ width: SKILL_CATEGORY_WIDTH }}>{category}</div>
+          {mode === "tags" ? (
+            <div className="flex flex-wrap flex-1 min-w-0 group/tags items-center">
+              {items.map((item, i) => (
+                <span
+                  key={`${i}_${item}`}
+                  className="inline-flex items-center"
+                  style={{
+                    fontSize: toPx(baseFontSize - 0.5),
+                    lineHeight: lh,
+                    padding: `${toPx(SKILL_TAG.padY)} ${toPx(SKILL_TAG.padX)}`,
+                    marginRight: toPx(SKILL_TAG.gap),
+                    marginBottom: toPx(SKILL_TAG.gap),
+                    borderStyle: "solid",
+                    borderWidth: toPx(SKILL_TAG.border),
+                    borderRadius: toPx(SKILL_TAG.radius),
+                    borderColor: primaryColor,
+                    color: "#3f3f46",
+                  }}
+                >
+                  <EditableText value={item} onChange={(v) => updateItemAt(i, v)} placeholder={tf("skill")} />
+                </span>
+              ))}
+              <button
+                type="button"
+                onClick={() => commitItems([...items, doc.new_skill])}
+                className="opacity-0 group-hover/tags:opacity-100 text-zinc-400 hover:text-primary transition-opacity z-30"
+                style={{ marginBottom: toPx(SKILL_TAG.gap) }}
+                title={tf("add_skill")}
+              >
+                <PlusCircle size={11} />
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap flex-1 min-w-0">
+              {items.map((item, i) => (
+                <div
+                  key={`${i}_${item}`}
+                  className="flex items-center"
+                  style={{ width: `${100 / SKILL_BAR_COLUMNS}%`, paddingRight: toPx(SKILL_BAR_CELL_GAP), marginBottom: toPx(SKILL_BAR_ROW_GAP) }}
+                >
+                  <EditableText value={item} onChange={(v) => updateItemAt(i, v)} className="text-zinc-700 flex-1 min-w-0" style={{ fontSize: toPx(baseFontSize - 0.5), lineHeight: lh, paddingRight: toPx(6) }} placeholder={tf("skill")} />
+                  <SkillLevelBar
+                    fill={skillFill(group, item)}
+                    level={getSkillLevel(group, item)}
+                    color={primaryColor}
+                    label={tf("skill_level", { skill: stripHtml(item) })}
+                    onChange={(level) => setLevelOf(item, level)}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
     return (
       <div className="flex flex-col w-full text-left">
-        <EditableText value={group.category} onChange={(v) => updateSkillGroup(idx, "category", v)} className="font-bold text-zinc-800" style={{ fontSize: toPx(baseFontSize), lineHeight: lh }} placeholder={tf("category")} />
+        {category}
 
-        {mode === "text" && (
           <EditableText value={group.items} onChange={(v) => updateSkillGroup(idx, "items", v)} className="text-zinc-600 mt-0.5 break-words" style={{ fontSize: toPx(baseFontSize), lineHeight: lh }} placeholder={tf("skills_list")} />
-        )}
-
-        {mode === "tags" && (
-          <div className="flex flex-wrap gap-1 mt-1 group/tags">
-            {items.map((item, i) => (
-              <span
-                key={`${i}_${item}`}
-                className="inline-flex items-center rounded-full border px-1.5 py-px"
-                style={{
-                  fontSize: toPx(baseFontSize - 0.5),
-                  lineHeight: lh,
-                  borderColor: `${primaryColor}66`,
-                  backgroundColor: `${primaryColor}14`,
-                  color: "#3f3f46",
-                }}
-              >
-                <EditableText value={item} onChange={(v) => updateItemAt(i, v)} placeholder={tf("skill")} />
-              </span>
-            ))}
-            <button
-              type="button"
-              onClick={() => commitItems([...items, doc.new_skill])}
-              className="opacity-0 group-hover/tags:opacity-100 text-zinc-400 hover:text-primary transition-opacity z-30"
-              title={tf("add_skill")}
-            >
-              <PlusCircle size={11} />
-            </button>
-          </div>
-        )}
-
-        {mode === "bars" && (
-          <div className="flex flex-col gap-1 mt-1">
-            {items.map((item, i) => (
-              <div key={`${i}_${item}`} className="flex items-center gap-2">
-                <EditableText value={item} onChange={(v) => updateItemAt(i, v)} className="text-zinc-700 flex-1 min-w-0" style={{ fontSize: toPx(baseFontSize - 0.5), lineHeight: lh }} placeholder={tf("skill")} />
-                <SkillLevelBar
-                  fill={skillFill(group, item)}
-                  level={getSkillLevel(group, item)}
-                  color={primaryColor}
-                  label={tf("skill_level", { skill: stripHtml(item) })}
-                  onChange={(level) => setLevelOf(item, level)}
-                />
-              </div>
-            ))}
-          </div>
-        )}
       </div>
     );
   }
@@ -438,6 +459,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
     if (!exp) return null;
     return (
       <div className="flex flex-col w-full text-left group/exp relative">
+        {idx > 0 && <ItemSeparatorLine theme={cvTheme} accent={primaryColor} />}
         <div className="flex justify-between items-start leading-snug">
           <div className="flex-1 font-bold text-zinc-900 pr-4">
             <EditableText value={exp.title} onChange={(v) => updateExperience(idx, "title", v)} placeholder={tf("position")} style={{ fontSize: toPx(baseFontSize + 0.5) }} />
@@ -480,7 +502,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
         <button
           type="button"
           onClick={() => updateBullets(idx, [...exp.bullets, doc.new_bullet])}
-          className="opacity-0 group-hover/exp:opacity-100 flex items-center gap-1 mt-1 text-[9px] text-zinc-400 hover:text-primary transition-opacity self-start z-30"
+          className="opacity-0 group-hover/exp:opacity-100 absolute left-0 top-full flex items-center gap-1 text-[9px] text-zinc-400 hover:text-primary transition-opacity z-30"
         >
           <PlusCircle size={10} /> {tf("add_bullet")}
         </button>
@@ -515,4 +537,20 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
   }
 
   return null;
+}
+
+/** Graphical separator above an experience (same height as in the PDF). */
+function ItemSeparatorLine({ theme, accent }: { theme?: CVTheme; accent: string }) {
+  const spec = separatorSpec(theme, accent);
+  if (!spec) return <div aria-hidden className="shrink-0" style={{ height: ptsToPx(ITEM_SPACING) }} />;
+  const line = {
+    width: spec.width === "100%" ? "100%" : ptsToPx(spec.width),
+    borderTop: `${ptsToPx(spec.thickness)} ${spec.style} ${spec.color}`,
+  };
+  return (
+    <div aria-hidden className="flex flex-col shrink-0" style={{ height: ptsToPx(SEPARATOR_HEIGHT), paddingTop: ptsToPx(SEPARATOR_LINE_TOP), gap: ptsToPx(1.5) }}>
+      <div style={line} />
+      {spec.double && <div style={line} />}
+    </div>
+  );
 }

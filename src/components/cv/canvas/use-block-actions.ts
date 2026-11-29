@@ -6,7 +6,7 @@ import type { CVData } from "@/types/cv";
 import { defaultLayout, removeCustomSection, getParentSectionId } from "@/lib/cv-layout";
 import type { BlockPos } from "./snap";
 import { cloneFreeElement, freeElementPos, isFreeElementId } from "@/lib/free-elements";
-import { cvDocText, cvLanguage } from "@/lib/cv-i18n";
+import { withFirstEntry } from "@/lib/section-entry";
 
 /** Sections de liste où l'on peut AJOUTER un élément (id de section → clé de données). */
 const ADDABLE_SECTIONS = {
@@ -318,16 +318,7 @@ export function useBlockActions({ data, defaultPositions, onChange }: UseBlockAc
    *  vides affichent leurs indications sur le canvas et sont absents du PDF. */
   const addItem = useCallback(
     (section: AddableSection) => {
-      const doc = cvDocText(cvLanguage(data));
-      const id = uuidv4();
-      const blank = {
-        experience: { id, title: "", org: "", date: "", bullets: [doc.new_bullet] },
-        projects: { id, title: "", description: "", stack: "" },
-        education: { id, degree: "", institution: "", date: "" },
-        skills: { id, category: "", items: doc.new_skill },
-      }[section];
-      const key = ADDABLE_SECTIONS[section];
-      onChange({ ...data, [key]: [...(data[key] as object[]), blank] });
+      onChange(withFirstEntry(data, section));
     },
     [data, onChange]
   );
