@@ -1,3 +1,5 @@
+import { layoutForTemplate } from "@/lib/cv-layout";
+import { DEFAULT_TEMPLATE } from "@/lib/cv-templates";
 import { NextRequest, NextResponse } from "next/server";
 import pool from "@/lib/db";
 
@@ -45,8 +47,8 @@ export async function POST(req: NextRequest) {
         slug,
         name,
         locale || "fr",
-        template || "default",
-        JSON.stringify(cv_data),
+        template || DEFAULT_TEMPLATE,
+        JSON.stringify(cv_data.layout ? cv_data : { ...cv_data, layout: layoutForTemplate(template || DEFAULT_TEMPLATE) }),
         cover_letter ? JSON.stringify(cover_letter) : null,
         original_cv ? JSON.stringify(original_cv) : null,
         is_adaptation || false,

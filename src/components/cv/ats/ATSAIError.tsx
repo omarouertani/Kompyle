@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { AlertTriangle, RotateCcw } from "lucide-react";
+import { AlertTriangle, RotateCcw } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import type { ProviderFailure } from "@/lib/ai-orchestrator";
@@ -35,9 +35,7 @@ export function ATSAIError({ message, details, failures, onRetry }: ATSAIErrorPr
 
   return (
     <div className="flex flex-col items-center justify-center gap-5 py-12 px-6 max-w-2xl mx-auto">
-      <div className="size-16 rounded-full bg-destructive/10 ring-1 ring-destructive/30 flex items-center justify-center shrink-0">
-        <AlertTriangle size={26} className="text-destructive" />
-      </div>
+      <AlertTriangle size={34} strokeWidth={1.5} className="text-destructive" />
 
       <div className="flex flex-col gap-2 text-center">
         <h3 className="text-lg font-semibold text-foreground">{t("error_title")}</h3>

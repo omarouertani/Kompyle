@@ -80,10 +80,17 @@ export function readingOrderSectionIds(data: CVData): string[] {
   return [...seen];
 }
 
+/** Single-column layouts carry contact details in the first body paragraph. */
+export function headerContact(data: CVData): string {
+  if (readingOrderSectionIds(data).includes("contact")) return "";
+  const p = data.personalInfo;
+  return [p.phone, p.email, p.linkedin, p.portfolio, p.location].map(value => clean(value ?? "")).filter(Boolean).join(" · ");
+}
+
 export function cvToPlainText(data: CVData): string {
   const pi = data.personalInfo;
   const out: string[] = [];
-  const header = lines(pi.name, pi.role, pi.techLine);
+  const header = lines(pi.name, pi.role, headerContact(data), pi.techLine);
   if (header) out.push(header);
 
   for (const id of readingOrderSectionIds(data)) {

@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import type { AIProvider, CVLang } from "@/types/cv";
 import { extractAndValidate } from "@/utils/ai-helpers";
-import { callWithFallback, AllProvidersFailedError, providerForModel } from "@/lib/ai-orchestrator";
+import { callWithFallback, AllProvidersFailedError, providerForModel, readBackups } from "@/lib/ai-orchestrator";
 import { checkRateLimit } from "@/lib/rate-limiter";
 import { isKnownProvider } from "@/lib/ai-models";
 import { isCVLang } from "@/lib/cv-i18n";
@@ -94,6 +94,8 @@ export async function POST(request: NextRequest) {
 
     const model = typeof body.model === "string" ? body.model : undefined;
     const provider: AIProvider = isKnownProvider(body.provider) ? body.provider : providerForModel(model ?? "");
+    // Autres clés gratuites de l'utilisateur, si le secours est activé (opt-in).
+    const backups = readBackups(body);
     const apiKey = typeof body.apiKey === "string" ? body.apiKey : undefined;
 
     // Seul le contenu textuel part à l'IA (ni photo, ni ids).
@@ -113,7 +115,7 @@ export async function POST(request: NextRequest) {
 
     let result;
     try {
-      result = await callWithFallback(systemPrompt(body.target), userPrompt, { provider, model, apiKey, temperature: 0.2 });
+      result = await callWithFallback(systemPrompt(body.target), userPrompt, { provider, model, apiKey, backups, temperature: 0.2 });
     } catch (err) {
       if (err instanceof AllProvidersFailedError) {
         console.error("translate-cv: all AI models failed", err.failures.map((f) => f.reason));

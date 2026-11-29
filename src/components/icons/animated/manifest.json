@@ -1,0 +1,226 @@
+[
+  {
+    "name": "AArrowDown",
+    "slug": "a-arrow-down"
+  },
+  {
+    "name": "AArrowUp",
+    "slug": "a-arrow-up"
+  },
+  {
+    "name": "AlignCenter",
+    "slug": "align-center"
+  },
+  {
+    "name": "AlignLeft",
+    "slug": "align-left"
+  },
+  {
+    "name": "AlignRight",
+    "slug": "align-right"
+  },
+  {
+    "name": "ArrowDown",
+    "slug": "arrow-down"
+  },
+  {
+    "name": "ArrowUp",
+    "slug": "arrow-up"
+  },
+  {
+    "name": "Bold",
+    "slug": "bold"
+  },
+  {
+    "name": "Briefcase",
+    "slug": "briefcase-business"
+  },
+  {
+    "name": "CalendarDays",
+    "slug": "calendar-days"
+  },
+  {
+    "name": "Check",
+    "slug": "check"
+  },
+  {
+    "name": "CheckCircle2",
+    "slug": "circle-check"
+  },
+  {
+    "name": "ChevronDown",
+    "slug": "chevron-down"
+  },
+  {
+    "name": "ChevronLeft",
+    "slug": "chevron-left"
+  },
+  {
+    "name": "ChevronRight",
+    "slug": "chevron-right"
+  },
+  {
+    "name": "ChevronUp",
+    "slug": "chevron-up"
+  },
+  {
+    "name": "CircleHelp",
+    "slug": "circle-help"
+  },
+  {
+    "name": "Copy",
+    "slug": "copy"
+  },
+  {
+    "name": "Download",
+    "slug": "download"
+  },
+  {
+    "name": "ExternalLink",
+    "slug": "external-link"
+  },
+  {
+    "name": "Eye",
+    "slug": "eye"
+  },
+  {
+    "name": "EyeOff",
+    "slug": "eye-off"
+  },
+  {
+    "name": "FileText",
+    "slug": "file-text"
+  },
+  {
+    "name": "FolderGit2",
+    "slug": "folder-git-2"
+  },
+  {
+    "name": "GraduationCap",
+    "slug": "graduation-cap"
+  },
+  {
+    "name": "GripVertical",
+    "slug": "grip-vertical"
+  },
+  {
+    "name": "History",
+    "slug": "history"
+  },
+  {
+    "name": "Italic",
+    "slug": "italic"
+  },
+  {
+    "name": "Languages",
+    "slug": "languages"
+  },
+  {
+    "name": "Layers",
+    "slug": "layers"
+  },
+  {
+    "name": "Link2",
+    "slug": "link-2"
+  },
+  {
+    "name": "Lock",
+    "slug": "lock"
+  },
+  {
+    "name": "LockOpen",
+    "slug": "lock-open"
+  },
+  {
+    "name": "Maximize2",
+    "slug": "maximize-2"
+  },
+  {
+    "name": "Moon",
+    "slug": "moon"
+  },
+  {
+    "name": "Palette",
+    "slug": "palette"
+  },
+  {
+    "name": "PanelLeftClose",
+    "slug": "panel-left-close"
+  },
+  {
+    "name": "PanelLeftOpen",
+    "slug": "panel-left-open"
+  },
+  {
+    "name": "Plus",
+    "slug": "plus"
+  },
+  {
+    "name": "Redo2",
+    "slug": "redo"
+  },
+  {
+    "name": "RotateCcw",
+    "slug": "rotate-ccw"
+  },
+  {
+    "name": "Search",
+    "slug": "search"
+  },
+  {
+    "name": "ShieldCheck",
+    "slug": "shield-check"
+  },
+  {
+    "name": "SlidersHorizontal",
+    "slug": "sliders-horizontal"
+  },
+  {
+    "name": "Sparkles",
+    "slug": "sparkles"
+  },
+  {
+    "name": "Sun",
+    "slug": "sun"
+  },
+  {
+    "name": "Underline",
+    "slug": "underline"
+  },
+  {
+    "name": "Undo2",
+    "slug": "undo"
+  },
+  {
+    "name": "Upload",
+    "slug": "upload"
+  },
+  {
+    "name": "User",
+    "slug": "user"
+  },
+  {
+    "name": "Wrench",
+    "slug": "wrench"
+  },
+  {
+    "name": "X",
+    "slug": "x"
+  },
+  {
+    "name": "BotMessageSquare",
+    "slug": "bot-message-square"
+  },
+  {
+    "name": "FilePenLine",
+    "slug": "file-pen-line"
+  },
+  {
+    "name": "ScanText",
+    "slug": "scan-text"
+  },
+  {
+    "name": "Gauge",
+    "slug": "gauge"
+  }
+]

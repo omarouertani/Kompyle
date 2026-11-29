@@ -7,7 +7,7 @@ import { getPageBlockIds } from "@/lib/cv-layout";
 import { freeElementsOnPage } from "@/lib/free-elements";
 import { sortByZ } from "@/lib/z-order";
 import { cn } from "@/lib/utils";
-import { CVPageScaleWrapper, ptsToPx, SELECTION_COLOR } from "../cv-canvas-primitives";
+import { CVPageScaleWrapper, ptsToPx, selectionTint } from "../cv-canvas-primitives";
 import { SnapGuides } from "./SnapGuides";
 import type { SnapGuide } from "./snap";
 
@@ -124,7 +124,7 @@ export function CanvasPage({
         {isDragging && layout.pages.length > 1 && (
           <div
             className="absolute inset-0 pointer-events-none rounded-sm z-[5]"
-            style={{ outline: `2px dashed ${SELECTION_COLOR}55`, outlineOffset: 3 }}
+            style={{ outline: `2px dashed ${selectionTint(35)}`, outlineOffset: 3 }}
           />
         )}
 

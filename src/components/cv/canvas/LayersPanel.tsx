@@ -6,7 +6,7 @@ import { useDismiss } from "@/hooks/use-dismiss";
 import { DndContext, PointerSensor, KeyboardSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Eye, EyeOff, GripVertical, Lock, LockOpen, X } from "lucide-react";
+import { Eye, EyeOff, GripVertical, Lock, LockOpen, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 export type LayerColumn = "sidebar" | "main";

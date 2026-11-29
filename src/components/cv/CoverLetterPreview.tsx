@@ -2,10 +2,12 @@
 
 import React, { useState, useMemo, useCallback, useSyncExternalStore } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Eye, PenLine } from "@/components/icons";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { PDFViewer, pdf } from "@react-pdf/renderer";
 import CoverLetterTemplate, { type CoverLetterLabels } from "./CoverLetterTemplate";
 import { AIProgressOverlay } from "./AIProgress";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DownloadMenu } from "./DownloadMenu";
 import { CoverLetterCanvas } from "./CoverLetterCanvas";
 import type { CoverLetterData, CVTheme, PersonalInfo } from "@/types/cv";
@@ -13,7 +15,17 @@ import type { CoverLetterData, CVTheme, PersonalInfo } from "@/types/cv";
 
 import { cn } from "@/lib/utils";
 import { safeFileName } from "@/utils/strip-html";
+import { letterContent, letterToPlainText } from "@/lib/letter-content";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
+
+function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 const emptySubscribe = () => () => {};
 
@@ -36,10 +48,13 @@ export default function CoverLetterPreview({
 }: CoverLetterPreviewProps) {
   const t = useTranslations("LetterPreview");
   const locale = useLocale();
+  const pagesText = useTranslations("CVPreview");
+  const [pending, setPending] = useState<{ blob: Blob; filename: string; pages: number } | null>(null);
 
   const [mode, setMode] = useState<"editor" | "pdf">(onChange ? "editor" : "pdf");
   const [isDownloading, setIsDownloading] = useState(false);
-  const [downloadError, setDownloadError] = useState(false);
+  const [isDownloadingDocx, setIsDownloadingDocx] = useState(false);
+  const [downloadError, setDownloadError] = useState<null | "pdf" | "docx">(null);
   // true côté client uniquement (les viewers PDF ne supportent pas le SSR)
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
 
@@ -64,57 +79,98 @@ export default function CoverLetterPreview({
   // re-générait le document en continu.
   const handleDownload = useCallback(async () => {
     setIsDownloading(true);
-    setDownloadError(false);
+    setDownloadError(null);
     try {
       const blob = await pdf(<CoverLetterTemplate data={data} personalInfo={personalInfo} labels={labels} theme={theme} />).toBlob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${safeFileName([t("file_prefix"), personalInfo.role])}.pdf`;
-      a.click();
-      URL.revokeObjectURL(url);
+      const filename = `${safeFileName([t("file_prefix"), personalInfo.role])}.pdf`;
+      const { getDocumentProxy } = await import("unpdf");
+      const document = await getDocumentProxy(new Uint8Array(await blob.arrayBuffer()));
+      const pages = document.numPages;
+      await document.loadingTask.destroy();
+      if (pages > 1 && onChange) setPending({ blob, filename, pages });
+      else saveBlob(blob, filename);
     } catch (err) {
       console.error("PDF generation failed:", err);
-      setDownloadError(true);
+      setDownloadError("pdf");
     } finally {
       setIsDownloading(false);
     }
-  }, [data, personalInfo, labels, theme, t]);
+  }, [data, personalInfo, labels, theme, t, onChange]);
+
+  const fileBase = useCallback(() => safeFileName([t("file_prefix"), personalInfo.role]), [t, personalInfo.role]);
+
+  // DOCX : mêmes textes que le PDF, généré dans le navigateur (la signature
+  // manuscrite reste sur l'appareil). La librairie est chargée au clic.
+  const handleDownloadDocx = useCallback(async () => {
+    setIsDownloadingDocx(true);
+    setDownloadError(null);
+    try {
+      const { letterToDocxBlob, loadSignatureImage } = await import("@/lib/letter-docx");
+      const content = letterContent(data, personalInfo, labels);
+      const blob = await letterToDocxBlob(content, {
+        theme,
+        template: data.template,
+        signature: await loadSignatureImage(data.signature).catch(() => undefined),
+        title: content.sender.name ? `${labels.documentTitle} - ${content.sender.name}` : labels.documentTitle,
+        locale,
+      });
+      saveBlob(blob, `${fileBase()}.docx`);
+    } catch (err) {
+      console.error("DOCX generation failed:", err);
+      setDownloadError("docx");
+    } finally {
+      setIsDownloadingDocx(false);
+    }
+  }, [data, personalInfo, labels, theme, locale, fileBase]);
+
+  const handleDownloadText = useCallback(() => {
+    // BOM UTF-8 : les accents s'affichent correctement dans le Bloc-notes Windows.
+    const text = letterToPlainText(letterContent(data, personalInfo, labels));
+    saveBlob(new Blob(["\uFEFF", text], { type: "text/plain;charset=utf-8" }), `${fileBase()}.txt`);
+  }, [data, personalInfo, labels, fileBase]);
 
   return (
     <div className="flex flex-col flex-1 h-full w-full gap-3">
+      <ConfirmDialog
+        open={!!pending}
+        onOpenChange={open => { if (!open) { setPending(null); setMode("editor"); } }}
+        title={pagesText("pdf_pages_title", { count: pending?.pages ?? 0 })}
+        description={t("multi_help")}
+        cancelLabel={t("mode_editor")}
+        confirmLabel={pagesText("pdf_pages_download", { count: pending?.pages ?? 0 })}
+        onConfirm={() => { if (pending) saveBlob(pending.blob, pending.filename); }}
+      />
       {/* Toolbar */}
-      <div className="flex justify-end items-center gap-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 rounded-xl border border-border/70 bg-card px-2.5 py-2 shadow-sm">
         {onChange && (
-          <div className="mr-auto flex items-center gap-0.5 rounded-lg border border-border/60 bg-muted/50 p-0.5" role="tablist">
-            {(["editor", "pdf"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                role="tab"
-                aria-selected={mode === m}
-                onClick={() => setMode(m)}
-                className={cn(
-                  "rounded-md px-3 py-1 text-xs font-medium transition-colors",
-                  mode === m ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {t(`mode_${m}`)}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            className="mr-auto"
+            value={mode}
+            onChange={setMode}
+            aria-label={t("mode_editor")}
+            options={[
+              { value: "editor", label: t("mode_editor"), icon: <PenLine size={13} /> },
+              { value: "pdf", label: t("mode_pdf"), icon: <Eye size={13} /> },
+            ]}
+          />
         )}
         {downloadError && (
           <div className="flex items-center gap-1.5 text-destructive text-xs font-medium">
             <AlertTriangle size={13} />
-            {t("download_error")}
+            {downloadError === "docx" ? t("download_docx_error") : t("download_error")}
           </div>
         )}
-        <DownloadMenu
-          label={t("download")}
-          busyLabel={t("downloading")}
-          formats={[{ id: "pdf", label: "PDF", onSelect: handleDownload, busy: isDownloading }]}
-        />
+        <span data-tour="letter-export" className="inline-flex">
+          <DownloadMenu
+            label={t("download")}
+            busyLabel={t("downloading")}
+            formats={[
+              { id: "pdf", label: "PDF", description: t("format_pdf_desc"), onSelect: handleDownload, busy: isDownloading },
+              { id: "docx", label: "DOCX", description: t("format_docx_desc"), onSelect: handleDownloadDocx, busy: isDownloadingDocx },
+              { id: "txt", label: "TXT", description: t("format_txt_desc"), onSelect: handleDownloadText },
+            ]}
+          />
+        </span>
       </div>
 
       {mode === "editor" && onChange ? (

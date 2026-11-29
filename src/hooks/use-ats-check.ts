@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import type { ATSReport, AIProvider, CVData } from "@/types/cv";
 import type { ProviderFailure } from "@/lib/ai-orchestrator";
+import { aiBackups } from "@/lib/ai-fallback";
 
 export type ATSStatus = "idle" | "loading" | "success" | "error";
 
@@ -98,6 +99,7 @@ export function useATSCheck(): UseATSCheck {
           provider: prov,
           model,
           apiKey,
+          backups: prov ? aiBackups(prov) : [],
         }),
         signal: controller.signal,
       });

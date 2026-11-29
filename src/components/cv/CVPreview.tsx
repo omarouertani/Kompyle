@@ -1,18 +1,20 @@
 "use client";
 
-import React, { useState, useCallback, useSyncExternalStore, useEffect, useRef } from "react";
+import React, { useState, useMemo, useCallback, useSyncExternalStore, useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import CVInteractiveCanvas from "./CVInteractiveCanvas";
 import { AIProgressOverlay } from "./AIProgress";
 import { Spinner } from "@/components/ui/motion";
 import { DownloadMenu } from "./DownloadMenu";
 import type { CVData } from "@/types/cv";
-import { normalizeTemplate } from "@/lib/cv-layout";
-import { TEMPLATES } from "@/lib/cv-templates";
+import { normalizeTemplate, switchCVTemplate } from "@/lib/cv-layout";
+import { TEMPLATES, isCollectionTemplate } from "@/lib/cv-templates";
 import { TemplateThumbnail } from "./TemplateThumbnail";
 import { safeFileName, stripHtml } from "@/utils/strip-html";
-import { LayoutPanelLeft, History, AlertTriangle, LayoutTemplate, Trash2, ShieldCheck, Info } from "lucide-react";
+import { LayoutPanelLeft, History, AlertTriangle, LayoutTemplate, Trash2, ShieldCheck, Info, PenLine, Eye } from "@/components/icons";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Button } from "@/components/ui/button";
+import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction, AlertDialogCancel } from "@/components/ui/alert-dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
 import { DEFAULT_PAGE_SIZE, type PageSizeId } from "@/lib/page-size";
@@ -25,6 +27,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+
+function downloadPdf(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 const emptySubscribe = () => () => {};
 
@@ -100,6 +111,7 @@ function useServerPdfUrl(
         prevUrlRef.current = newUrl;
         setUrl(newUrl);
       } catch (err) {
+        if (!cancelled) setUrl(null);
         console.error("Server PDF generation failed:", err);
       } finally {
         if (!cancelled) setSettled(inputs);
@@ -148,6 +160,7 @@ export default function CVPreview({
   const ti = useTranslations("CVImport");
   const [sideBySide, setSideBySide] = useState(false);
   const [mode, setMode] = useState<"canvas" | "pdf">("canvas");
+  const [pendingPdf, setPendingPdf] = useState<{ blob: Blob; filename: string; pages: number } | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isOverflowing, setIsOverflowing] = useState(false);
   const [downloadError, setDownloadError] = useState<null | "generic" | "too_large" | "docx">(null);
@@ -163,7 +176,11 @@ export default function CVPreview({
   // Template normalisé : les anciennes lignes "chaima" → "modern".
   const tpl = normalizeTemplate(template);
   const TEMPLATE_OPTIONS = TEMPLATES.map((tp) => ({ id: tp.id, label: t(`template_${tp.id}`) }));
-  const templateLabel = (id: unknown) => TEMPLATE_OPTIONS.find((o) => o.id === id)?.label ?? String(id ?? "");
+  const [previewTemplate, setPreviewTemplate] = useState<string | null>(null);
+  const converted = useMemo(() => previewTemplate ? switchCVTemplate(data, tpl, previewTemplate) : null,
+    [data, tpl, previewTemplate]);
+  const preview = useServerPdfUrl(converted, previewTemplate ?? tpl, !!converted);
+  const isLegacy = !isCollectionTemplate(tpl);
 
   const handleCanvasChange = (newData: CVData) => {
     if (onChange) onChange(newData);
@@ -188,7 +205,7 @@ export default function CVPreview({
     setIsDownloading(true);
     setDownloadError(null);
     try {
-      const res = await fetch("/api/render-pdf", {
+      const res = await fetch("/api/render-pdf?pageCount=1", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ data, template }),
@@ -196,12 +213,11 @@ export default function CVPreview({
       if (res.status === 413) setDownloadError("too_large");
       if (!res.ok) throw new Error(`Server returned ${res.status}`);
       const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${safeFileName(["CV", data.personalInfo.name, data.personalInfo.role])}.pdf`;
-      a.click();
-      URL.revokeObjectURL(url);
+      const filename = `${safeFileName(["CV", data.personalInfo.name, data.personalInfo.role])}.pdf`;
+      const pages = Number(res.headers.get("X-PDF-Pages"));
+      if (!Number.isInteger(pages) || pages < 1) throw new Error("Missing PDF page count");
+      if (pages > 1) setPendingPdf({ blob, filename, pages });
+      else downloadPdf(blob, filename);
     } catch (err) {
       console.error("PDF download failed:", err);
       setDownloadError((prev) => prev ?? "generic");
@@ -250,7 +266,32 @@ export default function CVPreview({
 
   return (
     <div className="flex flex-col flex-1 h-full w-full gap-3">
+      <AlertDialog open={!!pendingPdf} onOpenChange={open => { if (!open) setPendingPdf(null); }}>
+        <AlertDialogContent>
+          <AlertDialogTitle>{t("pdf_pages_title", { count: pendingPdf?.pages ?? 0 })}</AlertDialogTitle>
+          <AlertDialogDescription>{t("pdf_pages_help")}</AlertDialogDescription>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => { setSideBySide(false); setMode("canvas"); }}>{t("pdf_pages_edit")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => pendingPdf && downloadPdf(pendingPdf.blob, pendingPdf.filename)}>
+              {t("pdf_pages_download", { count: pendingPdf?.pages ?? 0 })}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {/* Confirmation de suppression d'un CV adapté (thème de l'app) */}
+      <AlertDialog open={!!previewTemplate} onOpenChange={open => { if (!open) setPreviewTemplate(null); }}>
+        <AlertDialogContent className="max-w-2xl">
+          <AlertDialogTitle>{previewTemplate && t("conversion_title", { name: t(`template_${previewTemplate}`) })}</AlertDialogTitle>
+          <AlertDialogDescription>{t("conversion_desc")}</AlertDialogDescription>
+          <div className="flex h-[55vh] flex-col">
+            {preview.loading || preview.url ? <PdfIframe url={preview.url} loading={preview.loading} /> : t("preview_failed")}
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
+            <AlertDialogAction disabled={preview.loading || !preview.url} onClick={() => previewTemplate && onTemplateChange(previewTemplate)}>{t("apply_template")}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <ConfirmDialog
         open={confirmDeleteVersion}
         onOpenChange={setConfirmDeleteVersion}
@@ -266,50 +307,92 @@ export default function CVPreview({
       />
 
       {/* Toolbar */}
-      <div className="flex items-center justify-between gap-4 shrink-0 flex-wrap sm:flex-nowrap">
-        <div data-tour="cv-controls" className="flex min-w-0 flex-1 items-center gap-2 flex-wrap">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border border-border/70 bg-card px-2.5 py-2 shadow-sm">
+        <div data-tour="cv-controls" className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          {/* Mode : édition sur le canvas ou aperçu du PDF final */}
+          <SegmentedControl
+            value={mode}
+            onChange={setMode}
+            aria-label={t("mode_canvas")}
+            options={[
+              { value: "canvas", label: t("mode_canvas"), icon: <PenLine size={13} /> },
+              { value: "pdf", label: t("mode_pdf"), icon: <Eye size={13} /> },
+            ]}
+          />
+
           {originalData && (
             <Button
-              variant={sideBySide ? "secondary" : "outline"}
+              variant="outline"
               onClick={() => setSideBySide(!sideBySide)}
-              className="gap-2 h-9 text-xs"
+              className={cn(CONTROL, "px-3", sideBySide && "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15")}
               size="sm"
+              aria-pressed={sideBySide}
             >
-              <LayoutPanelLeft size={14} />
+              <LayoutPanelLeft size={13} />
               {sideBySide ? t("view_single") : t("view_side")}
             </Button>
           )}
 
-          {/* Sélecteur de Mode */}
-          <div className="flex items-center bg-muted/40 rounded-lg p-0.5 border border-border/40 shrink-0 h-9">
-            <Button
-              variant={mode === "canvas" ? "secondary" : "ghost"}
-              onClick={() => setMode("canvas")}
-              className={cn("h-7 px-3 text-[11px] font-semibold rounded-md transition-all", mode === "canvas" ? "bg-card text-foreground shadow-sm animate-none" : "text-muted-foreground hover:text-foreground")}
-              size="sm"
-            >
-              {t("mode_canvas")}
-            </Button>
-            <Button
-              variant={mode === "pdf" ? "secondary" : "ghost"}
-              onClick={() => setMode("pdf")}
-              className={cn("h-7 px-3 text-[11px] font-semibold rounded-md transition-all", mode === "pdf" ? "bg-card text-foreground shadow-sm animate-none" : "text-muted-foreground hover:text-foreground")}
-              size="sm"
-            >
-              {t("mode_pdf")}
-            </Button>
-          </div>
+          <ControlDivider />
 
-          {/* Sélecteur de version + suppression du CV adapté courant */}
+          {/* Mise en page : modèle + format */}
+          {/* Sélecteur de Template (dropdown, comme le choix de modèle IA) */}
+          <Select value={tpl} onValueChange={(val) => val && (isLegacy ? setPreviewTemplate(val) : onTemplateChange(val))}>
+            <SelectTrigger className={cn(SELECT_TRIGGER, "w-[150px]")} title={t("label_template")}>
+              <LayoutTemplate size={13} className="text-primary shrink-0" />
+              <SelectValue>{t(`template_${tpl}`)}</SelectValue>
+            </SelectTrigger>
+            <SelectContent className="p-1 w-[300px]" alignItemWithTrigger={false}>
+              <SelectGroup className="grid grid-cols-3 gap-1">
+                {TEMPLATE_OPTIONS.map((opt) => (
+                  <SelectItem
+                    key={opt.id}
+                    value={opt.id}
+                    className="cursor-pointer text-xs pr-2"
+                  >
+                    <div className="flex w-full min-w-0 flex-col items-center gap-1">
+                      <TemplateThumbnail templateId={opt.id} className="!size-auto w-full rounded-sm shadow-sm" />
+                      <span className="w-full truncate text-center">{opt.label}</span>
+                      <span className="text-center text-[10px] leading-tight text-muted-foreground">{t(`use_${opt.id}`)}</span>
+                    </div>
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+
+          {/* Format de page : A4 (Europe) ou Letter (Amérique du Nord). */}
+          <Select
+            value={data.layout?.pageSize ?? DEFAULT_PAGE_SIZE}
+            onValueChange={(val) => {
+              if (!val || !data.layout || !onChange) return;
+              onChange({ ...data, layout: { ...data.layout, pageSize: val as PageSizeId } });
+            }}
+          >
+            <SelectTrigger className={cn(SELECT_TRIGGER, "w-[96px]")} title={t("label_page_size")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="p-1">
+              <SelectGroup>
+                <SelectItem value="A4" className="cursor-pointer text-xs">A4</SelectItem>
+                <SelectItem value="LETTER" className="cursor-pointer text-xs">Letter</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+
           {mainProfileId && onVersionChange && (
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5">
+              <ControlDivider />
               <Select
                 value={selectedVersionId ?? undefined}
                 onValueChange={(id) => id && onVersionChange(id)}
               >
-                <SelectTrigger className="h-9 w-[210px] rounded-lg border border-border/60 bg-muted/40 hover:bg-muted/60 transition-colors text-xs gap-1.5">
+                <SelectTrigger className={cn(SELECT_TRIGGER, "w-[210px]")}>
                   <History size={13} className="text-primary shrink-0" />
-                  <SelectValue />
+                  {/* Libellé explicite : sans lui, Base UI affiche la valeur brute (l’id de la version). */}
+                  <SelectValue>
+                    <span className="truncate">{selectedVersionId === mainProfileId ? t("version_main") : selectedVersionName}</span>
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent className="p-1">
                   <SelectGroup>
@@ -329,7 +412,7 @@ export default function CVPreview({
                   variant="ghost"
                   size="icon"
                   onClick={() => setConfirmDeleteVersion(true)}
-                  className="size-9 text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0"
+                  className="size-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10 shrink-0"
                   title={t("delete_version_tooltip")}
                 >
                   <Trash2 size={15} />
@@ -341,7 +424,7 @@ export default function CVPreview({
                   size="sm"
                   onClick={onOpenATS}
                   className={cn(
-                    "h-9 px-3 gap-1.5 text-xs font-semibold shrink-0 rounded-lg",
+                    CONTROL, "px-3 font-semibold",
                     "text-primary border-primary/30 hover:bg-primary/5 hover:border-primary/50 bg-transparent",
                     atsButtonShine && "motion-attention",
                   )}
@@ -354,59 +437,17 @@ export default function CVPreview({
             </div>
           )}
 
-          {/* Sélecteur de Template (dropdown, comme le choix de modèle IA) */}
-          <Select value={tpl} onValueChange={(val) => val && onTemplateChange(val)}>
-            <SelectTrigger className="h-9 w-[150px] rounded-lg border border-border/60 bg-muted/40 hover:bg-muted/60 transition-colors text-xs gap-1.5" title={t("label_template")}>
-              <LayoutTemplate size={13} className="text-primary shrink-0" />
-              <SelectValue>{templateLabel}</SelectValue>
-            </SelectTrigger>
-            <SelectContent className="p-1 w-[300px]" alignItemWithTrigger={false}>
-              <SelectGroup className="grid grid-cols-3 gap-1">
-                {TEMPLATE_OPTIONS.map((opt) => (
-                  <SelectItem
-                    key={opt.id}
-                    value={opt.id}
-                    className="cursor-pointer text-xs pr-2"
-                  >
-                    <div className="flex w-full min-w-0 flex-col items-center gap-1">
-                      <TemplateThumbnail templateId={opt.id} className="!size-auto w-full rounded-sm shadow-sm" />
-                      <span className="w-full truncate text-center">{opt.label}</span>
-                    </div>
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-
-          {/* Format de page : A4 (Europe) ou Letter (Amérique du Nord). */}
-          <Select
-            value={data.layout?.pageSize ?? DEFAULT_PAGE_SIZE}
-            onValueChange={(val) => {
-              if (!val || !data.layout || !onChange) return;
-              onChange({ ...data, layout: { ...data.layout, pageSize: val as PageSizeId } });
-            }}
-          >
-            <SelectTrigger className="h-9 w-[96px] rounded-lg border border-border/60 bg-muted/40 hover:bg-muted/60 transition-colors text-xs gap-1.5" title={t("label_page_size")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent className="p-1">
-              <SelectGroup>
-                <SelectItem value="A4" className="cursor-pointer text-xs">A4</SelectItem>
-                <SelectItem value="LETTER" className="cursor-pointer text-xs">Letter</SelectItem>
-              </SelectGroup>
-            </SelectContent>
-          </Select>
         </div>
 
         {mounted && (
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {/* CV d'exemple : rappel discret (au lieu d'un grand bandeau) qui ouvre l'import. */}
             {onImportSample && (
               <button
                 type="button"
                 onClick={onImportSample}
                 title={ti("sample_banner_text")}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-dashed border-primary/40 bg-primary/5 px-3 text-xs transition-colors hover:border-primary/70 hover:bg-primary/10"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-primary/[0.07] px-3 text-xs transition-colors hover:bg-primary/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Info size={13} className="shrink-0 text-primary" />
                 <span className="text-muted-foreground">{ti("sample_chip_label")}</span>
@@ -420,7 +461,7 @@ export default function CVPreview({
                 {t("overflow_warning")}
               </div>
             )}
-            {downloadError && !isOverflowing && (
+            {downloadError && (
               <div className="flex items-center gap-1.5 text-destructive text-xs font-medium">
                 <AlertTriangle size={13} />
                 {downloadError === "too_large" ? t("pdf_too_large") : downloadError === "docx" ? t("download_docx_error") : t("download_error")}
@@ -588,4 +629,13 @@ function PdfIframe({ url, loading }: { url: string | null; loading: boolean }) {
       )}
     </div>
   );
+}
+
+/** Hauteur et surface communes des contrôles de la barre du CV. */
+const CONTROL = "h-8 gap-1.5 rounded-lg text-xs shrink-0";
+const SELECT_TRIGGER = "h-8 rounded-lg border border-border bg-card shadow-xs hover:bg-muted/50 transition-colors text-xs gap-1.5";
+
+/** Séparateur vertical entre les groupes de contrôles. */
+function ControlDivider() {
+  return <div className="mx-0.5 h-5 w-px shrink-0 bg-border" aria-hidden />;
 }

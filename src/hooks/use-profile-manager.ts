@@ -4,9 +4,8 @@ import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import type { CVData, CVLang, CoverLetterData } from "@/types/cv";
 import { isCVLang } from "@/lib/cv-i18n";
 import { isSampleCV } from "@/lib/cv-import/apply";
-import { defaultLayout, normalizeTemplate, migrateLayoutForTemplate } from "@/lib/cv-layout";
-import { applyTemplateTheme } from "@/lib/cv-templates";
-import { bakeFreeElementPositions } from "@/lib/free-elements";
+import { defaultLayout, normalizeTemplate, switchCVTemplate } from "@/lib/cv-layout";
+import { DEFAULT_TEMPLATE } from "@/lib/cv-templates";
 import { mockCV } from "@/lib/mock-cv";
 import { getModelName, DEFAULT_MODEL } from "@/lib/ai-models";
 import { v4 as uuidv4 } from "uuid";
@@ -116,7 +115,7 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
   // Vide au départ (même rendu SSR/hydratation) : le slug réel est résolu au
   // montage (localStorage → 1er profil en base → CV d'exemple si BD vide).
   const [selectedProfile, setSelectedProfile] = useState<string>("");
-  const [selectedTemplate, setSelectedTemplate] = useState<string>("default");
+  const [selectedTemplate, setSelectedTemplate] = useState<string>(DEFAULT_TEMPLATE);
   const [allRows, setAllRows] = useState<CVProfile[]>([]);
   const [profilesLoading, setProfilesLoading] = useState(true);
   // Vrai UNIQUEMENT tant que le tout premier chargement n'est pas résolu. Sert à
@@ -130,7 +129,7 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
   const [currentProfileId, setCurrentProfileId] = useState<string | null>(null);
 
   const uiLang: CVLang = isCVLang(locale) ? locale : "fr";
-  const [currentCV, setCurrentCV] = useState<CVData>(() => getFallbackCV("default", uiLang));
+  const [currentCV, setCurrentCV] = useState<CVData>(() => getFallbackCV(DEFAULT_TEMPLATE, uiLang));
   const [originalCV, setOriginalCV] = useState<CVData | null>(null);
   const [isAdapted, setIsAdapted] = useState(false);
   const [coverLetterData, setCoverLetterData] = useState<CoverLetterData | null>(null);
@@ -217,9 +216,9 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
   const loadFallback = useCallback(() => {
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
     isInitialLoad.current = true;
-    const fallback = getFallbackCV("default", uiLang);
+    const fallback = getFallbackCV(DEFAULT_TEMPLATE, uiLang);
     setCurrentCV(fallback);
-    setSelectedTemplate("default");
+    setSelectedTemplate(DEFAULT_TEMPLATE);
     setMainProfileId(null);
     setCurrentProfileId(null);
     lastSavedRef.current = JSON.stringify(fallback);
@@ -414,27 +413,7 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
   const changeTemplate = useCallback((template: string) => {
     const from = selectedTemplate;
     setSelectedTemplate(template);
-    setCurrentCV((prev) => {
-      const migrated = migrateLayoutForTemplate(prev, template);
-      // Réorganisation AUTOMATIQUE à la sélection d'un template : on efface les
-      // positions manuelles + la pagination figée pour que le canvas recalcule
-      // une mise en page propre adaptée au nouveau modèle — l'utilisateur n'a
-      // plus besoin de cliquer « réorganiser ».
-      if (!migrated.layout) return migrated;
-      return {
-        ...migrated,
-        layout: {
-          ...migrated.layout,
-          // Les modèles du registre portent leur thème (police, couleurs) : on
-          // l'applique en gardant les réglages propres à l'utilisateur.
-          theme: applyTemplateTheme(migrated.layout.theme, from, template),
-          // Les éléments libres gardent leur place malgré l'effacement des positions.
-          freeElements: bakeFreeElementPositions(migrated.layout),
-          absolutePositions: undefined,
-          autoPaginated: false,
-        },
-      };
-    });
+    setCurrentCV(prev => switchCVTemplate(prev, from, template));
   }, [selectedTemplate]);
 
   /** Crée un nouveau profil principal à partir d'un template VIDE, le
@@ -445,7 +424,7 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
    *  version de la langue choisie. Si la base est indisponible, rien n'est
    *  ouvert (renvoie false) pour ne pas perdre le CV importé. */
   const createProfile = useCallback(
-    async (name: string, template = "default", initial?: Partial<Record<CVLang, CVData>>): Promise<string | null> => {
+    async (name: string, template = DEFAULT_TEMPLATE, initial?: Partial<Record<CVLang, CVData>>): Promise<string | null> => {
       const trimmed = name.trim();
       if (!trimmed) return null;
       const baseSlug = slugify(trimmed);

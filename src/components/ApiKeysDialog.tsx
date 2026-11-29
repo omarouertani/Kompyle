@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
-import { KeyRound, Check, ExternalLink, Eye, EyeOff, Info } from "lucide-react";
+import { KeyRound, Check, ExternalLink, Eye, EyeOff, Info } from "@/components/icons";
 import {
   AlertDialog,
   AlertDialogTrigger,
@@ -18,7 +18,8 @@ import { cn } from "@/lib/utils";
 import { useApiKeys } from "@/hooks/use-api-keys";
 import { readRetiredProviders, forgetRetiredKeys } from "@/lib/api-keys";
 import { PROVIDER_META } from "@/hooks/use-ai-provider-config";
-import { PROVIDERS, PROVIDER_KEY_URLS } from "@/lib/ai-models";
+import { FREE_PROVIDERS, PROVIDERS, PROVIDER_KEY_URLS } from "@/lib/ai-models";
+import { getFallbackEnabled, getFallbackServerSnapshot, setFallbackEnabled, subscribeFallback } from "@/lib/ai-fallback";
 import type { AIProvider } from "@/types/cv";
 
 
@@ -66,7 +67,7 @@ function KeyRow({ provider }: { provider: AIProvider }) {
           autoComplete="off"
           spellCheck={false}
           className={cn(
-            "w-full h-10 rounded-lg border border-border bg-muted/40 pl-3 pr-9 text-sm",
+            "w-full h-10 rounded-lg border border-border bg-card pl-3 pr-9 text-sm",
             "focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary/50 transition-colors",
             "font-mono",
           )}
@@ -109,6 +110,43 @@ function RetiredKeysNotice() {
         {t("retired_forget")}
       </button>
     </div>
+  );
+}
+
+/**
+ * Secours vers les autres clés gratuites (désactivé par défaut) : si le
+ * provider choisi échoue, la requête est retentée chez un autre provider
+ * gratuit configuré. Le texte précise que le CV est alors envoyé à ce provider.
+ */
+function FallbackToggle() {
+  const t = useTranslations("ApiKeys");
+  const { keys } = useApiKeys();
+  const enabled = useSyncExternalStore(subscribeFallback, getFallbackEnabled, getFallbackServerSnapshot);
+  const freeWithKey = PROVIDERS.filter((p) => FREE_PROVIDERS.has(p) && keys[p]);
+  const usable = freeWithKey.length >= 2;
+  return (
+    <label
+      className={cn(
+        "flex cursor-pointer items-start gap-3 rounded-lg border border-border/70 bg-card px-3 py-2.5 transition-colors hover:border-primary/30",
+        !usable && "cursor-not-allowed opacity-60",
+      )}
+    >
+      <input
+        type="checkbox"
+        className="mt-0.5 size-4 shrink-0 accent-[var(--primary)]"
+        checked={enabled && usable}
+        disabled={!usable}
+        onChange={(e) => setFallbackEnabled(e.target.checked)}
+      />
+      <span className="flex flex-col gap-0.5">
+        <span className="text-xs font-semibold text-foreground">{t("fallback_title")}</span>
+        <span className="text-[11px] leading-relaxed text-muted-foreground">
+          {usable
+            ? t("fallback_desc", { providers: freeWithKey.map((p) => PROVIDER_META[p].label).join(", ") })
+            : t("fallback_need_keys")}
+        </span>
+      </span>
+    </label>
   );
 }
 
@@ -165,6 +203,8 @@ export function ApiKeysDialog({ className, iconOnly }: { className?: string; ico
             <KeyRow key={p} provider={p} />
           ))}
         </div>
+
+        <FallbackToggle />
 
         <p className="text-[11px] leading-relaxed text-muted-foreground">{t("security_note")}</p>
 

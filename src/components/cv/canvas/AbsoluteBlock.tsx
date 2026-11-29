@@ -3,8 +3,8 @@
 import { useTranslations } from "next-intl";
 import React from "react";
 import { cn } from "@/lib/utils";
-import { Lock } from "lucide-react";
-import { ptsToPx, SELECTION_COLOR } from "../cv-canvas-primitives";
+import { Lock } from "@/components/icons";
+import { ptsToPx, SELECTION_COLOR, selectionTint } from "../cv-canvas-primitives";
 import type { BlockPos } from "./snap";
 import type { ResizeEdge } from "./use-canvas-interactions";
 
@@ -92,7 +92,7 @@ export function AbsoluteBlock({
       {!isSelected && (
         <div
           className="absolute inset-0 rounded-[3px] opacity-0 group-hover/abs:opacity-100 transition-opacity pointer-events-none"
-          style={{ boxShadow: `0 0 0 1px ${SELECTION_COLOR}55` }}
+          style={{ boxShadow: `0 0 0 1px ${selectionTint(45)}` }}
         />
       )}
 
@@ -100,7 +100,7 @@ export function AbsoluteBlock({
       {label && !isInteracting && (
         <div
           className={cn(
-            "absolute -top-4 left-0 px-1 py-px rounded-sm text-[8px] font-semibold tracking-wide text-white pointer-events-none whitespace-nowrap z-50 transition-opacity flex items-center gap-0.5",
+            "absolute -top-4 left-0 px-1 py-px rounded-sm text-[8px] font-semibold tracking-wide text-primary-foreground pointer-events-none whitespace-nowrap z-50 transition-opacity flex items-center gap-0.5",
             isSelected ? "opacity-100" : "opacity-0 group-hover/abs:opacity-100"
           )}
           style={{ backgroundColor: SELECTION_COLOR }}
@@ -113,7 +113,7 @@ export function AbsoluteBlock({
       {/* Indicateur de verrou (sans label) */}
       {locked && !label && (
         <div
-          className="absolute -top-4 right-0 p-0.5 rounded-sm text-white pointer-events-none z-50"
+          className="absolute -top-4 right-0 p-0.5 rounded-sm text-primary-foreground pointer-events-none z-50"
           style={{ backgroundColor: SELECTION_COLOR }}
         >
           <Lock size={7} />

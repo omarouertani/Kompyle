@@ -4,7 +4,7 @@ import { z } from "zod";
 import { resumeSchema, formatZodIssues } from "@/schemas/resumeSchema";
 import { atsReportSchema } from "@/schemas/atsSchema";
 import { extractAndValidate } from "@/utils/ai-helpers";
-import { callWithFallback, AllProvidersFailedError, providerForModel } from "@/lib/ai-orchestrator";
+import { callWithFallback, AllProvidersFailedError, providerForModel, readBackups } from "@/lib/ai-orchestrator";
 import { checkRateLimit } from "@/lib/rate-limiter";
 import { describeExperienceForPrompt } from "@/lib/cv-analysis";
 import { experienceYearsPolicy } from "@/lib/experience-years";
@@ -110,6 +110,8 @@ export async function POST(request: NextRequest) {
     const body = (await request.json()) as ATSCheckRequest;
     const { jobDescription, cvData, model, apiKey } = body;
     const provider = body.provider ?? providerForModel(model ?? "");
+    // Autres clés gratuites de l'utilisateur, si le secours est activé (opt-in).
+    const backups = readBackups(body);
 
     if (!jobDescription || typeof jobDescription !== "string" || jobDescription.trim().length < 20) {
       return Response.json(
@@ -167,7 +169,7 @@ ${JSON.stringify(cvForAi, null, 2)}
 
     let result;
     try {
-      result = await callWithFallback(SYSTEM_PROMPT, userPrompt, { provider, model, apiKey, temperature: ATS_TEMPERATURE });
+      result = await callWithFallback(SYSTEM_PROMPT, userPrompt, { provider, model, apiKey, backups, temperature: ATS_TEMPERATURE });
     } catch (err) {
       console.error("All AI models failed (ATS check).");
       if (err instanceof AllProvidersFailedError) {
@@ -197,7 +199,7 @@ ${JSON.stringify(cvForAi, null, 2)}
       console.warn("ATS report failed validation, retrying with self-correction...", validation.issues);
       try {
         const correctionPrompt = buildCorrectionPrompt(userPrompt, validation.issues);
-        const retryResult = await callWithFallback(SYSTEM_PROMPT, correctionPrompt, { provider, model: usedModel, apiKey, temperature: ATS_TEMPERATURE });
+        const retryResult = await callWithFallback(SYSTEM_PROMPT, correctionPrompt, { provider, model: usedModel, apiKey, backups, temperature: ATS_TEMPERATURE });
         validation = extractAndValidate(retryResult.text, atsReportSchema);
       } catch (retryError) {
         console.error("Self-correction retry failed (ATS check):", retryError);

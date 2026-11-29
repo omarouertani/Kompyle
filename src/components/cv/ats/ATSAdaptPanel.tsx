@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Sparkles, Wand2, CheckCircle2, X } from "lucide-react";
+import { Wand2, WandSparkles, CheckCircle2, X } from "@/components/icons";
+import { PRIMARY_OUTLINE } from "@/lib/ui-styles";
 import { Button } from "@/components/ui/button";
 import { PromptInput, PromptInputTextarea, PromptInputToolbar, PromptInputAction } from "@/components/ui/prompt-input";
 import { ModelSelect } from "@/components/ai/ModelSelect";
@@ -12,6 +13,7 @@ import { useApiKeys } from "@/hooks/use-api-keys";
 import type { ATSReport, AIProvider, CVData } from "@/types/cv";
 import type { ProviderFailure } from "@/lib/ai-orchestrator";
 import { ATSAIError } from "./ATSAIError";
+import { aiBackups } from "@/lib/ai-fallback";
 
 interface ATSAdaptPanelProps {
   cvData: CVData;
@@ -112,6 +114,7 @@ Preserve every existing experience, project and skill item (no deletions); refra
           provider,
           model,
           apiKey,
+          backups: aiBackups(provider),
         }),
         signal: controller.signal,
       });
@@ -187,11 +190,9 @@ Preserve every existing experience, project and skill item (no deletions); refra
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-primary/25 bg-primary/[0.04] p-5">
+    <div className="flex flex-col gap-4 rounded-xl border border-border/70 bg-card p-5 shadow-sm">
       <div className="flex items-start gap-3">
-        <div className="size-9 rounded-lg bg-primary/15 ring-1 ring-primary/30 flex items-center justify-center shrink-0">
-          <Wand2 size={16} className="text-primary" />
-        </div>
+        <WandSparkles size={20} strokeWidth={1.75} className="mt-0.5 text-primary" />
         <div className="flex flex-col gap-0.5 min-w-0 flex-1">
           <h3 className="text-base font-semibold text-foreground">{t("adapt_title")}</h3>
           <p className="text-sm text-muted-foreground leading-relaxed">{t("adapt_subtitle")}</p>
@@ -220,9 +221,10 @@ Preserve every existing experience, project and skill item (no deletions); refra
               <PromptInputAction variant="outline" label={t("adapt_cancel")} icon={<X className="size-4" />} onClick={cancel} />
             ) : (
               <PromptInputAction
-                variant="default"
+                variant="outline"
+                className={PRIMARY_OUTLINE}
                 label={t("adapt_cta")}
-                icon={<Sparkles className="size-4" />}
+                icon={<WandSparkles className="size-4" />}
                 onClick={submit}
               />
             )}

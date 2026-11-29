@@ -291,7 +291,7 @@ export interface CoverLetterData {
   template?: CoverLetterTemplateId;
 }
 
-export type CoverLetterTemplateId = "classic" | "modern";
+export type CoverLetterTemplateId = "classic" | "modern" | "folio";
 
 export interface GenerateCoverLetterRequest {
   jobDescription: string;

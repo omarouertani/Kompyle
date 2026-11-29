@@ -3,7 +3,7 @@ import type { RefineCoverLetterRequest, RefineCoverLetterResponse } from "@/type
 import { z } from "zod";
 import { coverLetterSchema } from "@/schemas/coverLetterSchema";
 import { extractAndValidate } from "@/utils/ai-helpers";
-import { callWithFallback, AllProvidersFailedError, providerForModel } from "@/lib/ai-orchestrator";
+import { callWithFallback, AllProvidersFailedError, providerForModel, readBackups } from "@/lib/ai-orchestrator";
 import { checkRateLimit } from "@/lib/rate-limiter";
 
 let COVER_LETTER_SCHEMA_JSON = "";
@@ -52,6 +52,8 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as RefineCoverLetterRequest;
     const { instruction, coverLetter, jobDescription, model, apiKey } = body;
     const provider = body.provider ?? providerForModel(model ?? "");
+    // Autres clés gratuites de l'utilisateur, si le secours est activé (opt-in).
+    const backups = readBackups(body);
 
     if (!instruction || typeof instruction !== "string" || instruction.trim().length < 3) {
       return NextResponse.json(
@@ -88,7 +90,7 @@ Apply this instruction surgically and return only the modified JSON.`;
 
     let result;
     try {
-      result = await callWithFallback(SYSTEM_PROMPT, userPrompt, { provider, model, apiKey });
+      result = await callWithFallback(SYSTEM_PROMPT, userPrompt, { provider, model, apiKey, backups });
     } catch (err) {
       if (err instanceof AllProvidersFailedError) {
         return NextResponse.json(
@@ -117,7 +119,7 @@ Apply this instruction surgically and return only the modified JSON.`;
       console.warn("Refined cover letter failed validation, retrying with self-correction...", validation.issues);
       try {
         const correctionPrompt = buildCorrectionPrompt(userPrompt, validation.issues);
-        const retryResult = await callWithFallback(SYSTEM_PROMPT, correctionPrompt, { provider, model: usedModel, apiKey });
+        const retryResult = await callWithFallback(SYSTEM_PROMPT, correctionPrompt, { provider, model: usedModel, apiKey, backups });
         validation = extractAndValidate(retryResult.text, coverLetterSchema);
       } catch (retryError) {
         console.error("Self-correction retry failed:", retryError);

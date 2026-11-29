@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import React from "react";
-import { Plus, Minus } from "lucide-react";
+import { Plus, Minus } from "@/components/icons";
 import { EditableText, ptsToPx } from "./cv-canvas-primitives";
 
 interface CanvasSectionHeadingProps {

@@ -6,7 +6,7 @@ import type { CVData, CVTheme, Experience, Project, Education, SkillGroup, Skill
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { cvDocText, cvLanguage } from "@/lib/cv-i18n";
-import { Trash2, PlusCircle, Camera } from "lucide-react";
+import { Trash2, PlusCircle, Camera } from "@/components/icons";
 import { PhotoCropDialog } from "../PhotoCropDialog";
 import { EditableText, ptsToPx } from "../cv-canvas-primitives";
 import { ExperienceDatePicker } from "../ExperienceDatePicker";
@@ -19,6 +19,7 @@ import { SkillLevelBar } from "./SkillLevelBar";
 import { headingSizeOf, withHeadingSize } from "@/lib/heading-size";
 
 export interface BlockTheme {
+  collection?: boolean;
   isChaima: boolean;
   primaryColor: string;
   baseFontSize: number;
@@ -104,6 +105,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
       { field: "phone", value: personalInfo.phone, placeholder: tf("phone") },
       { field: "email", value: personalInfo.email, placeholder: "Email" },
       { field: "linkedin", value: personalInfo.linkedin, placeholder: "LinkedIn" },
+      ...(theme.collection && personalInfo.portfolio ? [{ field: "portfolio", value: personalInfo.portfolio, placeholder: doc.contact_portfolio }] : []),
       { field: "location", value: personalInfo.location, placeholder: tf("city_province") },
     ];
     return (
@@ -119,6 +121,9 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
             />
           </React.Fragment>
         ))}
+        {theme.collection && personalInfo.techLine && (
+          <div className="basis-full"><EditableText value={personalInfo.techLine} onChange={(v) => updatePersonalInfo("techLine", v)} placeholder={tf("key_tech")} /></div>
+        )}
       </div>
     );
   }

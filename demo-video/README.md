@@ -35,7 +35,14 @@ npm run build           # → out/video/kompyle-demo-{16x9,1x1,9x16}.mp4 + .png 
 ```
 
 Rebuild the image first (`docker compose up -d --build` at the repo root) if the
-app changed. `node scripts/render.cjs 16x9 --preview` renders one format at
+app changed.
+
+Without Docker, point the scripts at a running dev server and keep profiles in
+the browser instead of the database (nothing is read from or written to it):
+
+```bash
+BASE_URL=http://localhost:3000 STUB_PROFILES=1 npm run screenshots
+``` `node scripts/render.cjs 16x9 --preview` renders one format at
 half the frame rate, for a quick check, and `scripts/contact-sheet.sh <video>`
 tiles frames into a contact sheet.
 

@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { RotateCcw, ShieldCheck } from "lucide-react";
+import { RotateCcw, ShieldCheck } from "@/components/icons";
+import { CONTROL_BAR, PRIMARY_OUTLINE } from "@/lib/ui-styles";
+import { cn } from "@/lib/utils";
 import type { CVData } from "@/types/cv";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -113,17 +115,12 @@ export function ATSChecker({
   return (
     <div className="relative flex-1 flex flex-col h-full w-full min-h-0">
       {/* Toolbar */}
-      <div className="flex items-center justify-between gap-3 shrink-0 mb-4 flex-wrap">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="size-9 rounded-lg bg-primary/10 ring-1 ring-primary/20 flex items-center justify-center shrink-0">
-            <ShieldCheck size={16} className="text-primary" />
-          </div>
-          <div className="flex flex-col min-w-0 gap-1">
-            <span className="text-sm font-semibold text-foreground leading-tight">{t("header_title")}</span>
-            <span
-              className="inline-flex w-fit max-w-full items-center rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground truncate"
-              title={cvDisplayName}
-            >
+      <div className={cn(CONTROL_BAR, "mb-4 min-h-[50px]")}>
+        <div className="flex min-w-0 items-center gap-2.5 pl-1">
+          <ShieldCheck size={18} strokeWidth={1.75} className="text-primary" />
+          <div className="flex min-w-0 flex-col">
+            <span className="text-sm font-semibold leading-tight text-foreground">{t("header_title")}</span>
+            <span className="truncate text-[11px] text-muted-foreground" title={cvDisplayName}>
               {t("header_subtitle", { name: cvDisplayName })}
             </span>
           </div>
@@ -133,10 +130,10 @@ export function ATSChecker({
             principale (relancer). En idle, seul le CTA central lance l'audit. */}
         {status === "success" && (
           <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={reset}>
+            <Button variant="ghost" size="sm" className="h-8 rounded-lg text-xs text-muted-foreground" onClick={reset}>
               {t("btn_reset")}
             </Button>
-            <Button size="sm" onClick={openDialog}>
+            <Button variant="outline" size="sm" className={cn("h-8 rounded-lg text-xs", PRIMARY_OUTLINE)} onClick={openDialog}>
               <RotateCcw />
               {t("btn_run_again")}
             </Button>

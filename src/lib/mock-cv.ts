@@ -1,10 +1,6 @@
 import type { CVData, CVLang } from "@/types/cv";
-import {
-  canadianLayout,
-  defaultLayout,
-  isCanadianTemplate,
-} from "./cv-layout";
-import { getTemplateDef } from "./cv-templates";
+import { layoutForTemplate } from "./cv-layout";
+import { DEFAULT_TEMPLATE } from "./cv-templates";
 
 /**
  * Données d'exemple (« mock ») injectées dans CHAQUE nouveau profil pour que les
@@ -16,16 +12,11 @@ import { getTemplateDef } from "./cv-templates";
  * numéro réservé à la fiction, entreprises et écoles inventées), pour servir de
  * guide de remplissage sans ressembler à de vraies coordonnées.
  */
-export function mockCV(template = "default", lang: CVLang = "fr"): CVData {
+export function mockCV(template = DEFAULT_TEMPLATE, lang: CVLang = "fr"): CVData {
   const content = lang === "en" ? MOCK_EN : MOCK_FR;
   return {
     ...structuredClone(content),
-    layout: isCanadianTemplate(template)
-      ? canadianLayout()
-      : {
-          ...defaultLayout(),
-          theme: { ...getTemplateDef(template).theme },
-        },
+    layout: layoutForTemplate(template),
   };
 }
 

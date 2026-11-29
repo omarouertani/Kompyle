@@ -4,7 +4,7 @@ import { useState, useCallback, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import type { CVData, CVLayout } from "@/types/cv";
 import { addCustomSection, getParentSectionId } from "@/lib/cv-layout";
-import { Maximize2, MoveUpRight, MoveRight, Copy, EyeOff, RotateCcw, SquarePlus, Lock, LockOpen, Group, Ungroup, Trash2, FilePlus, BringToFront, SendToBack, ArrowUp, ArrowDown, ListPlus, ChevronUp, ChevronDown } from "lucide-react";
+import { Maximize2, MoveUpRight, MoveRight, Copy, EyeOff, RotateCcw, SquarePlus, Lock, LockOpen, Group, Ungroup, Trash2, FilePlus, BringToFront, SendToBack, ArrowUp, ArrowDown, ListPlus, ChevronUp, ChevronDown } from "@/components/icons";
 import type { ZAction } from "@/lib/z-order";
 import type { ContextMenuItem } from "./ContextMenu";
 import type { BlockPos } from "./snap";

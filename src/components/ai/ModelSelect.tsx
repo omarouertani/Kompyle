@@ -72,7 +72,7 @@ export function ModelSelect({ model, onModelChange, disabled, label, className, 
     return (
       <Select value={model} onValueChange={(v) => v && onModelChange(v)} disabled={disabled}>
         <SelectTrigger
-          className={cn("h-9 w-fit max-w-[180px] gap-1.5 rounded-lg border border-border bg-muted/40 hover:bg-muted/60 transition-colors px-2.5", className)}
+          className={cn("h-9 w-fit max-w-[180px] gap-1.5 rounded-lg border border-border bg-card shadow-xs hover:bg-muted/50 transition-colors px-2.5", className)}
           title={PROVIDER_META[provider].label}
         >
           <span

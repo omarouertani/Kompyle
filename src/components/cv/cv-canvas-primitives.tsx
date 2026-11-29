@@ -26,9 +26,13 @@ export const A4_HEIGHT_PX = 841.89 * PT_TO_PX; // ≈ 1122.5
 export const PageDimsContext = createContext<PageDims>(PAGE_SIZES.A4);
 export const usePageDims = () => useContext(PageDimsContext);
 
-/** Couleur de sélection du canvas (indigo) — indépendante du thème du CV,
- *  pour rester lisible quelle que soit la couleur d'accent choisie. */
-export const SELECTION_COLOR = "#6366f1";
+/** Couleur de sélection du canvas (survol, sélection, poignées, repères) :
+ *  la couleur principale du thème de l'interface (pas celle du CV), pour
+ *  rester cohérente avec le reste de l'app en clair comme en sombre. */
+export const SELECTION_COLOR = "var(--primary)";
+
+/** Teinte translucide de la couleur de sélection (`pct` = opacité en %). */
+export const selectionTint = (pct: number) => `color-mix(in oklab, var(--primary) ${pct}%, transparent)`;
 
 export function ptsToPx(pts: number): string {
   return `${pts * PT_TO_PX}px`;

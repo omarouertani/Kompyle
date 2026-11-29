@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Sparkles } from "lucide-react";
+import { Sparkles } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 export type MessageRole = "user" | "assistant";

@@ -6,7 +6,7 @@ import { useTranslations, useLocale } from "next-intl";
 import { requestTour } from "@/components/OnboardingTour";
 import { UpdateNotice } from "@/components/UpdateNotice";
 import { useTheme } from "next-themes";
-import { Moon, Sun, Globe, PanelLeftClose, PanelLeftOpen, CircleHelp } from "lucide-react";
+import { Moon, Sun, Globe, PanelLeftClose, PanelLeftOpen, CircleHelp } from "@/components/icons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ApiKeysDialog } from "@/components/ApiKeysDialog";
 import { Logo } from "@/components/Logo";
@@ -83,7 +83,7 @@ export default function Header({ toggleSidebar, isSidebarCollapsed }: HeaderProp
   const nextLocale = locale === "fr" ? "en" : "fr";
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-card/80 backdrop-blur-sm px-6 z-20">
+    <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3 sm:px-6 z-20">
       {/* Logo */}
       <div className="flex items-center gap-3">
         {toggleSidebar && isSidebarCollapsed && (

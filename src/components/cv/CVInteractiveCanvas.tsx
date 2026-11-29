@@ -22,11 +22,12 @@ import {
   getSectionBlockIds,
   computeDefaultPositions,
 } from "@/lib/cv-layout";
+import { isCollectionTemplate } from "@/lib/cv-templates";
 import { bakeFreeElementPositions } from "@/lib/free-elements";
 import type { LayerColumn } from "./canvas/LayersPanel";
-import { Lock } from "lucide-react";
+import { Lock } from "@/components/icons";
 import { stripHtml } from "@/utils/strip-html";
-import { SELECTION_COLOR, PageDimsContext, PT_TO_PX } from "./cv-canvas-primitives";
+import { SELECTION_COLOR, selectionTint, PageDimsContext, PT_TO_PX } from "./cv-canvas-primitives";
 import { getPageDims } from "@/lib/page-size";
 import { type BlockTheme } from "./canvas/BlockContent";
 import { CanvasToolbar, type CanvasBackground } from "./canvas/CanvasToolbar";
@@ -102,6 +103,7 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
   const fontStack = FONT_FAMILIES[theme.fontFamily ?? "sans"].stack;
 
   const blockTheme: BlockTheme = {
+    collection: isCollectionTemplate(template),
     isChaima,
     primaryColor,
     baseFontSize: theme.fontSize ?? (isChaima ? 9.5 : 10),
@@ -186,7 +188,7 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
 
   // Quadrillage affiché PAR DÉFAUT ; le bouton de la barre d'outils le retire
   // (cycle grid → neutral → dots → grid).
-  const [canvasBg, setCanvasBg] = useState<CanvasBackground>("grid");
+  const [canvasBg, setCanvasBg] = useState<CanvasBackground>("neutral");
 
   // Auto-réparation : un layout corrompu (section référencée 2× après un
   // déplacement) provoque des clés dupliquées et des blocs empilés. On dé-duplique.
@@ -508,7 +510,7 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
     <CanvasFormatProvider>
     <div
       ref={canvasContainerRef}
-      className="relative flex-1 flex flex-col bg-muted/40 rounded-xl border border-border/40 select-none overflow-hidden w-full"
+      className="relative flex-1 flex flex-col bg-muted/60 select-none overflow-hidden w-full"
       onMouseDown={handleBackgroundMouseDown}
     >
       <CanvasToolbar
@@ -585,12 +587,12 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
 
       <div
         ref={scrollContainerRef}
-        className="flex-1 overflow-auto p-4 flex flex-col gap-6 min-h-0 w-full scrollbar-thin"
+        className="flex-1 overflow-auto px-4 py-6 sm:px-8 sm:py-8 flex flex-col gap-8 min-h-0 w-full scrollbar-thin bg-muted/40"
         style={{
           ...(canvasBg === "dots"
-            ? { backgroundImage: "radial-gradient(circle, rgba(99,102,241,0.22) 1px, transparent 1px)", backgroundSize: "18px 18px" }
+            ? { backgroundImage: `radial-gradient(circle, ${selectionTint(22)} 1px, transparent 1px)`, backgroundSize: "18px 18px" }
             : canvasBg === "grid"
-              ? { backgroundImage: "linear-gradient(rgba(99,102,241,0.10) 1px, transparent 1px), linear-gradient(90deg, rgba(99,102,241,0.10) 1px, transparent 1px)", backgroundSize: "24px 24px" }
+              ? { backgroundImage: `linear-gradient(${selectionTint(10)} 1px, transparent 1px), linear-gradient(90deg, ${selectionTint(10)} 1px, transparent 1px)`, backgroundSize: "24px 24px" }
               : {}),
           cursor: isPanningActive ? "grabbing" : isSpaceHeld ? "grab" : undefined,
         }}
@@ -657,7 +659,7 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
       {marqueeRect && (
         <div
           className="fixed z-[90] pointer-events-none rounded-sm"
-          style={{ ...marqueeRect, border: `1px solid ${SELECTION_COLOR}`, backgroundColor: `${SELECTION_COLOR}1a` }}
+          style={{ ...marqueeRect, border: `1px solid ${SELECTION_COLOR}`, backgroundColor: selectionTint(10) }}
         />
       )}
 

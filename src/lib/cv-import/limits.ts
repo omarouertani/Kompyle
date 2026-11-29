@@ -30,6 +30,28 @@ export function cleanExtractedText(raw: string): string {
     .trim();
 }
 
+/**
+ * Ajoute au texte les URL des liens cliquables (PDF / DOCX) qui n'y figurent
+ * pas déjà : un « LinkedIn » cliquable ne contient que son libellé. Les liens
+ * mailto: donnent l'e-mail. Ligne bilingue, reconnue par le prompt d'import.
+ */
+export function appendLinks(text: string, urls: string[]): string {
+  const norm = (u: string) => u.toLowerCase().replace(/^mailto:/, "").replace(/^https?:\/\/(www\.)?/, "").replace(/\/+$/, "");
+  const haystack = text.toLowerCase();
+  const seen = new Set<string>();
+  const extra: string[] = [];
+  for (const raw of urls) {
+    const u = raw.trim();
+    if (!/^(https?:\/\/|mailto:)/i.test(u)) continue;
+    const n = norm(u);
+    if (!n || seen.has(n) || haystack.includes(n)) continue;
+    seen.add(n);
+    extra.push(u.replace(/^mailto:/i, ""));
+    if (extra.length >= 12) break;
+  }
+  return extra.length ? `${text}\n\nLiens / Links : ${extra.join(" · ")}` : text;
+}
+
 /** Nombre de caractères « utiles » (hors espaces) — sert à détecter un PDF scanné. */
 export function meaningfulLength(text: string): number {
   return text.replace(/\s+/g, "").length;

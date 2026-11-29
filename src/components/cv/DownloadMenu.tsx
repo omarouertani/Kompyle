@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Download } from "lucide-react";
+import { ChevronDown, Download } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/motion";
@@ -46,7 +46,7 @@ export function DownloadMenu({ label, busyLabel, formats }: DownloadMenuProps) {
 
   if (formats.length === 1) {
     return (
-      <Button className="shrink-0 px-3.5" disabled={busy} onClick={formats[0].onSelect}>
+      <Button className="h-8 shrink-0 rounded-lg px-3.5 text-xs" disabled={busy} onClick={formats[0].onSelect}>
         {content}
       </Button>
     );
@@ -57,7 +57,7 @@ export function DownloadMenu({ label, busyLabel, formats }: DownloadMenuProps) {
       <DropdownMenuTrigger
         disabled={busy}
         render={
-          <Button className="shrink-0 px-3.5">
+          <Button className="h-8 shrink-0 rounded-lg px-3.5 text-xs">
             {content}
             {!busy && <ChevronDown className="opacity-70" />}
           </Button>

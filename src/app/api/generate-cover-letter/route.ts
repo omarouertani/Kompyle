@@ -5,7 +5,7 @@ import { resumeSchema, formatZodIssues } from "@/schemas/resumeSchema";
 import { coverLetterSchema } from "@/schemas/coverLetterSchema";
 import { extractAndValidate } from "@/utils/ai-helpers";
 import { enforceExperienceYearsInLetter, experienceYearsPolicy, experienceYearsPromptRule } from "@/lib/experience-years";
-import { callWithFallback, AllProvidersFailedError, providerForModel } from "@/lib/ai-orchestrator";
+import { callWithFallback, AllProvidersFailedError, providerForModel, readBackups } from "@/lib/ai-orchestrator";
 import { checkRateLimit } from "@/lib/rate-limiter";
 import { cvForAiPrompt } from "@/lib/cv-payload";
 
@@ -66,6 +66,8 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as GenerateCoverLetterRequest;
     const { jobDescription, cvData, model, apiKey } = body;
     const provider = body.provider ?? providerForModel(model ?? "");
+    // Autres clés gratuites de l'utilisateur, si le secours est activé (opt-in).
+    const backups = readBackups(body);
 
     if (!jobDescription || typeof jobDescription !== "string" || jobDescription.trim().length < 20) {
       return NextResponse.json(
@@ -108,7 +110,7 @@ Write the cover letter in the language of the job posting. Return only the JSON 
 
     let result;
     try {
-      result = await callWithFallback(SYSTEM_PROMPT, userPrompt, { provider, model, apiKey });
+      result = await callWithFallback(SYSTEM_PROMPT, userPrompt, { provider, model, apiKey, backups });
     } catch (err) {
       if (err instanceof AllProvidersFailedError) {
         return NextResponse.json(
@@ -138,7 +140,7 @@ Write the cover letter in the language of the job posting. Return only the JSON 
       console.warn("Cover letter failed validation, retrying with self-correction...", validation.issues);
       try {
         const correctionPrompt = buildCorrectionPrompt(userPrompt, validation.issues);
-        const retryResult = await callWithFallback(SYSTEM_PROMPT, correctionPrompt, { provider, model: usedModel, apiKey });
+        const retryResult = await callWithFallback(SYSTEM_PROMPT, correctionPrompt, { provider, model: usedModel, apiKey, backups });
         validation = extractAndValidate(retryResult.text, coverLetterSchema);
       } catch (retryError) {
         console.error("Self-correction retry failed:", retryError);

@@ -1,6 +1,7 @@
+import { bakeFreeElementPositions } from "@/lib/free-elements";
 import type { CVData, CVLayout, LayoutPage, SectionId } from "@/types/cv";
 import { getPageDims, PAGE_BOTTOM_MARGIN_PT } from "@/lib/page-size";
-import { getTemplateDef, getTemplateEngine } from "@/lib/cv-templates";
+import { applyTemplateTheme, DEFAULT_TEMPLATE, isCollectionTemplate, getTemplateDef, getTemplateEngine } from "@/lib/cv-templates";
 import { builtInSectionTitle, cvDocText, cvLanguage, sectionLabels } from "@/lib/cv-i18n";
 
 /** Vrai pour les modèles du moteur « Moderne » (photo + colonne latérale),
@@ -87,6 +88,18 @@ export function canadianLayout(): CVLayout {
   };
 }
 
+/** Initial document order for the gallery, independent of the legacy engines. */
+export function layoutForTemplate(template: string): CVLayout {
+  const def = getTemplateDef(template);
+  if (!isCollectionTemplate(template)) {
+    return isCanadianTemplate(template) ? canadianLayout() : { ...defaultLayout(), theme: { ...def.theme } };
+  }
+  const main = template === "aurore"
+    ? ["summary", "education", "projects", "skills", "experience"]
+    : ["summary", "experience", "skills", "education", "projects"];
+  return { pages: [{ sidebar: [], main: [...main, "languages", "certifications", "interests"] }], theme: { ...def.theme } };
+}
+
 /** Vrai si le layout est mono-colonne (signature du CV canadien) : aucune
  *  section en barre latérale sur l'ensemble des pages. */
 export function isCanadianLayout(layout: CVLayout): boolean {
@@ -104,6 +117,13 @@ export function isCanadianLayout(layout: CVLayout): boolean {
  */
 export function migrateLayoutForTemplate(data: CVData, template: string): CVData {
   const layout = data.layout ?? defaultLayout();
+  if (isCollectionTemplate(template)) {
+    const base = layoutForTemplate(template);
+    const visible = new Set(layout.pages.flatMap(page => [...page.main, ...page.sidebar]));
+    visible.delete("contact");
+    const main = [...new Set([...base.pages[0].main.filter(id => visible.has(id)), ...visible])];
+    return { ...data, layout: { ...layout, pages: [{ sidebar: [], main }] } };
+  }
   const wantsCanadian = isCanadianTemplate(template);
   const isCanadian = isCanadianLayout(layout);
 
@@ -118,6 +138,19 @@ export function migrateLayoutForTemplate(data: CVData, template: string): CVData
       sectionTitles: { ...base.sectionTitles, ...layout.sectionTitles },
     },
   };
+}
+
+export function switchCVTemplate(data: CVData, from: string, to: string): CVData {
+  const migrated = migrateLayoutForTemplate(data, to);
+  const layout = migrated.layout ?? layoutForTemplate(to);
+  return { ...migrated, layout: {
+    ...layout,
+    theme: applyTemplateTheme(layout.theme, from, to),
+    freeElements: bakeFreeElementPositions(data.layout ?? layout),
+    absolutePositions: undefined,
+    useAbsolutePositioning: undefined,
+    autoPaginated: false,
+  } };
 }
 
 /** Page de layout vide (pour l'ajout de page en Phase C). */
@@ -161,7 +194,7 @@ export function hasDuplicateSections(pages: LayoutPage[]): boolean {
  * donnée codée en dur : les profils réels vivent en BD). L'utilisateur peut
  * éditer ce squelette ou repartir d'un template.
  */
-export function emptyCV(template = "default"): CVData {
+export function emptyCV(template = DEFAULT_TEMPLATE): CVData {
   return {
     personalInfo: {
       name: "",
@@ -178,9 +211,7 @@ export function emptyCV(template = "default"): CVData {
     education: [],
     experiences: [],
     projects: [],
-    layout: isCanadianTemplate(template)
-      ? canadianLayout()
-      : { ...defaultLayout(), theme: { ...getTemplateDef(template).theme } },
+    layout: layoutForTemplate(template),
   };
 }
 

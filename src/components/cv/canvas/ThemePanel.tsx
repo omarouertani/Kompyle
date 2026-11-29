@@ -3,7 +3,7 @@
 import React, { useRef, useState } from "react";
 import { useDismiss } from "@/hooks/use-dismiss";
 import type { CVTheme, CVFontFamily, PhotoShape, SkillMode } from "@/types/cv";
-import { Palette, Check, AlignLeft, Tags, BarChart3 } from "lucide-react";
+import { Palette, Check, AlignLeft, Tags, BarChart3 } from "@/components/icons";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { toolbarPill } from "./toolbar-styles";
@@ -323,7 +323,7 @@ export function ThemePanel({ theme, onThemeChange, compact = false }: ThemePanel
   const activeSkillMode = theme.skillMode ?? "text";
 
   return (
-    <div className="relative" ref={panelRef}>
+    <div className="relative shrink-0" ref={panelRef}>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -336,7 +336,8 @@ export function ThemePanel({ theme, onThemeChange, compact = false }: ThemePanel
 
       {open && (
         <div
-          className="absolute left-0 top-9 z-50 w-80 rounded-2xl border border-border/70 bg-popover/95 backdrop-blur-xl shadow-2xl shadow-black/20 ring-1 ring-black/5 p-5 flex flex-col gap-5 cursor-default select-text max-h-[76vh] overflow-y-auto scrollbar-thin"
+          data-toolbar-popover
+          className="absolute left-0 top-8 z-50 w-80 rounded-2xl border border-border/70 bg-popover/95 backdrop-blur-xl shadow-2xl shadow-black/20 ring-1 ring-black/5 p-5 flex flex-col gap-5 cursor-default select-text max-h-[76vh] overflow-y-auto scrollbar-thin"
           onMouseDown={(e) => e.stopPropagation()}
         >
           {/* En-tête */}

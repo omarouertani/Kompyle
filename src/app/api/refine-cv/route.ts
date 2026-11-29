@@ -5,7 +5,7 @@ import { z } from "zod";
 import { resumeSchema, formatZodIssues } from "@/schemas/resumeSchema";
 import { extractAndValidate } from "@/utils/ai-helpers";
 import { enforceExperienceYears, experienceYearsPolicy, experienceYearsPromptRule } from "@/lib/experience-years";
-import { callWithFallback, AllProvidersFailedError, providerForModel } from "@/lib/ai-orchestrator";
+import { callWithFallback, AllProvidersFailedError, providerForModel, readBackups } from "@/lib/ai-orchestrator";
 import { checkRateLimit } from "@/lib/rate-limiter";
 import { cvForAiPrompt } from "@/lib/cv-payload";
 
@@ -76,6 +76,8 @@ export async function POST(request: NextRequest) {
     const body = (await request.json()) as RefineCVRequest;
     const { instruction, cvData, jobDescription, model, apiKey } = body;
     const provider = body.provider ?? providerForModel(model ?? "");
+    // Autres clés gratuites de l'utilisateur, si le secours est activé (opt-in).
+    const backups = readBackups(body);
 
     if (!instruction || typeof instruction !== "string" || instruction.trim().length < 3) {
       return Response.json(
@@ -123,7 +125,7 @@ Apply this instruction surgically and return the COMPLETE CV as one JSON object 
 
     let result;
     try {
-      result = await callWithFallback(SYSTEM_PROMPT, userPrompt, { provider, model, apiKey });
+      result = await callWithFallback(SYSTEM_PROMPT, userPrompt, { provider, model, apiKey, backups });
     } catch (err) {
       console.error("All AI models failed (refine-cv).");
       if (err instanceof AllProvidersFailedError) {
@@ -154,7 +156,7 @@ Apply this instruction surgically and return the COMPLETE CV as one JSON object 
       console.warn("Refined CV failed validation, retrying with self-correction...", validation.issues);
       try {
         const correctionPrompt = buildCorrectionPrompt(userPrompt, validation.issues);
-        const retryResult = await callWithFallback(SYSTEM_PROMPT, correctionPrompt, { provider, model: usedModel, apiKey });
+        const retryResult = await callWithFallback(SYSTEM_PROMPT, correctionPrompt, { provider, model: usedModel, apiKey, backups });
         validation = extractAndValidate(retryResult.text, resumeSchema, cvForAi);
       } catch (retryError) {
         console.error("Self-correction retry failed:", retryError);

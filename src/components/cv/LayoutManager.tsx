@@ -14,7 +14,7 @@ import {
   dedupePages,
 } from "@/lib/cv-layout";
 import { stripHtml } from "@/utils/strip-html";
-import { Eye, EyeOff, Trash2, SquarePlus } from "lucide-react";
+import { Eye, EyeOff, Trash2, SquarePlus } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 

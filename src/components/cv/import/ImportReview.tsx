@@ -2,11 +2,14 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { AlertTriangle, Briefcase, GraduationCap, Languages, Layers, RotateCcw, User, Wrench, FolderGit2 } from "lucide-react";
+import { AlertTriangle, Briefcase, Check, GraduationCap, Languages, Layers, RotateCcw, User, Wrench, FolderGit2 } from "@/components/icons";
 import { AlertDialogFooter } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
+import { PRIMARY_OUTLINE } from "@/lib/ui-styles";
+import { getModelName } from "@/lib/ai-models";
+import { PROVIDER_META } from "@/hooks/use-ai-provider-config";
 import type { ImportCVResponse, ImportedCV } from "@/lib/cv-import/schema";
 import type { ImportTarget } from "./CVImportDialog";
 
@@ -32,8 +35,8 @@ export function ImportReview({ result, canCreateProfile, applying, onRestart, on
   return (
     <div className="flex flex-col gap-3">
       {/* Identité */}
-      <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
-        <User size={18} className="mt-0.5 shrink-0 text-primary" />
+      <div className="flex items-start gap-3 rounded-xl border border-border/70 bg-card px-3.5 py-3 shadow-xs">
+        <User size={18} strokeWidth={1.75} className="mt-0.5 shrink-0 text-primary" />
         <div className="min-w-0">
           <p className="text-sm font-semibold">{pi.name || <span className="text-muted-foreground">{t("missing")}</span>}</p>
           {pi.role && <p className="text-xs text-muted-foreground">{pi.role}</p>}
@@ -59,9 +62,15 @@ export function ImportReview({ result, canCreateProfile, applying, onRestart, on
         )}
       </div>
 
+      {/* Provider qui a réellement analysé le CV (peut être un secours). */}
+      <p className="flex items-center gap-1.5 px-0.5 text-[11px] text-muted-foreground">
+        <span className="size-2 rounded-full" style={{ backgroundColor: PROVIDER_META[result.provider]?.color }} />
+        {t("analyzed_by", { provider: PROVIDER_META[result.provider]?.label ?? result.provider, model: getModelName(result.model) })}
+      </p>
+
       {/* Ce qui manque */}
       {warnings.length > 0 && (
-        <div className="rounded-lg border border-warning/30 bg-warning/5 px-3 py-2.5 text-xs text-warning">
+        <div className="rounded-xl border border-warning/30 bg-card px-3.5 py-2.5 text-xs text-warning">
           <p className="mb-1 flex items-center gap-1.5 font-semibold">
             <AlertTriangle size={13} />
             {t("warnings_title")}
@@ -83,7 +92,7 @@ export function ImportReview({ result, canCreateProfile, applying, onRestart, on
                 value={profileName}
                 onChange={(e) => setProfileName(e.target.value)}
                 placeholder={t("profile_name_placeholder")}
-                className="mt-2 h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-ring/40"
+                className="mt-2 h-8 w-full rounded-lg border border-border bg-card px-2.5 text-xs focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-ring/30"
               />
             )}
           </TargetOption>
@@ -91,15 +100,18 @@ export function ImportReview({ result, canCreateProfile, applying, onRestart, on
       </fieldset>
 
       <AlertDialogFooter>
-        <Button variant="outline" onClick={onRestart} disabled={applying}>
-          <RotateCcw size={14} />
+        <Button variant="ghost" size="sm" className="h-8 rounded-lg text-xs text-muted-foreground" onClick={onRestart} disabled={applying}>
+          <RotateCcw size={13} />
           {t("restart")}
         </Button>
         <Button
+          variant="outline"
+          size="sm"
+          className={cn("h-8 rounded-lg text-xs", PRIMARY_OUTLINE)}
           onClick={() => onApply(cv, mode === "new" ? { mode: "new", profileName: profileName.trim() } : { mode: "replace" })}
           disabled={applying || (mode === "new" && !profileName.trim())}
         >
-          {applying && <Spinner size={14} />}
+          {applying ? <Spinner size={13} /> : <Check size={13} />}
           {t("apply")}
         </Button>
       </AlertDialogFooter>
@@ -111,11 +123,11 @@ function Section({ icon, label, count, items }: { icon: React.ReactNode; label: 
   const t = useTranslations("CVImport");
   const shown = items.slice(0, 3);
   return (
-    <div className={cn("rounded-lg border px-3 py-2", count === 0 ? "border-dashed border-border text-muted-foreground" : "border-border")}>
+    <div className={cn("rounded-xl border px-3 py-2.5", count === 0 ? "border-dashed border-border text-muted-foreground" : "border-border/70 bg-card shadow-xs")}>
       <p className="flex items-center gap-1.5 text-xs font-semibold">
         <span className={count ? "text-primary" : ""}>{icon}</span>
         {label}
-        <span className="ml-auto rounded-full bg-muted px-1.5 text-[10px] font-medium">{count}</span>
+        <span className={cn("ml-auto rounded-full border px-1.5 text-[10px] font-semibold tabular-nums", count ? "border-primary/30 text-primary" : "border-border")}>{count}</span>
       </p>
       {count === 0 ? (
         <p className="mt-1 text-[11px]">{t("none_found")}</p>
@@ -131,7 +143,7 @@ function Section({ icon, label, count, items }: { icon: React.ReactNode; label: 
 
 function TargetOption({ checked, onSelect, title, hint, children }: { checked: boolean; onSelect: () => void; title: string; hint: string; children?: React.ReactNode }) {
   return (
-    <label className={cn("cursor-pointer rounded-lg border px-3 py-2 transition-colors", checked ? "border-primary bg-primary/5" : "border-border hover:bg-muted/40")}>
+    <label className={cn("cursor-pointer rounded-xl border px-3.5 py-2.5 transition-colors", checked ? "border-primary/50 bg-primary/[0.06] ring-1 ring-inset ring-primary/20" : "border-border/70 bg-card hover:border-primary/30")}>
       <span className="flex items-start gap-2">
         <input type="radio" checked={checked} onChange={onSelect} className="mt-0.5 accent-[var(--primary)]" />
         <span className="flex-1">

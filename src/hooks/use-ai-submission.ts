@@ -8,6 +8,7 @@ import { getModelName } from "@/lib/ai-models";
 import type { ProviderFailure } from "@/lib/ai-orchestrator";
 import { detectJobLanguage } from "@/lib/detect-language";
 import type { Status } from "./use-profile-manager";
+import { aiBackups } from "@/lib/ai-fallback";
 
 /** Corps d'erreur renvoyé par les routes IA. */
 type AIErrorBody = { error?: string; message?: string; details?: string | string[]; failures?: ProviderFailure[] };
@@ -145,7 +146,7 @@ export function useAISubmission(deps: UseAISubmissionDeps) {
       const res = await fetch("/api/adapt-cv", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jobDescription: jobDescription.trim(), cvData: sourceCV, provider, model, apiKey }),
+        body: JSON.stringify({ jobDescription: jobDescription.trim(), cvData: sourceCV, provider, model, apiKey, backups: aiBackups(provider) }),
         signal: controller.signal,
       });
       if (!res.ok) {
@@ -212,7 +213,7 @@ export function useAISubmission(deps: UseAISubmissionDeps) {
       const res = await fetch("/api/generate-cover-letter", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jobDescription: jobDescription.trim(), cvData: currentCV, provider, model, apiKey }),
+        body: JSON.stringify({ jobDescription: jobDescription.trim(), cvData: currentCV, provider, model, apiKey, backups: aiBackups(provider) }),
         signal: controller.signal,
       });
       if (!res.ok) {
@@ -273,6 +274,7 @@ export function useAISubmission(deps: UseAISubmissionDeps) {
           provider,
           model,
           apiKey,
+          backups: aiBackups(provider),
         }),
         signal: controller.signal,
       });
@@ -338,6 +340,7 @@ export function useAISubmission(deps: UseAISubmissionDeps) {
           provider,
           model,
           apiKey,
+          backups: aiBackups(provider),
         }),
         signal: controller.signal,
       });

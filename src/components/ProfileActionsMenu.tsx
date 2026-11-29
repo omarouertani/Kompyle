@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useDismiss } from "@/hooks/use-dismiss";
-import { FileUp, MoreVertical, Pencil, Trash2 } from "lucide-react";
+import { FileUp, MoreVertical, Pencil, Trash2 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 
 interface ProfileActionsMenuProps {

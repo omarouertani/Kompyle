@@ -8,11 +8,13 @@
  *  - PDF : `unpdf` (pdf.js), chargé à la demande uniquement pour un PDF.
  */
 
-import { extractDocxText } from "./docx-text";
+import { extractDocxText, extractDocxLinks } from "./docx-text";
+import { readPdfLayout } from "./pdf-layout";
 import {
   MAX_IMPORT_FILE_BYTES,
   MAX_IMPORT_TEXT_CHARS,
   MIN_IMPORT_TEXT_CHARS,
+  appendLinks,
   cleanExtractedText,
   meaningfulLength,
 } from "./limits";
@@ -50,9 +52,16 @@ export function detectKind(file: { name: string; type: string }): ImportFileKind
   return null;
 }
 
+/** PDF : ordre de lecture reconstruit (colonnes) + URL des liens. Repli sur
+ *  l'extraction brute si la lecture par positions échoue. */
 async function readPdfText(buffer: ArrayBuffer): Promise<string> {
+  try {
+    const { text, links } = await readPdfLayout(new Uint8Array(buffer.slice(0)));
+    if (text.trim()) return appendLinks(text, links);
+  } catch {
+    /* repli ci-dessous */
+  }
   const { extractText } = await import("unpdf");
-  // extractText ouvre puis libère lui-même le document pdf.js.
   const { text } = await extractText(new Uint8Array(buffer), { mergePages: true });
   return text;
 }
@@ -76,7 +85,10 @@ export async function extractCvText(file: File): Promise<ExtractedText> {
   let raw: string;
   try {
     if (kind === "txt") raw = await file.text();
-    else if (kind === "docx") raw = await extractDocxText(await file.arrayBuffer());
+    else if (kind === "docx") {
+      const buf = await file.arrayBuffer();
+      raw = appendLinks(await extractDocxText(buf), await extractDocxLinks(buf).catch(() => []));
+    }
     else raw = await readPdfText(await file.arrayBuffer());
   } catch {
     throw new ExtractError("read_failed");

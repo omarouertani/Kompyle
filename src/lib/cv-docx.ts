@@ -9,9 +9,10 @@ import {
   type ParagraphChild,
 } from "docx";
 import type { CVData } from "@/types/cv";
+import { getPageDims } from "@/lib/page-size";
 import { getSectionLabel } from "@/lib/cv-layout";
 import { cvDocText, cvLanguage } from "@/lib/cv-i18n";
-import { readingOrderSectionIds } from "@/lib/cv-text";
+import { headerContact, readingOrderSectionIds } from "@/lib/cv-text";
 import { parseInlineHtml, type RichTextRun } from "@/utils/inline-html";
 import { stripHtml } from "@/utils/strip-html";
 
@@ -23,7 +24,6 @@ import { stripHtml } from "@/utils/strip-html";
  * `parseInlineHtml`, comme dans le PDF.
  */
 
-const FONT = "Calibri";
 const MUTED = "6B7280";
 
 /** Couleur CSS (#rgb, #rrggbb, rgb()) → hexadécimal Word sans « # ». */
@@ -42,6 +42,7 @@ export function cssColorToHex(c?: string): string | undefined {
 const plain = (s?: string): string => stripHtml(s ?? "").replace(/ /g, " ").trim();
 
 interface RunBase {
+  font: string;
   size: number; // demi-points
   bold?: boolean;
   italics?: boolean;
@@ -58,7 +59,7 @@ function toTextRuns(run: RichTextRun, base: RunBase): TextRun[] {
       new TextRun({
         text,
         break: i > 0 ? 1 : undefined,
-        font: FONT,
+        font: base.font,
         size: st.fontSize ? Math.round(st.fontSize * 2) : base.size,
         // Word has no 600 face for Calibri: semibold is exported as bold.
         bold: st.fontWeight ? st.fontWeight !== "normal" : base.bold,
@@ -101,11 +102,11 @@ function richPara(html: string | undefined, base: RunBase, opts?: Omit<IParagrap
 function entryHeader(main: string[], date: string | undefined, base: RunBase): Paragraph[] {
   const children: ParagraphChild[] = [];
   main.filter((m) => plain(m)).forEach((m, i) => {
-    if (i > 0) children.push(new TextRun({ text: " — ", font: FONT, size: base.size, bold: true }));
+    if (i > 0) children.push(new TextRun({ text: " — ", font: base.font, size: base.size, bold: true }));
     children.push(...richChildren(m, { ...base, bold: true }));
   });
   const out = children.length ? [para(children, { spacing: { before: 100, after: 20 }, keepNext: true })] : [];
-  if (plain(date)) out.push(para([new TextRun({ text: plain(date), font: FONT, size: base.size - 2, italics: true, color: MUTED })], { spacing: { after: 40 }, keepNext: true }));
+  if (plain(date)) out.push(para([new TextRun({ text: plain(date), font: base.font, size: base.size - 2, italics: true, color: MUTED })], { spacing: { after: 40 }, keepNext: true }));
   return out;
 }
 
@@ -126,7 +127,7 @@ function sectionParagraphs(id: string, data: CVData, base: RunBase): Paragraph[]
         ...entryHeader([p.title], undefined, base),
         ...richPara(p.description, base),
         ...(plain(p.stack)
-          ? [para([new TextRun({ text: cvDocText(cvLanguage(data)).stack, font: FONT, size: base.size, bold: true }), ...richChildren(p.stack, base)])]
+          ? [para([new TextRun({ text: cvDocText(cvLanguage(data)).stack, font: base.font, size: base.size, bold: true }), ...richChildren(p.stack, base)])]
           : []),
       ]);
     case "skills":
@@ -134,7 +135,7 @@ function sectionParagraphs(id: string, data: CVData, base: RunBase): Paragraph[]
         .filter((s) => plain(s.category) || plain(s.items))
         .map((s) =>
           para([
-            ...(plain(s.category) ? [...richChildren(s.category, { ...base, bold: true }), new TextRun({ text: " : ", font: FONT, size: base.size, bold: true })] : []),
+            ...(plain(s.category) ? [...richChildren(s.category, { ...base, bold: true }), new TextRun({ text: " : ", font: base.font, size: base.size, bold: true })] : []),
             ...richChildren(s.items, base),
           ], { spacing: { after: 20 } }),
         );
@@ -158,7 +159,9 @@ function sectionParagraphs(id: string, data: CVData, base: RunBase): Paragraph[]
 /** Construit le document Word du CV. */
 export function buildCvDocx(data: CVData): Document {
   const theme = data.layout?.theme ?? {};
-  const base: RunBase = { size: Math.round((theme.fontSize ?? 10.5) * 2), color: cssColorToHex(theme.textColor) };
+  const page = getPageDims(data.layout);
+  const font = theme.fontFamily === "merriweather" ? "Merriweather" : theme.fontFamily === "lato" ? "Lato" : "Calibri";
+  const base: RunBase = { font, size: Math.round((theme.fontSize ?? 10.5) * 2), color: cssColorToHex(theme.textColor) };
   const accent = cssColorToHex(theme.primaryColor) ?? "1F2937";
   const pi = data.personalInfo;
 
@@ -167,6 +170,7 @@ export function buildCvDocx(data: CVData): Document {
     children.push(para(richChildren(pi.name, { ...base, size: 40, bold: true, color: accent }), { spacing: { after: 40 } }));
   }
   children.push(...richPara(pi.role, { ...base, size: base.size + 6 }, { spacing: { after: 40 } }));
+  children.push(...richPara(headerContact(data), base));
   children.push(...richPara(pi.techLine, { ...base, color: MUTED }, { spacing: { after: 120 } }));
 
   for (const id of readingOrderSectionIds(data)) {
@@ -174,10 +178,10 @@ export function buildCvDocx(data: CVData): Document {
     if (!body.length) continue;
     children.push(
       new Paragraph({
-        spacing: { before: 240, after: 80 },
+        spacing: { before: (theme.sectionMargin ?? 12) * 20, after: 80 },
         keepNext: true,
         border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: accent, space: 2 } },
-        children: [new TextRun({ text: plain(getSectionLabel(id, data)).toUpperCase(), font: FONT, size: base.size + 4, bold: true, color: accent })],
+        children: [new TextRun({ text: plain(getSectionLabel(id, data)).toUpperCase(), font: base.font, size: base.size + 4, bold: true, color: accent })],
       }),
       ...body,
     );
@@ -187,11 +191,11 @@ export function buildCvDocx(data: CVData): Document {
     creator: plain(pi.name) || "Kompyle",
     title: [plain(pi.name), plain(pi.role)].filter(Boolean).join(" — ") || "CV",
     description: "CV",
-    styles: { default: { document: { run: { font: FONT, size: base.size } } } },
+    styles: { default: { document: { run: { font: base.font, size: base.size } } } },
     sections: [
       {
         // Marges de 1,8 cm (1 cm = 567 twips).
-        properties: { page: { margin: { top: 1020, bottom: 1020, left: 1020, right: 1020 } } },
+        properties: { page: { size: { width: Math.round(page.widthPt * 20), height: Math.round(page.heightPt * 20) }, margin: { top: 1020, bottom: 1020, left: 1020, right: 1020 } } },
         children,
       },
     ],

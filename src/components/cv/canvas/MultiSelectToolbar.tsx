@@ -19,7 +19,7 @@ import {
   AArrowDown,
   AArrowUp,
   ChevronDown,
-} from "lucide-react";
+} from "@/components/icons";
 import type { CVFontFamily } from "@/types/cv";
 import { FONT_FAMILIES } from "./ThemePanel";
 

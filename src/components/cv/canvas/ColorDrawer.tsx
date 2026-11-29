@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { X, Search, Pipette, Plus, MoreHorizontal } from "lucide-react";
+import { X, Search, Pipette, Plus, MoreHorizontal } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 /** Default solid colors — laid out as a 7-column grid like Canva's palette. */

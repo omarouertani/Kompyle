@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { FileSearch, Sparkles } from "lucide-react";
+import { FileSearch, ScanText } from "@/components/icons";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { PRIMARY_OUTLINE } from "@/lib/ui-styles";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -12,7 +14,6 @@ import {
   AlertDialogFooter,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { PromptInput, PromptInputTextarea } from "@/components/ui/prompt-input";
 import { Separator } from "@/components/ui/separator";
 import { ModelSelect } from "@/components/ai/ModelSelect";
@@ -101,29 +102,20 @@ function ATSJobDialogBody({ existingJobDescription, hasExisting, model, onModelC
 
       {hasExisting && (
         <>
-          <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/30 p-3">
+          <div className="flex flex-col gap-2 rounded-lg border border-border/70 bg-card p-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 {t("dialog_existing_label")}
               </span>
-              <div className="flex items-center gap-0.5 rounded-lg border border-border/50 bg-muted/50 p-0.5">
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  className={cn(mode === "reuse" ? "bg-card text-foreground shadow-sm hover:bg-card" : "text-muted-foreground")}
-                  onClick={() => { setMode("reuse"); setText(existingJobDescription); }}
-                >
-                  {t("dialog_use_existing")}
-                </Button>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  className={cn(mode === "new" ? "bg-card text-foreground shadow-sm hover:bg-card" : "text-muted-foreground")}
-                  onClick={() => { setMode("new"); setText(""); }}
-                >
-                  {t("dialog_use_new")}
-                </Button>
-              </div>
+              <SegmentedControl
+                value={mode}
+                onChange={(m) => { setMode(m); setText(m === "reuse" ? existingJobDescription : ""); }}
+                aria-label={t("dialog_existing_label")}
+                options={[
+                  { value: "reuse", label: t("dialog_use_existing") },
+                  { value: "new", label: t("dialog_use_new") },
+                ]}
+              />
             </div>
             {mode === "reuse" && (
               <p className="text-xs leading-relaxed text-foreground/80 line-clamp-4 whitespace-pre-line">
@@ -181,11 +173,13 @@ function ATSJobDialogBody({ existingJobDescription, hasExisting, model, onModelC
           {t("dialog_cancel")}
         </Button>
         <Button
+          variant="outline"
           size="sm"
+          className={PRIMARY_OUTLINE}
           onClick={submit}
           disabled={!canSubmit}
         >
-          <Sparkles size={13} />
+          <ScanText size={14} />
           {t("dialog_confirm")}
         </Button>
       </AlertDialogFooter>
