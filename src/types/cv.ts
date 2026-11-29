@@ -3,6 +3,8 @@
 // Any change here must be reflected in cv_data.json and the system prompt.
 
 import type { PageSizeId } from "@/lib/page-size";
+import type { ProviderFailure } from "@/lib/ai-orchestrator";
+import type { AIContextualMatch, HybridATSAnalysis } from "@/lib/ats/types";
 
 export interface PersonalInfo {
   name: string;
@@ -351,6 +353,8 @@ export interface ATSReport {
   sectionFeedback: ATSSectionFeedback[];
   strengths: string[];
   recommendations: string[];
+  /** Requirements absent as written but demonstrated by equivalent experience (verified by the hybrid layer). */
+  contextualMatches?: AIContextualMatch[];
 }
 
 export interface ATSCheckRequest {
@@ -360,10 +364,24 @@ export interface ATSCheckRequest {
   model?: string;
   /** Clé API du provider, saisie par l'utilisateur (BYOK). Jamais loggée. */
   apiKey?: string;
+  /** Skip the AI engine (no key): only the deterministic analysis runs. */
+  deterministicOnly?: boolean;
+}
+
+/** Why the AI engine produced no report, when the deterministic one did. */
+export interface ATSEngineError {
+  error: string;
+  details?: string | string[];
+  failures?: ProviderFailure[];
 }
 
 export interface ATSCheckResponse {
-  report: ATSReport;
+  /** Existing AI audit (null when the AI engine failed or was skipped). */
+  report: ATSReport | null;
+  /** Hybrid analysis: deterministic engine + AI, reconciled. */
+  hybrid: HybridATSAnalysis;
+  /** Set when the AI engine failed while the deterministic one succeeded. */
+  aiError?: ATSEngineError;
   provider: AIProvider;
-  model: string;
+  model: string | null;
 }

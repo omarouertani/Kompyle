@@ -14,11 +14,16 @@ import type { ATSReport, AIProvider, CVData } from "@/types/cv";
 import type { ProviderFailure } from "@/lib/ai-orchestrator";
 import { ATSAIError } from "./ATSAIError";
 import { aiBackups } from "@/lib/ai-fallback";
+import type { HybridATSAnalysis } from "@/lib/ats/types";
+import { buildAdaptationInstruction, confirmedByUser } from "@/lib/ats/adaptation-context";
 
 interface ATSAdaptPanelProps {
   cvData: CVData;
   jobDescription: string;
-  report: ATSReport;
+  /** Existing AI audit — null when the AI engine failed or was skipped. */
+  report: ATSReport | null;
+  /** Full hybrid analysis, reused as-is (never recomputed) to build the adaptation context. */
+  hybrid: HybridATSAnalysis;
   /** Identité de la version de CV auditée (ligne DB active). Sert à détecter un
    *  changement de profil/version pendant l'adaptation en vol : on n'applique
    *  jamais le résultat à un CV qui n'est plus celui d'origine. */
@@ -47,7 +52,7 @@ interface RefineErrorBody {
  * du profile-manager déclenche l'auto-save sur la même ligne DB (pas de nouvelle
  * version créée).
  */
-export function ATSAdaptPanel({ cvData, jobDescription, report, versionId, onApplied, onAdaptingChange }: ATSAdaptPanelProps) {
+export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionId, onApplied, onAdaptingChange }: ATSAdaptPanelProps) {
   const t = useTranslations("ATS");
   const tAdapt = useTranslations("AIAdapt");
   const tErr = useTranslations("AIErrors");
@@ -67,28 +72,25 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, versionId, onApp
     versionRef.current = versionId;
   }, [versionId]);
 
-  const buildInstruction = useCallback((userExtra: string) => {
-    const recos = report.recommendations.length
-      ? report.recommendations.map((r, i) => `${i + 1}. ${r}`).join("\n")
-      : "(no specific recommendations — improve overall ATS alignment with the posting)";
-    const missing = report.missingKeywords.length
-      ? report.missingKeywords.join(", ")
-      : "(none reported)";
+  // Contexte d'adaptation construit depuis l'analyse hybride complète (exigences,
+  // preuves, lacunes, recommandations) — aucune ré-analyse, aucun appel IA de plus.
+  const buildInstruction = useCallback(
+    (userExtra: string) => buildAdaptationInstruction({ analysis: hybrid, report, userInstructions: userExtra }),
+    [hybrid, report],
+  );
 
-    const extraBlock = userExtra.trim()
-      ? `\n\n## ADDITIONAL USER INSTRUCTIONS (apply on top)\n${userExtra.trim()}`
-      : "";
-
-    return `Apply these ATS-improvement actions to the CV. Stay TRUTHFUL — never invent skills or experiences that aren't already implied by existing content; if a recommendation requires inventing something, soften it to the closest truthful rewording instead.
-
-## ATS RECOMMENDATIONS (apply in order)
-${recos}
-
-## KEYWORDS TO SURFACE (only when an existing entry truthfully entails them)
-${missing}
-
-Preserve every existing experience, project and skill item (no deletions); reframe wording and ordering only.${extraBlock}`;
-  }, [report]);
+  // Lacunes qui demandent une info de l'utilisateur : jamais ajoutées sans sa confirmation.
+  const confirmed = confirmedByUser(hybrid.requirements, extra);
+  const gaps = hybrid.requirements.filter(
+    (r) => (r.status === "missing" || r.status === "unverified") && r.category !== "experience",
+  );
+  const counts = {
+    matched: hybrid.requirements.filter((r) => r.status === "matched").length,
+    reword: hybrid.requirements.filter((r) => (r.status === "partial" || r.status === "contextual") && r.cvEvidence.length > 0).length,
+    gaps: gaps.filter((r) => !confirmed.has(r.id)).length,
+  };
+  const addGap = (name: string) =>
+    setExtra((prev) => `${prev.trim() ? `${prev.trimEnd()}\n` : ""}${t("adapt_gap_template", { requirement: name })}`);
 
   const submit = useCallback(async () => {
     if (!apiKey || !apiKey.trim()) {
@@ -197,6 +199,33 @@ Preserve every existing experience, project and skill item (no deletions); refra
           <h3 className="text-base font-semibold text-foreground">{t("adapt_title")}</h3>
           <p className="text-sm text-muted-foreground leading-relaxed">{t("adapt_subtitle")}</p>
         </div>
+      </div>
+
+      <div className="flex flex-col gap-2 rounded-lg border border-border/70 bg-muted/30 px-4 py-3">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t("adapt_context_title")}</span>
+        <p className="text-sm text-foreground/85">
+          {t("adapt_context_body", { matched: String(counts.matched), reword: String(counts.reword), gaps: String(counts.gaps) })}
+        </p>
+        {gaps.length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs text-muted-foreground">{t("adapt_gaps_title")}</span>
+            <div className="flex flex-wrap gap-1.5">
+              {gaps.slice(0, 12).map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  disabled={status === "loading" || confirmed.has(r.id)}
+                  onClick={() => addGap(r.name)}
+                  title={t("adapt_gap_add")}
+                  className="rounded-md border border-dashed border-[color-mix(in_oklab,var(--ats-poor)_45%,transparent)] px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-default disabled:border-solid disabled:opacity-60"
+                >
+                  {r.name}
+                  {!confirmed.has(r.id) && <span className="ml-1.5 text-muted-foreground">+ {t("adapt_gap_add")}</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Même PromptInput que le sidebar : consignes optionnelles + modèle (icône

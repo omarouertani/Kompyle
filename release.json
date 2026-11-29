@@ -3,6 +3,27 @@
   "repository": "omarouertani/Kompyle",
   "releases": [
     {
+      "version": "0.4.0",
+      "date": "2026-11-29",
+      "type": "feature",
+      "summary": {
+        "fr": "ATS Checker hybride : un moteur déterministe vérifie chaque exigence de l'offre dans votre CV, l'IA ajoute sa lecture contextuelle, et l'adaptation du CV s'appuie sur toute l'analyse sans rien inventer.",
+        "en": "Hybrid ATS Checker: a deterministic engine checks every requirement of the posting against your CV, the AI adds its contextual review, and CV adaptation uses the full analysis without inventing anything."
+      },
+      "features": [
+        {
+          "id": "ats-hybrid-analysis", "target": "ats-tab",
+          "title": { "fr": "Analyse ATS hybride et vérifiable", "en": "Hybrid, verifiable ATS analysis" },
+          "body": { "fr": "Chaque exigence de l'offre est classée <b>trouvée</b>, <b>partielle</b>, <b>contextuelle</b> ou <b>manquante</b>, avec l'extrait exact de votre CV. Scores séparés (hybride, déterministe, IA) et méthode de calcul expliquée. Sans clé API, l'analyse déterministe fonctionne seule.", "en": "Each requirement of the posting is marked <b>matched</b>, <b>partial</b>, <b>contextual</b> or <b>missing</b>, with the exact excerpt from your CV. Separate scores (hybrid, deterministic, AI) and an explained method. Without an API key, the deterministic analysis runs on its own." }
+        },
+        {
+          "id": "ats-evidence-adaptation", "target": "ats-tab",
+          "title": { "fr": "Adaptation guidée par l'analyse", "en": "Analysis-driven adaptation" },
+          "body": { "fr": "<b>Adapter ce CV</b> réutilise toute l'analyse : exigences prouvées mises en avant, preuves reformulées avec les termes de l'offre, lacunes jamais inventées. Cliquez <b>Je l'ai</b> sur une lacune pour la confirmer à l'IA.", "en": "<b>Adapt this CV</b> reuses the whole analysis: proven requirements are highlighted, evidence is reworded with the posting's terms, gaps are never invented. Click <b>I have it</b> on a gap to confirm it to the AI." }
+        }
+      ]
+    },
+    {
       "version": "0.3.1",
       "date": "2026-11-29",
       "type": "fix",

@@ -71,7 +71,6 @@ interface BodyProps {
 
 function ATSJobDialogBody({ existingJobDescription, hasExisting, model, onModelChange, onConfirm, onCancel }: BodyProps) {
   const t = useTranslations("ATS");
-  const tErr = useTranslations("AIErrors");
   const { keys } = useApiKeys();
   const [text, setText] = useState(existingJobDescription);
   const [mode, setMode] = useState<"reuse" | "new">(hasExisting ? "reuse" : "new");
@@ -81,7 +80,8 @@ function ATSJobDialogBody({ existingJobDescription, hasExisting, model, onModelC
   const [dialogEl, setDialogEl] = useState<HTMLElement | null>(null);
 
   const hasKey = !!keys[providerForModel(model)];
-  const canSubmit = text.trim().length >= 20 && hasKey;
+  // Sans clé, l'audit reste possible : seul le moteur déterministe tourne (aucun appel IA).
+  const canSubmit = text.trim().length >= 20;
 
   const submit = () => {
     if (!canSubmit) return;
@@ -163,7 +163,7 @@ function ATSJobDialogBody({ existingJobDescription, hasExisting, model, onModelC
         </div>
         {!hasKey && (
           <span className="text-[10px] text-warning text-right leading-tight">
-            {tErr("missing_key")}
+            {t("dialog_no_key_deterministic")}
           </span>
         )}
       </div>

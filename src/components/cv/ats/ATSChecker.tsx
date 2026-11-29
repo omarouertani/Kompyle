@@ -61,6 +61,7 @@ export function ATSChecker({
   const {
     status,
     report,
+    hybrid,
     errorMessage,
     errorDetails,
     errorFailures,
@@ -72,7 +73,7 @@ export function ATSChecker({
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const lastTriggerRef = useRef(triggerKey);
-  const notifiedReportRef = useRef<typeof report>(null);
+  const notifiedReportRef = useRef<typeof hybrid>(null);
   const lastVersionRef = useRef(cvVersionId);
 
   // Changement de profil/version : un audit affiché ne concerne plus le CV
@@ -96,12 +97,12 @@ export function ATSChecker({
 
   // Notifie le parent UNE seule fois par audit réussi (pas à chaque re-render).
   useEffect(() => {
-    if (status === "success" && report && notifiedReportRef.current !== report) {
-      notifiedReportRef.current = report;
+    if (status === "success" && hybrid && notifiedReportRef.current !== hybrid) {
+      notifiedReportRef.current = hybrid;
       onChecked(cvVersionId);
     }
     if (status !== "success") notifiedReportRef.current = null;
-  }, [status, report, cvVersionId, onChecked]);
+  }, [status, hybrid, cvVersionId, onChecked]);
 
   const handleConfirm = useCallback(
     (jd: string) => {
@@ -165,14 +166,15 @@ export function ATSChecker({
           />
         )}
 
-        {status === "success" && report && (
+        {status === "success" && hybrid && (
           <div className="flex flex-col gap-5 pb-4">
-            <ATSResultsView report={report} />
+            <ATSResultsView report={report} hybrid={hybrid} />
             <Separator />
             <ATSAdaptPanel
               cvData={cvData}
               jobDescription={lastJobDescription || jobDescription}
               report={report}
+              hybrid={hybrid}
               versionId={cvVersionId}
               onApplied={onApplyRefinedCV}
               onAdaptingChange={setAdapting}

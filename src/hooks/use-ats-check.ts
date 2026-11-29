@@ -3,7 +3,8 @@
 import { useCallback, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import type { ATSReport, AIProvider, CVData } from "@/types/cv";
+import type { ATSCheckResponse, ATSEngineError, ATSReport, AIProvider, CVData } from "@/types/cv";
+import type { HybridATSAnalysis } from "@/lib/ats/types";
 import type { ProviderFailure } from "@/lib/ai-orchestrator";
 import { aiBackups } from "@/lib/ai-fallback";
 
@@ -26,7 +27,12 @@ interface ATSErrorBody {
 
 export interface UseATSCheck {
   status: ATSStatus;
+  /** Existing AI audit — null when the AI engine failed or was skipped. */
   report: ATSReport | null;
+  /** Hybrid analysis (deterministic + AI), always present after a successful run. */
+  hybrid: HybridATSAnalysis | null;
+  /** Why the AI engine is missing from a partial analysis. */
+  aiError: ATSEngineError | null;
   provider: AIProvider | null;
   errorMessage: string | null;
   errorDetails: string | string[] | null;
@@ -34,7 +40,7 @@ export interface UseATSCheck {
   errorFailures: ProviderFailure[] | null;
   /** Offre utilisée pour l'audit affiché — sert au flux d'adaptation depuis l'ATS. */
   lastJobDescription: string;
-  run: (args: RunArgs) => Promise<{ success: boolean; report?: ATSReport }>;
+  run: (args: RunArgs) => Promise<{ success: boolean; report?: ATSReport | null; hybrid?: HybridATSAnalysis }>;
   /** Annule l'audit ATS en cours (comme les autres actions IA). */
   cancel: () => void;
   reset: () => void;
@@ -48,6 +54,8 @@ export interface UseATSCheck {
 export function useATSCheck(): UseATSCheck {
   const [status, setStatus] = useState<ATSStatus>("idle");
   const [report, setReport] = useState<ATSReport | null>(null);
+  const [hybrid, setHybrid] = useState<HybridATSAnalysis | null>(null);
+  const [aiError, setAiError] = useState<ATSEngineError | null>(null);
   const [provider, setProvider] = useState<AIProvider | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorDetails, setErrorDetails] = useState<string | string[] | null>(null);
@@ -70,17 +78,14 @@ export function useATSCheck(): UseATSCheck {
       setErrorFailures(null);
       return { success: false };
     }
-    if (!apiKey || !apiKey.trim()) {
-      setStatus("error");
-      setErrorMessage(tErr("missing_key"));
-      setErrorDetails(null);
-      setErrorFailures(null);
-      toast.error(tErr("missing_key"));
-      return { success: false };
-    }
+    // Sans clé : l'analyse déterministe tourne seule (aucun appel IA) et le
+    // rapport est marqué partiel côté UI.
+    const deterministicOnly = !apiKey || !apiKey.trim();
 
     setStatus("loading");
     setReport(null);
+    setHybrid(null);
+    setAiError(null);
     setProvider(null);
     setErrorMessage(null);
     setErrorDetails(null);
@@ -98,8 +103,9 @@ export function useATSCheck(): UseATSCheck {
           cvData,
           provider: prov,
           model,
-          apiKey,
-          backups: prov ? aiBackups(prov) : [],
+          apiKey: deterministicOnly ? undefined : apiKey,
+          deterministicOnly,
+          backups: prov && !deterministicOnly ? aiBackups(prov) : [],
         }),
         signal: controller.signal,
       });
@@ -107,11 +113,19 @@ export function useATSCheck(): UseATSCheck {
         const errData = (await res.json()) as ATSErrorBody;
         throw errData;
       }
-      const data = (await res.json()) as { report: ATSReport; provider: AIProvider };
-      setReport(data.report);
+      const data = (await res.json()) as ATSCheckResponse;
+      if (!data?.hybrid) throw { error: "Unexpected response from the ATS analysis." } satisfies ATSErrorBody;
+      setReport(data.report ?? null);
+      setHybrid(data.hybrid);
+      setAiError(data.aiError ?? null);
       setProvider(data.provider);
       setStatus("success");
-      return { success: true, report: data.report };
+      // Moteur IA en échec : l'analyse déterministe reste affichée, on prévient.
+      if (data.aiError) {
+        const reason = data.aiError.failures?.[0]?.reason;
+        toast.warning(reason ? tErr(reason) : data.aiError.error);
+      }
+      return { success: true, report: data.report, hybrid: data.hybrid };
     } catch (err) {
       // Annulation utilisateur : retour à l'état initial, pas d'erreur affichée.
       const aborted = err instanceof DOMException ? err.name === "AbortError" : (err as { name?: string })?.name === "AbortError";
@@ -135,6 +149,8 @@ export function useATSCheck(): UseATSCheck {
   const reset = useCallback(() => {
     setStatus("idle");
     setReport(null);
+    setHybrid(null);
+    setAiError(null);
     setProvider(null);
     setErrorMessage(null);
     setErrorDetails(null);
@@ -144,6 +160,8 @@ export function useATSCheck(): UseATSCheck {
   return {
     status,
     report,
+    hybrid,
+    aiError,
     provider,
     errorMessage,
     errorDetails,
