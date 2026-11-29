@@ -1,8 +1,9 @@
 import type { ATSReport, CVData } from "@/types/cv";
+import { stripHtml } from "@/utils/strip-html";
 import { HYBRID_SCORING } from "./config";
-import { evaluateTerm, registryEntry } from "./deterministic-engine";
-import { classifyJdLines, degreeLevel, LANGUAGE_NAMES } from "./jd-requirements";
-import { buildCvSegments, compact, normalizeText, verifyQuote } from "./matching";
+import { evaluateTerm, registryEntry, requirementWeight } from "./deterministic-engine";
+import { classifyJdLines, degreeLevel, LANGUAGE_NAMES, locateInPosting } from "./jd-requirements";
+import { buildCvSegments, compact, containsToken, normalizeText, verifyQuote } from "./matching";
 import type {
   AIContextualMatch,
   CvSectionKey,
@@ -49,7 +50,7 @@ const keyOf = (term: string) => registryEntry(term)?.id ?? compact(term);
 function structuralId(term: string): string | null {
   if (/\d+\s*\+?\s*(?:years?|yrs?|ans|années?)/iu.test(term)) return "experience-years";
   if (degreeLevel(term)) return "education-degree";
-  const n = normalizeText(term).replace(/\s*\(.*\)$/, "");
+  const n = normalizeText(term).replace(/\s*(?:\(.*\)|[abc][12])$/, "").trim();
   for (const [lang, names] of Object.entries(LANGUAGE_NAMES)) if (names.includes(n)) return `language-${lang}`;
   return null;
 }
@@ -102,6 +103,12 @@ export function buildHybridAnalysis(input: HybridInput): HybridATSAnalysis {
   const conflicts: EngineConflict[] = [];
   const segments = buildCvSegments(cv);
   const lines = classifyJdLines(jobDescription);
+  const posting = normalizeText(stripHtml(jobDescription));
+  const postingPriorities = (ai?.postingPriorities ?? []).filter((p) =>
+    containsToken(p.postingQuote, p.requirement) &&
+    posting.includes(normalizeText(p.postingQuote)) &&
+    normalizeText(p.postingQuote) !== normalizeText(p.requirement),
+  );
 
   let requirements: HybridRequirement[];
   if (det) {
@@ -113,6 +120,7 @@ export function buildHybridAnalysis(input: HybridInput): HybridATSAnalysis {
         ...ai.matchedKeywords.map((m) => ({ term: m.term, opinion: "matched" as const })),
         ...ai.missingKeywords.map((t) => ({ term: t, opinion: "missing" as const })),
         ...(ai.contextualMatches ?? []).map((c) => ({ term: c.requirement, opinion: "contextual" as const })),
+        ...postingPriorities.map((p) => ({ term: p.requirement, opinion: null })),
       ];
       for (const { term } of aiTerms) {
         if (findRequirement(requirements, term) || structuralId(term)) continue;
@@ -124,7 +132,7 @@ export function buildHybridAnalysis(input: HybridInput): HybridATSAnalysis {
       // AI opinion on every requirement it mentioned.
       for (const { term, opinion } of aiTerms) {
         const r = findRequirement(requirements, term);
-        if (r && (r.aiOpinion === null || opinion === "contextual")) r.aiOpinion = opinion;
+        if (r && opinion && (r.aiOpinion === null || opinion === "contextual")) r.aiOpinion = opinion;
       }
 
       // Reconcile each requirement.
@@ -145,7 +153,7 @@ export function buildHybridAnalysis(input: HybridInput): HybridATSAnalysis {
           continue;
         }
         // Missing for the deterministic engine.
-        if (ctx) {
+        if (ctx && !["language", "education", "experience", "certification"].includes(r.category)) {
           const proof = verifyQuote(ctx.cvEvidence, segments);
           r.aiReasoning = ctx.reasoning;
           if (proof) {
@@ -167,6 +175,18 @@ export function buildHybridAnalysis(input: HybridInput): HybridATSAnalysis {
     requirements = requirementsFromAiOnly(ai);
   } else {
     requirements = [];
+  }
+
+  // Resolve only ambiguous priorities, based on evidence copied from the posting.
+  for (const r of requirements) {
+    if (r.importance !== "important") continue;
+    const priorities = postingPriorities.filter((p) => findRequirement(requirements, p.requirement) === r);
+    const priority = priorities[0];
+    if (!priority || priorities.some((p) => p.importance !== priority.importance)) continue;
+    const forms = [r.name, ...(registryEntry(r.name)?.forms ?? [])];
+    const mentions = r.category === "skill" || r.category === "keyword" ? locateInPosting(forms, lines)?.mentions : undefined;
+    r.importance = priority.importance;
+    r.weight = requirementWeight(r.importance, r.category, mentions);
   }
 
   for (const r of requirements) if (r.conflict) conflicts.push({ kind: r.conflict, requirement: r.name });
@@ -307,7 +327,7 @@ function buildRecommendations(
     } else if (r.matchType === "fuzzy" && evidence) {
       out.push({ ...common, kind: "fix_spelling", section: evidence.section, requiresUserInput: false, params: { evidence: evidence.excerpt } });
     } else if ((r.status === "contextual" || r.status === "partial") && evidence) {
-      out.push({ ...common, kind: r.status === "contextual" ? "use_exact_term" : "complete_partial", section: evidence.section, requiresUserInput: false, params: { evidence: evidence.excerpt } });
+      out.push({ ...common, kind: r.status === "contextual" ? "use_exact_term" : "complete_partial", section: evidence.section, requiresUserInput: r.status === "partial", params: { evidence: evidence.excerpt } });
     } else {
       // missing or unverified: only the user can say whether they have it.
       out.push({ ...common, kind: "add_missing", section: sectionForMissing(r), requiresUserInput: true, params: {} });

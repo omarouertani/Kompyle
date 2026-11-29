@@ -54,6 +54,11 @@ export const atsReportSchema = z.object({
   sectionFeedback: z.array(atsSectionFeedbackSchema).min(1).describe("Une ligne par section pertinente du CV."),
   strengths: z.array(z.string().min(1)).describe("Points forts du candidat pour cette offre (phrases courtes)."),
   recommendations: z.array(z.string().min(1)).describe("Actions concrètes et atomiques à appliquer au CV pour grimper en score (impératif)."),
+  postingPriorities: z.array(z.object({
+    requirement: z.string().trim().min(1).max(160),
+    importance: z.enum(["critical", "optional"]),
+    postingQuote: z.string().trim().min(1).max(500),
+  })).max(40).optional(),
   contextualMatches: z
     .array(
       z.object({

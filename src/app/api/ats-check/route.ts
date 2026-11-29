@@ -85,6 +85,11 @@ Feedback must be a SHORT sentence (max ~20 words) pointing at the concrete gap o
 - recommendations: 4-8 atomic, imperative-mood actions to raise the score (e.g. "Add 'Kubernetes' to skills if you've used it", "Reword the summary to mention 5+ years of Java").
 - Recommendations must be specific to gaps you detected — never generic platitudes.
 
+## Posting priorities
+- In postingPriorities, identify unequivocally mandatory and optional requirements, including idioms, indirect phrasing and cues inherited from section headings.
+- For each, give the requirement in the posting's spelling, importance ("critical" or "optional"), and a verbatim postingQuote containing both the requirement and the wording that establishes its importance. Include the section heading in the quote when it supplies the cue.
+- Leave ambiguous requirements out. Never infer priority from the CV, job title, repetition, or your own judgment.
+
 ## Output format
 - Write the human-readable fields (summary, scoreLabel, sectionFeedback.feedback, strengths, recommendations) in the SAME LANGUAGE as the job posting.
 - Keep keyword strings in their original language/casing (technical terms stay as-is).

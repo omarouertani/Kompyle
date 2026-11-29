@@ -8,6 +8,8 @@ import { enforceExperienceYears, experienceYearsPolicy, experienceYearsPromptRul
 import { callWithFallback, AllProvidersFailedError, providerForModel, readBackups } from "@/lib/ai-orchestrator";
 import { checkRateLimit } from "@/lib/rate-limiter";
 import { cvForAiPrompt } from "@/lib/cv-payload";
+import { guardAdaptedCV } from "@/lib/fact-guard";
+import { adaptationConstraintsSchema, guardATSAdaptation } from "@/lib/ats/adaptation-guard";
 
 // ─── System Prompt ──────────────────────────────────────────────────────────
 
@@ -97,6 +99,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const atsAdaptation = adaptationConstraintsSchema.optional().safeParse(body.atsAdaptation);
+    if (!atsAdaptation.success) {
+      return Response.json({ error: "The ATS adaptation constraints are invalid." }, { status: 400 });
+    }
+
     // Layout (user-controlled) ET photo (image volumineuse) jamais envoyés à l'IA,
     // ré-imposés à la sortie.
     const cvForAi = cvForAiPrompt(cvData);
@@ -173,7 +180,12 @@ Apply this instruction surgically and return the COMPLETE CV as one JSON object 
       );
     }
 
-    const refinedCV: CVData = validation.data;
+    let refinedCV: CVData = validation.data;
+    if (atsAdaptation.data) {
+      const { blocked, allowedSkills } = atsAdaptation.data;
+      guardAdaptedCV(refinedCV, cvData, [yearsPolicy.years], allowedSkills);
+      refinedCV = guardATSAdaptation(refinedCV, cvData, blocked);
+    }
 
     // Champs jamais pilotés par l'IA, ré-imposés depuis le CV d'entrée.
     refinedCV.layout = cvData.layout;

@@ -3,6 +3,15 @@
   "repository": "omarouertani/Kompyle",
   "releases": [
     {
+      "version": "0.4.1",
+      "date": "2026-11-29",
+      "type": "fix",
+      "summary": {
+        "fr": "Le contrôle ATS distingue mieux les exigences obligatoires et optionnelles, vérifie les niveaux de langue et les domaines de diplôme, conserve le rapport entre les onglets et filtre les ajouts non confirmés lors de l’adaptation du CV.",
+        "en": "The ATS checker better distinguishes required and optional criteria, checks language levels and degree fields, keeps results across tabs, and filters unconfirmed additions when adapting the CV."
+      }
+    },
+    {
       "version": "0.4.0",
       "date": "2026-11-29",
       "type": "feature",

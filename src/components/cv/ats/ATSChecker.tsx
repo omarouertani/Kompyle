@@ -20,6 +20,7 @@ import { ATSAdaptPanel } from "./ATSAdaptPanel";
 import { ATSAIError } from "./ATSAIError";
 
 interface ATSCheckerProps {
+  active: boolean;
   cvData: CVData;
   /** Nom long du CV courant : « Prénom Nom — Rôle · nom-de-version ». */
   cvDisplayName: string;
@@ -42,6 +43,7 @@ interface ATSCheckerProps {
  * automatique de providers IA (zéro choix exposé à l'utilisateur).
  */
 export function ATSChecker({
+  active,
   cvData,
   cvDisplayName,
   cvVersionId,
@@ -75,6 +77,7 @@ export function ATSChecker({
   const lastTriggerRef = useRef(triggerKey);
   const notifiedReportRef = useRef<typeof hybrid>(null);
   const lastVersionRef = useRef(cvVersionId);
+  const auditVersionRef = useRef(cvVersionId);
 
   // Changement de profil/version : un audit affiché ne concerne plus le CV
   // courant. On annule un audit en vol et on réinitialise l'affichage pour
@@ -97,7 +100,7 @@ export function ATSChecker({
 
   // Notifie le parent UNE seule fois par audit réussi (pas à chaque re-render).
   useEffect(() => {
-    if (status === "success" && hybrid && notifiedReportRef.current !== hybrid) {
+    if (status === "success" && hybrid && auditVersionRef.current === cvVersionId && notifiedReportRef.current !== hybrid) {
       notifiedReportRef.current = hybrid;
       onChecked(cvVersionId);
     }
@@ -106,9 +109,10 @@ export function ATSChecker({
 
   const handleConfirm = useCallback(
     (jd: string) => {
+      auditVersionRef.current = cvVersionId;
       void run({ cvData, jobDescription: jd, provider, model, apiKey });
     },
-    [run, cvData, provider, model, apiKey],
+    [run, cvData, cvVersionId, provider, model, apiKey],
   );
 
   const openDialog = useCallback(() => setDialogOpen(true), []);
@@ -184,7 +188,7 @@ export function ATSChecker({
       </div>
 
       <ATSJobDialog
-        open={dialogOpen}
+        open={active && dialogOpen}
         onOpenChange={setDialogOpen}
         existingJobDescription={lastJobDescription || jobDescription}
         model={model}
@@ -192,7 +196,7 @@ export function ATSChecker({
         onConfirm={handleConfirm}
       />
 
-      <AIProgressOverlay active={adapting} kind="ats_adapt" />
+      <AIProgressOverlay active={active && adapting} kind="ats_adapt" />
     </div>
   );
 }

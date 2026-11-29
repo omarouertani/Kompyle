@@ -5,6 +5,7 @@
 import type { PageSizeId } from "@/lib/page-size";
 import type { ProviderFailure } from "@/lib/ai-orchestrator";
 import type { AIContextualMatch, HybridATSAnalysis } from "@/lib/ats/types";
+import type { AdaptationConstraints } from "@/lib/ats/adaptation-guard";
 
 export interface PersonalInfo {
   name: string;
@@ -260,6 +261,7 @@ export interface RefineCVRequest {
   model?: string;
   /** Clé API du provider, saisie par l'utilisateur (BYOK). Jamais loggée. */
   apiKey?: string;
+  atsAdaptation?: AdaptationConstraints;
 }
 
 export interface RefineCVResponse {
@@ -355,6 +357,7 @@ export interface ATSReport {
   recommendations: string[];
   /** Requirements absent as written but demonstrated by equivalent experience (verified by the hybrid layer). */
   contextualMatches?: AIContextualMatch[];
+  postingPriorities?: { requirement: string; importance: "critical" | "optional"; postingQuote: string }[];
 }
 
 export interface ATSCheckRequest {

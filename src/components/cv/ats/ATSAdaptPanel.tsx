@@ -15,7 +15,7 @@ import type { ProviderFailure } from "@/lib/ai-orchestrator";
 import { ATSAIError } from "./ATSAIError";
 import { aiBackups } from "@/lib/ai-fallback";
 import type { HybridATSAnalysis } from "@/lib/ats/types";
-import { buildAdaptationInstruction, confirmedByUser } from "@/lib/ats/adaptation-context";
+import { adaptationConstraints, buildAdaptationInstruction, canReword, isAdaptationGap } from "@/lib/ats/adaptation-context";
 
 interface ATSAdaptPanelProps {
   cvData: CVData;
@@ -61,36 +61,31 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
   const provider: AIProvider = providerForModel(model);
   const apiKey = keys[provider];
   const [extra, setExtra] = useState("");
+  const [confirmed, setConfirmed] = useState<ReadonlySet<string>>(() => new Set());
   const [status, setStatus] = useState<AdaptStatus>("idle");
   const [error, setError] = useState<{ msg: string | null; details: string | string[] | null; failures: ProviderFailure[] | null }>({ msg: null, details: null, failures: null });
   // Annulation de l'adaptation ATS en cours.
   const abortRef = useRef<AbortController | null>(null);
   const cancel = useCallback(() => abortRef.current?.abort(), []);
+  useEffect(() => cancel, [cancel]);
   // Version active, tenue à jour via une ref pour être lisible à la RÉSOLUTION.
   const versionRef = useRef(versionId);
   useEffect(() => {
     versionRef.current = versionId;
   }, [versionId]);
 
-  // Contexte d'adaptation construit depuis l'analyse hybride complète (exigences,
-  // preuves, lacunes, recommandations) — aucune ré-analyse, aucun appel IA de plus.
-  const buildInstruction = useCallback(
-    (userExtra: string) => buildAdaptationInstruction({ analysis: hybrid, report, userInstructions: userExtra }),
-    [hybrid, report],
-  );
-
-  // Lacunes qui demandent une info de l'utilisateur : jamais ajoutées sans sa confirmation.
-  const confirmed = confirmedByUser(hybrid.requirements, extra);
-  const gaps = hybrid.requirements.filter(
-    (r) => (r.status === "missing" || r.status === "unverified") && r.category !== "experience",
-  );
+  const gaps = hybrid.requirements.filter(isAdaptationGap);
   const counts = {
     matched: hybrid.requirements.filter((r) => r.status === "matched").length,
-    reword: hybrid.requirements.filter((r) => (r.status === "partial" || r.status === "contextual") && r.cvEvidence.length > 0).length,
+    reword: hybrid.requirements.filter(canReword).length,
     gaps: gaps.filter((r) => !confirmed.has(r.id)).length,
   };
-  const addGap = (name: string) =>
-    setExtra((prev) => `${prev.trim() ? `${prev.trimEnd()}\n` : ""}${t("adapt_gap_template", { requirement: name })}`);
+  const toggleGap = (id: string) => setConfirmed((previous) => {
+    const next = new Set(previous);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  });
 
   const submit = useCallback(async () => {
     if (!apiKey || !apiKey.trim()) {
@@ -110,7 +105,8 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          instruction: buildInstruction(extra),
+          instruction: buildAdaptationInstruction({ analysis: hybrid, report, userInstructions: extra, confirmedIds: confirmed }),
+          atsAdaptation: adaptationConstraints(hybrid.requirements, confirmed),
           cvData,
           jobDescription: jobDescription || undefined,
           provider,
@@ -128,6 +124,7 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
         return;
       }
       const data = (await res.json()) as { refinedCV: CVData };
+      if (controller.signal.aborted) return;
       // Profil/version changé pendant l'adaptation → on n'applique pas au CV
       // désormais actif (anti-corruption inter-profils).
       if (versionRef.current !== startVersion) {
@@ -156,7 +153,7 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
     } finally {
       abortRef.current = null;
     }
-  }, [extra, cvData, jobDescription, provider, model, apiKey, onApplied, onAdaptingChange, tAdapt, tErr, buildInstruction]);
+  }, [extra, confirmed, hybrid, report, cvData, jobDescription, provider, model, apiKey, onApplied, onAdaptingChange, tAdapt, tErr]);
 
   if (status === "error") {
     return (
@@ -210,17 +207,17 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
           <div className="flex flex-col gap-1.5">
             <span className="text-xs text-muted-foreground">{t("adapt_gaps_title")}</span>
             <div className="flex flex-wrap gap-1.5">
-              {gaps.slice(0, 12).map((r) => (
+              {gaps.map((r) => (
                 <button
                   key={r.id}
                   type="button"
-                  disabled={status === "loading" || confirmed.has(r.id)}
-                  onClick={() => addGap(r.name)}
-                  title={t("adapt_gap_add")}
-                  className="rounded-md border border-dashed border-[color-mix(in_oklab,var(--ats-poor)_45%,transparent)] px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-default disabled:border-solid disabled:opacity-60"
+                  disabled={status === "loading"}
+                  aria-pressed={confirmed.has(r.id)}
+                  onClick={() => toggleGap(r.id)}
+                  className="rounded-md border border-dashed border-[color-mix(in_oklab,var(--ats-poor)_45%,transparent)] px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted aria-pressed:border-solid aria-pressed:bg-muted disabled:opacity-60"
                 >
                   {r.name}
-                  {!confirmed.has(r.id) && <span className="ml-1.5 text-muted-foreground">+ {t("adapt_gap_add")}</span>}
+                  <span className="ml-1.5 text-muted-foreground">{confirmed.has(r.id) ? t("adapt_gap_confirmed") : `+ ${t("adapt_gap_add")}`}</span>
                 </button>
               ))}
             </div>

@@ -28,8 +28,8 @@ const REQUIRED_HEADER = ure(/\b(requirements?|required|must[- ]haves?|qualificat
 const PREFERRED_HEADER = ure(/\b(nice[- ]to[- ]haves?|bonus(?: points)?|preferred(?: qualifications)?|pluses|a plus|atouts?|serait un plus|appr[ée]ci[ée]s?|souhait[ée]s?|id[ée]alement|les petits plus)\b/iu);
 const OTHER_HEADER = ure(/\b(about us|who we are|benefits|perks|what we offer|our offer|nous offrons|avantages|[àa] propos|qui sommes[- ]nous|l'entreprise|missions?|responsabilit[ée]s|responsibilities|your role|le poste|vos missions)\b/iu);
 
-const PREFERRED_INLINE = ure(/\b(is a plus|are a plus|a plus|nice to have|preferred|preferably|ideally|bonus|optional|un plus|est un plus|serait un plus|atout|appr[ée]ci[ée]e?s?|souhait[ée]e?s?|id[ée]alement|optionnel(?:le)?|de pr[ée]f[ée]rence)\b/iu);
-const REQUIRED_INLINE = ure(/\b(must|required|requires?|mandatory|essential|strong|proven|solid|expert(?:ise)?|extensive|in[- ]depth|minimum|at least|obligatoire|requis(?:e|es)?|exig[ée]e?s?|indispensable|imp[ée]ratif|ma[iî]trise|solides?|confirm[ée]e?|au moins|minimum)\b/iu);
+const PREFERRED_INLINE = ure(/\b(a plus|nice[- ]to[- ]have|preferred|preferably|ideally|bonus|optional|desirable|advantageous|not (?:required|essential|mandatory)|would be (?:helpful|beneficial|an advantage|a (?:bonus|plus))|un plus|atouts?|appr[ée]ci[ée]e?s?|souhait[ée]e?s?|id[ée]alement|optionnel(?:le)?|de pr[ée]f[ée]rence|facultati(?:f|ve)s?|(?:pas|non) (?:requis(?:e|es)?|obligatoire)|sans [êe]tre (?:obligatoire|indispensable))\b/iu);
+const REQUIRED_INLINE = ure(/\b(must|required|requires?|mandatory|essential|non[- ]negotiable|a condition of|need to have|strong|proven|solid|expert(?:ise)?|extensive|in[- ]depth|minimum|at least|obligatoire|requis(?:e|es)?|exig[ée]e?s?|indispensable|imp[ée]rati(?:f|ve)s?|incontournable|condition sine qua non|ma[iî]trise|solides?|confirm[ée]e?|au moins)\b/iu);
 
 /** Splits the posting into lines and tags each with the importance it expresses. */
 export function classifyJdLines(jobDescription: string): JdLine[] {
@@ -42,16 +42,17 @@ export function classifyJdLines(jobDescription: string): JdLine[] {
   const lines: JdLine[] = [];
   let context: RequirementImportance | null = null;
   pieces.forEach((piece, group) => {
-    // A section header: ends with ":" or is a very short label ("Nice to have", "Profil recherché").
-    const isHeader = piece.length <= 60 && (/:\s*$/.test(piece) || (piece.split(/\s+/).length <= 3 && !/[.,;]/.test(piece)));
-    if (isHeader && PREFERRED_HEADER.test(piece)) context = "optional";
-    else if (isHeader && REQUIRED_HEADER.test(piece)) context = "critical";
-    else if (isHeader && OTHER_HEADER.test(piece)) context = null;
+    // A heading can include a colon or be a standalone label such as "Nice to have".
+    const isHeader = (pattern: RegExp) => piece.length <= 60 &&
+      (piece.endsWith(":") ? pattern.test(piece) : pattern.exec(piece)?.[0] === piece);
+    if (isHeader(PREFERRED_HEADER)) context = "optional";
+    else if (isHeader(REQUIRED_HEADER)) context = "critical";
+    else if (isHeader(OTHER_HEADER)) context = null;
 
     // "Nice to have: GraphQL, Terraform" — inline header with content on the same line.
     const inlineHeader = /^([^:]{3,40}):\s*\S/.exec(piece)?.[1] ?? "";
     // "Fluent English, German is a plus": the marker only covers its own clause.
-    const clauses = group === 0 || inlineHeader || !PREFERRED_INLINE.test(piece)
+    const clauses = inlineHeader || !PREFERRED_INLINE.test(piece)
       ? [piece]
       : piece.split(/\s*[,;]\s*|\s+(?:but|mais)\s+/u).filter(Boolean);
 
@@ -59,7 +60,6 @@ export function classifyJdLines(jobDescription: string): JdLine[] {
       let importance: RequirementImportance;
       if (PREFERRED_INLINE.test(text) || (inlineHeader && PREFERRED_HEADER.test(inlineHeader))) importance = "optional";
       else if (REQUIRED_INLINE.test(text) || (inlineHeader && REQUIRED_HEADER.test(inlineHeader))) importance = "critical";
-      else if (group === 0 && text.length <= 90) importance = "critical"; // job title
       else importance = context ?? "important";
       lines.push({ text, importance, group });
     }
@@ -126,7 +126,10 @@ export function extractYearsRequirement(lines: JdLine[]): YearsRequirement | nul
     for (const m of line.text.matchAll(YEARS_RE)) {
       const years = Number(m[1]);
       if (!Number.isFinite(years) || years <= 0 || years > 30) continue;
-      if (!best || years > best.years) best = { years, importance: line.importance === "optional" ? "optional" : "critical", evidence: line.text };
+      if (!best || RANK[line.importance] > RANK[best.importance] ||
+        (line.importance === best.importance && years > best.years)) {
+        best = { years, importance: line.importance, evidence: line.text };
+      }
     }
   }
   return best;
@@ -151,19 +154,49 @@ export function degreeLevel(text: string): { level: number; label: string } | nu
 export interface EducationRequirement {
   level: number;
   label: string;
+  field?: string;
+  alternateFields?: string[];
   importance: RequirementImportance;
   evidence: string;
 }
 
+const DEGREE_FIELD = /^\s*(?:['’]s)?\s*(?:(?:degree|dipl[oô]me)\s+)?(?:(?:in|en|of|de)\s+|d['’])?([^(),;:.!?]+?)(?=\s+(?:required|preferred|is|must|would|requis\w*|exig[ée]\w*|souhait[ée]\w*|serait|ou [ée]quivalent|or equivalent|or related|dans un domaine)\b|[(),;:.!?]|$)/iu;
+
+const FIELD_ALIASES = [
+  ["computer science", "informatique", "sciences informatiques"],
+  ["computer engineering", "ingenierie informatique", "genie informatique"],
+  ["software engineering", "genie logiciel", "ingenierie logicielle"],
+  ["business administration", "administration des affaires", "gestion des entreprises"],
+  ["mathematics", "mathematiques"],
+  ["electrical engineering", "genie electrique", "ingenierie electrique"],
+];
+
+export function matchesDegreeField(degree: string, field: string): boolean {
+  const fold = (text: string) => normalizeText(text.normalize("NFD").replace(/\p{M}/gu, ""));
+  const wanted = fold(field);
+  const text = fold(degree);
+  const alternatives = FIELD_ALIASES.find((group) => group.includes(wanted)) ?? [wanted];
+  return alternatives.some((term) => containsToken(text, term));
+}
+
 export function extractEducationRequirement(lines: JdLine[]): EducationRequirement | null {
+  let best: EducationRequirement | null = null;
   for (const line of lines) {
     const degree = degreeLevel(line.text);
-    if (degree) return { ...degree, importance: line.importance, evidence: line.text };
-    if (GENERIC_DEGREE.test(line.text) && /\b(in|en)\b/iu.test(line.text)) {
-      return { level: 3, label: "Degree", importance: line.importance, evidence: line.text };
-    }
+    const degreeMention = DEGREE_PATTERNS.find(({ re }) => re.test(line.text))?.re.exec(line.text)
+      ?? GENERIC_DEGREE.exec(line.text);
+    if (!degreeMention) continue;
+    const remainder = line.text.slice(degreeMention.index + degreeMention[0].length);
+    if (!degree && !/^\s+(?:in|en)\s+/iu.test(remainder)) continue;
+    const fields = (remainder.match(DEGREE_FIELD)?.[1].trim() ?? "").split(/\s+(?:or|ou)\s+/iu)
+      .filter((field) => field && !/^(?:degree|dipl[ôo]me|required|preferred|mandatory|requis\w*|exig[ée]\w*|equivalent|[ée]quivalent)$/iu.test(field) && !degreeLevel(field));
+    const candidate = {
+      ...(degree ?? { level: 3, label: "Degree" }),
+      field: fields[0], alternateFields: fields.slice(1), importance: line.importance, evidence: line.text,
+    };
+    if (!best || RANK[candidate.importance] > RANK[best.importance]) best = candidate;
   }
-  return null;
+  return best;
 }
 
 // ─── Languages ────────────────────────────────────────────────────────────
@@ -182,27 +215,47 @@ export const LANGUAGE_NAMES: Record<string, string[]> = {
   japanese: ["japanese", "japonais"],
 };
 
-const LANGUAGE_CUE = ure(/\b(fluent|fluency|native|bilingual|proficien\w*|written|spoken|speak\w*|level|language|c1|c2|b1|b2|courant|bilingue|ma[iî]trise|niveau|langues?|parl[ée]|[ée]crit|professionnel)\b/iu);
+const CEFR = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
+export type CefrLevel = (typeof CEFR)[number];
+const LANGUAGE_CUE = ure(/\b(fluent|fluency|native|bilingual|proficien\w*|written|spoken|speak\w*|level|languages?|[abc][12]|courant|bilingue|ma[iî]trise|niveau|langues?|parl[ée]|[ée]crit|professionnel)\b/iu);
+
+export function languageLevel(text: string): CefrLevel | undefined {
+  const explicit = ure(/\b[abc][12]\b/iu).exec(text)?.[0].toUpperCase() as CefrLevel | undefined;
+  if (explicit) return explicit;
+  if (/\b(?:native|natif|maternelle?|bilingual|bilingue)\b/iu.test(text)) return "C2";
+  if (/\b(?:fluent|fluency|courante?|advanced|avanc[ée]e?)\b/iu.test(text)) return "C1";
+  return undefined;
+}
+
+export function meetsLanguageLevel(actual: CefrLevel | undefined, required: CefrLevel): boolean {
+  return actual !== undefined && CEFR.indexOf(actual) >= CEFR.indexOf(required);
+}
 
 export interface LanguageRequirement {
   language: string;
   /** Word used by the posting ("anglais"). */
   surface: string;
+  level?: CefrLevel;
+  explicitLevel: boolean;
   importance: RequirementImportance;
   evidence: string;
 }
 
 export function extractLanguageRequirements(lines: JdLine[]): LanguageRequirement[] {
   const out = new Map<string, LanguageRequirement>();
-  for (const line of lines) {
+  for (const line of lines.flatMap((line) => line.text.split(/\s*[,;]\s*|\s+(?:and|et)\s+/iu).map((text) => ({ ...line, text })))) {
     // The cue may sit in a sibling clause of the same line ("Fluent English, German is a plus").
     if (!lines.some((l) => l.group === line.group && LANGUAGE_CUE.test(l.text))) continue;
     for (const [language, names] of Object.entries(LANGUAGE_NAMES)) {
       const surface = names.find((n) => containsToken(line.text, n));
       if (!surface) continue;
       const prev = out.get(language);
-      if (!prev) out.set(language, { language, surface, importance: line.importance, evidence: line.text });
-      else prev.importance = strongest(prev.importance, line.importance);
+      const level = languageLevel(line.text);
+      const explicitLevel = /\b[abc][12]\b/iu.test(line.text);
+      if (!prev || RANK[line.importance] > RANK[prev.importance]
+        || (line.importance === prev.importance && level && !meetsLanguageLevel(prev.level, level))) {
+        out.set(language, { language, surface, level, explicitLevel, importance: line.importance, evidence: line.text });
+      }
     }
   }
   return [...out.values()];

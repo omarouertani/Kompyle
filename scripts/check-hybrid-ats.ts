@@ -19,7 +19,7 @@ import { buildCvSegments, containsToken, matchTerm, verifyQuote } from "../src/l
 import { classifyJdLines, extractYearsRequirement } from "../src/lib/ats/jd-requirements";
 import { DeterministicInputError, evaluateTerm, requirementWeight, runDeterministicAnalysis } from "../src/lib/ats/deterministic-engine";
 import { buildHybridAnalysis } from "../src/lib/ats/hybrid";
-import { buildAdaptationInstruction } from "../src/lib/ats/adaptation-context";
+import { adaptationConstraints, buildAdaptationInstruction } from "../src/lib/ats/adaptation-context";
 import type { HybridATSAnalysis } from "../src/lib/ats/types";
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -196,6 +196,17 @@ async function main() {
     assert.equal(a.requirements.find((r) => r.id === "experience-years")?.status, "missing");
     assert.equal(a.requirements.find((r) => r.id === "education-degree")?.status, "partial");
   });
+  await test("language levels and degree fields must be supported by the same CV entry", () => {
+    const cv = clone(CV);
+    cv.spokenLanguages = ["English (B2)", "German (C2)"];
+    const jd = "Engineer\nRequirements:\n- English C1 and German C1\n- Master's degree in Computer Science";
+    const result = runDeterministicAnalysis(cv, jd);
+    assert.equal(find(result, "language-english")?.status, "partial");
+    assert.equal(find(result, "language-german")?.status, "matched");
+    assert.equal(find(result, "education-degree")?.status, "partial");
+    cv.education[0].degree = "Master en sciences informatiques";
+    assert.equal(find(runDeterministicAnalysis(cv, jd), "education-degree")?.status, "matched");
+  });
   await test("invalid input is rejected", () => {
     assert.throws(() => runDeterministicAnalysis(CV, ""), DeterministicInputError);
     assert.throws(() => runDeterministicAnalysis(CV, "too short"), DeterministicInputError);
@@ -330,6 +341,24 @@ async function main() {
     assert.equal(h.scores.hybrid, null);
     assert.equal(h.requirements.length, 0);
   });
+  await test("AI priority can resolve ambiguous wording with a real quote", () => {
+    const jobDescription = "Engineer\nWe only move forward with candidates who use Terraform.\nA background in Docker would be welcome.\nReact is required.\nExperience with PostgreSQL.";
+    const deterministic = runDeterministicAnalysis(CV, jobDescription);
+    assert.equal(find(deterministic, "Terraform")?.importance, "important");
+    const h = buildHybridAnalysis({
+      cv: CV, jobDescription, deterministic, deterministicStatus: ok, aiStatus: ok,
+      ai: { ...aiReport, postingPriorities: [
+        { requirement: "Terraform", importance: "critical", postingQuote: "We only move forward with candidates who use Terraform." },
+        { requirement: "Docker", importance: "optional", postingQuote: "A background in Docker would be welcome." },
+        { requirement: "React", importance: "optional", postingQuote: "React is required." },
+        { requirement: "PostgreSQL", importance: "optional", postingQuote: "PostgreSQL is purely a bonus." },
+      ] },
+    });
+    assert.equal(find(h, "Terraform")?.importance, "critical");
+    assert.equal(find(h, "Docker")?.importance, "optional");
+    assert.equal(find(h, "React")?.importance, "critical");
+    assert.equal(find(h, "PostgreSQL")?.importance, "important");
+  });
 
   // ─── Adaptation context ─────────────────────────────────────────────────
   await test("adaptation context: proven / reword / do-not-add, exact years, user facts", () => {
@@ -346,11 +375,17 @@ async function main() {
     assert.ok(text.includes("Summary: Mention Kubernetes."), "AI section feedback forwarded");
     assert.ok(!text.includes("ADDITIONAL USER INSTRUCTIONS"));
 
-    const withUser = buildAdaptationInstruction({ analysis: hybrid, report: aiReport, userInstructions: "I do have Terraform: 2 years on AWS infra." });
+    const onlyMention = buildAdaptationInstruction({ analysis: hybrid, report: aiReport, userInstructions: "I don't have Terraform. Focus on Docker." });
+    assert.ok(onlyMention.split("## 3. NOT demonstrated")[1]?.split("##")[0].includes("Terraform"));
+    assert.ok(!onlyMention.includes("## 4. Confirmed by the user"));
+    const withUser = buildAdaptationInstruction({
+      analysis: hybrid, report: aiReport, confirmedIds: new Set([find(hybrid, "Terraform")!.id]),
+      userInstructions: "Used Terraform on AWS infrastructure.",
+    });
     const section3 = withUser.split("## 3. NOT demonstrated")[1]?.split("##")[0] ?? "";
     assert.ok(!section3.includes("Terraform"), "user-confirmed gap leaves the do-not-add list");
     assert.ok(withUser.includes("## 4. Confirmed by the user"));
-    assert.ok(withUser.trim().endsWith("I do have Terraform: 2 years on AWS infra."));
+    assert.ok(withUser.trim().endsWith("Used Terraform on AWS infrastructure."));
   });
   await test("adaptation context works without the AI report (partial analysis)", () => {
     const h = buildHybridAnalysis({ cv: CV, jobDescription: JD_EN, deterministic: detEn, deterministicStatus: ok, ai: null, aiStatus: { status: "skipped" } });
@@ -446,7 +481,8 @@ async function main() {
     adapted.personalInfo.summary = "Full-stack developer with 5 years of experience shipping React and Node.js SaaS products, with continuous deployment via GitHub Actions.";
     behaviour = () => groqOk(JSON.stringify(adapted));
     const instruction = buildAdaptationInstruction({ analysis: routeHybrid!, report: routeReport, userInstructions: "" });
-    const { status, json } = await call(refinePOST, "/api/refine-cv", { instruction, cvData: CV, jobDescription: JD_EN, provider: "groq", model, apiKey: "test-key" });
+    const atsAdaptation = adaptationConstraints(routeHybrid!.requirements, new Set());
+    const { status, json } = await call(refinePOST, "/api/refine-cv", { instruction, cvData: CV, jobDescription: JD_EN, atsAdaptation, provider: "groq", model, apiKey: "test-key" });
     assert.equal(status, 200, JSON.stringify(json).slice(0, 300));
     assert.equal(prompts.length, 1, "exactly one AI call — the analysis is reused, not recomputed");
     assert.ok(prompts[0].includes("NOT demonstrated in the CV — DO NOT ADD"));
@@ -455,6 +491,34 @@ async function main() {
     assert.equal(refined.personalInfo.summary, adapted.personalInfo.summary);
     assert.deepEqual(refined.layout, CV.layout, "layout re-imposed by the existing engine");
     assert.deepEqual(refined.experiences.map((e) => e.id), CV.experiences.map((e) => e.id), "ids preserved");
+  });
+  await test("ATS refinement removes unconfirmed additions across the CV and keeps a confirmed skill", async () => {
+    const jobDescription = `${JD_EN}\nAnsible would be an advantage.`;
+    const analysis = buildHybridAnalysis({
+      cv: CV, jobDescription, deterministic: runDeterministicAnalysis(CV, jobDescription),
+      deterministicStatus: ok, ai: null, aiStatus: { status: "skipped" },
+    });
+    resetModelCooldowns();
+    const invented = clone(CV);
+    invented.personalInfo.summary = "Hands-on with Terraform and Ansible.";
+    invented.experiences[0].bullets[0] = "Automated deployments with Ansible.";
+    invented.skills[0].items += ", Terraform, Ansible, COBOL";
+    invented.skills.push({ category: "Other", items: "COBOL" });
+    invented.spokenLanguages.push("German");
+    behaviour = () => groqOk(JSON.stringify(invented));
+    const confirmedIds = new Set([find(analysis, "Terraform")!.id]);
+    const instruction = buildAdaptationInstruction({ analysis, report: null, confirmedIds });
+    const atsAdaptation = adaptationConstraints(analysis.requirements, confirmedIds);
+    const { status, json } = await call(refinePOST, "/api/refine-cv", {
+      instruction, cvData: CV, jobDescription, atsAdaptation, provider: "groq", model, apiKey: "test-key",
+    });
+    assert.equal(status, 200, JSON.stringify(json));
+    const refined = (json as { refinedCV: CVData }).refinedCV;
+    assert.equal(refined.personalInfo.summary, CV.personalInfo.summary);
+    assert.equal(refined.experiences[0].bullets[0], CV.experiences[0].bullets[0]);
+    assert.deepEqual(refined.spokenLanguages, CV.spokenLanguages);
+    assert.ok(containsToken(refined.skills[0].items, "Terraform"));
+    assert.ok(refined.skills.every((s) => !containsToken(s.items, "Ansible") && !containsToken(s.items, "COBOL")));
   });
   await test("regression: refine engine still enforces the real years of experience", async () => {
     resetModelCooldowns();
