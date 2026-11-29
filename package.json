@@ -1,6 +1,6 @@
 {
   "name": "kompyle-app",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": true,
   "license": "MIT",
   "scripts": {
@@ -12,6 +12,7 @@
     "db:down": "docker compose stop db",
     "db:seed": "npx tsx scripts/seed.ts",
     "ats:check": "tsx scripts/check-ats-exports.ts",
+    "ats:hybrid-check": "tsx scripts/check-hybrid-ats.ts",
     "letter:check": "tsx scripts/check-letter-exports.ts",
     "models:check": "tsx scripts/check-ai-models.ts",
     "import:check": "tsx scripts/check-cv-import.ts",
@@ -25,6 +26,7 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@phosphor-icons/react": "^2.1.10",
+    "@pranavraut033/ats-checker": "2.0.0",
     "@radix-ui/react-alert-dialog": "^1.1.16",
     "@radix-ui/react-checkbox": "^1.3.4",
     "@radix-ui/react-progress": "^1.1.10",

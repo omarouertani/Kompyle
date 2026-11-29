@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import type { ATSCheckRequest, ATSCheckResponse } from "@/types/cv";
+import type { ATSCheckRequest, ATSCheckResponse, ATSEngineError, ATSReport, CVData } from "@/types/cv";
 import { z } from "zod";
 import { resumeSchema, formatZodIssues } from "@/schemas/resumeSchema";
 import { atsReportSchema } from "@/schemas/atsSchema";
@@ -10,6 +10,9 @@ import { describeExperienceForPrompt } from "@/lib/cv-analysis";
 import { experienceYearsPolicy } from "@/lib/experience-years";
 import { cvForAiPrompt, buildAtsKeywordSurface } from "@/lib/cv-payload";
 import { reconcileAtsKeywords, reconcileAtsScores } from "@/lib/ats-keyword-verifier";
+import { runDeterministicAnalysis } from "@/lib/ats/deterministic-engine";
+import { buildHybridAnalysis } from "@/lib/ats/hybrid";
+import type { DeterministicAnalysis, EngineStatus } from "@/lib/ats/types";
 
 // Température très basse : l'ATS doit extraire des faits (présence/absence de
 // mots-clés) de façon déterministe, jamais "créer". 0 = sortie reproductible.
@@ -71,6 +74,12 @@ For each major CV section (Summary, Experience, Skills, Projects, Education, Lan
 - status = "missing" when a section the posting expects is absent OR effectively empty.
 Feedback must be a SHORT sentence (max ~20 words) pointing at the concrete gap or strength versus the posting. Write it in the job posting's language.
 
+## Contextual matches (semantic understanding — kept SEPARATE from keywords)
+- contextualMatches (optional): for a term of missingKeywords that the CV nevertheless DEMONSTRATES with different wording (equivalent technology, responsibility or experience), add { requirement, cvEvidence, reasoning }.
+- cvEvidence MUST be copied VERBATIM from the CV JSON (a bullet, a summary sentence, a stack). Never paraphrase, never write text that is not in the CV. It will be checked word by word; an unverifiable quote is shown to the user as unverified.
+- The term STAYS in missingKeywords (the literal string is still absent for an ATS). Never move it to matchedKeywords.
+- Only real equivalences of what the candidate did. "Related" or "could learn" is NOT a contextual match. When in doubt, leave it out. Empty array when none.
+
 ## Strengths & recommendations
 - strengths: 3-6 short phrases about what this candidate brings that the posting actually asks for.
 - recommendations: 4-8 atomic, imperative-mood actions to raise the score (e.g. "Add 'Kubernetes' to skills if you've used it", "Reword the summary to mention 5+ years of Java").
@@ -96,6 +105,139 @@ ${issues.map((issue) => `- ${issue}`).join("\n")}
 Return ONLY a corrected raw JSON object that fixes these errors and fully respects the schema and all rules above. No markdown, no commentary.`;
 }
 
+type AiAuditResult =
+  | { ok: true; report: ATSReport; model: string; corrections: { removedFalsePositives: string[]; recoveredFalseNegatives: string[] } }
+  | { ok: false; error: ATSEngineError };
+
+/**
+ * Engine B — the existing AI ATS audit (unchanged prompt pipeline: fallback
+ * providers, schema validation with one self-correction retry, deterministic
+ * keyword verification). Returns an error object instead of a Response so the
+ * caller can still answer with the deterministic analysis.
+ */
+async function runAiAudit(
+  cvData: CVData,
+  jobDescription: string,
+  opts: { provider: ReturnType<typeof providerForModel>; model?: string; apiKey?: string; backups: ReturnType<typeof readBackups> },
+): Promise<AiAuditResult> {
+  const { provider, model, apiKey, backups } = opts;
+  // Layout + photo retirés avant l'envoi à l'IA (économie tokens, zéro intérêt analytique).
+  const cvForAi = cvForAiPrompt(cvData);
+
+  // Durées d'expérience calculées en TS et IMPOSÉES à l'IA (anti-hallucination) :
+  // total + détail par poste, pour comparer l'expérience réelle aux exigences de l'offre.
+  const yearsPolicy = experienceYearsPolicy(cvData);
+  const experienceBlock = describeExperienceForPrompt(
+    cvData.experiences,
+    yearsPolicy.source === "stated" ? yearsPolicy.years : undefined
+  );
+
+  // Surface de mots-clés à plat : remonte skills.items, projects.stack et techLine
+  // hors des tableaux imbriqués pour contrer le "Lost in the Middle".
+  const keywordSurface = buildAtsKeywordSurface(cvData);
+
+  const userPrompt = `## TARGET JOB POSTING:
+${jobDescription}
+
+## CANDIDATE'S ACTUAL EXPERIENCE (computed, DO NOT recalculate):
+${experienceBlock}
+- When scoring "experience" and writing recommendations, use ONLY these computed durations — never infer years yourself. Compare them against any seniority/years requirement in the posting.
+
+## FLATTENED KEYWORD SURFACE (skills & tech stacks, un-nested for easy scanning):
+${keywordSurface}
+- This is an INDEX of skills already present in the CV, pulled out of nested arrays. A term listed here is PRESENT — never mark it missing. Still cross-check the full JSON below for anything not captured here (e.g. skills mentioned only in experience bullets).
+
+## CANDIDATE'S CV (JSON):
+${JSON.stringify(cvForAi, null, 2)}
+
+## INSTRUCTIONS:
+1. Extract the must-have skills, soft skills, and recurring keywords from the job posting.
+2. For EACH one, perform the EXHAUSTIVE SCAN defined in the system prompt: check the flattened keyword surface AND every nested field (summary, techLine, experiences.bullets, skills.items, projects.stack & description, education, customSections). A term counts as matched no matter which section it lives in.
+3. For every matched term, record its term + foundInSection (exact JSON location) as proof. Only after this scan may a term be listed in missingKeywords.
+4. For missing terms that the CV demonstrates with other words, add a contextualMatches entry with a VERBATIM CV quote.
+5. Score the CV honestly using the rubric in the system prompt.
+6. Return ONLY the JSON report. No markdown, no prose.`;
+
+  let result;
+  try {
+    result = await callWithFallback(SYSTEM_PROMPT, userPrompt, { provider, model, apiKey, backups, temperature: ATS_TEMPERATURE });
+  } catch (err) {
+    console.error("All AI models failed (ATS check).");
+    if (err instanceof AllProvidersFailedError) {
+      return {
+        ok: false,
+        error: {
+          error: "All AI models failed.",
+          details: err.failures.map((f) => `${f.model}: ${f.reason}`),
+          failures: err.failures,
+        },
+      };
+    }
+    return {
+      ok: false,
+      error: {
+        error: "All AI models failed. Check your API key and configuration.",
+        details: err instanceof Error ? err.message : "Unknown error",
+      },
+    };
+  }
+
+  const { text: rawResponse, model: usedModel } = result;
+
+  let validation = extractAndValidate(rawResponse, atsReportSchema);
+
+  if (!validation.success) {
+    console.warn("ATS report failed validation, retrying with self-correction...", validation.issues);
+    try {
+      const correctionPrompt = buildCorrectionPrompt(userPrompt, validation.issues);
+      const retryResult = await callWithFallback(SYSTEM_PROMPT, correctionPrompt, { provider, model: usedModel, apiKey, backups, temperature: ATS_TEMPERATURE });
+      validation = extractAndValidate(retryResult.text, atsReportSchema);
+    } catch (retryError) {
+      console.error("Self-correction retry failed (ATS check):", retryError);
+    }
+  }
+
+  if (!validation.success) {
+    return { ok: false, error: { error: "The ATS report structure is invalid.", details: validation.issues } };
+  }
+
+  // Garde-fou déterministe : on filtre les faux positifs (mots-clés "matchés"
+  // mais jamais écrits dans le CV) et on récupère les faux négatifs (mots-clés
+  // "manquants" pourtant littéralement présents). Le LLM est faillible ; cette
+  // vérification par correspondance de chaîne, elle, ne l'est pas.
+  const reconciled = reconcileAtsKeywords(
+    validation.data.matchedKeywords,
+    validation.data.missingKeywords,
+    cvData,
+  );
+  if (reconciled.removedFalsePositives.length || reconciled.recoveredFalseNegatives.length) {
+    console.info(
+      `ATS keyword reconciliation — removed ${reconciled.removedFalsePositives.length} false positive(s) [${reconciled.removedFalsePositives.join(", ")}], recovered ${reconciled.recoveredFalseNegatives.length} false negative(s) [${reconciled.recoveredFalseNegatives.join(", ")}].`,
+    );
+  }
+
+  // Les scores sont réalignés sur les mots-clés réconciliés : sans cela, le
+  // sous-score « keywords » (et le global) pouvaient contredire la liste affichée.
+  const report = reconcileAtsScores(
+    {
+      ...validation.data,
+      matchedKeywords: reconciled.matchedKeywords,
+      missingKeywords: reconciled.missingKeywords,
+    },
+    reconciled,
+  );
+
+  return {
+    ok: true,
+    report,
+    model: usedModel,
+    corrections: {
+      removedFalsePositives: reconciled.removedFalsePositives,
+      recoveredFalseNegatives: reconciled.recoveredFalseNegatives,
+    },
+  };
+}
+
 export async function POST(request: NextRequest) {
   try {
     const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
@@ -107,8 +249,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = (await request.json()) as ATSCheckRequest;
-    const { jobDescription, cvData, model, apiKey } = body;
+    let body: ATSCheckRequest;
+    try {
+      body = (await request.json()) as ATSCheckRequest;
+    } catch {
+      return Response.json({ error: "The request body must be valid JSON." }, { status: 400 });
+    }
+    const { jobDescription, cvData, model, apiKey } = body ?? ({} as ATSCheckRequest);
     const provider = body.provider ?? providerForModel(model ?? "");
     // Autres clés gratuites de l'utilisateur, si le secours est activé (opt-in).
     const backups = readBackups(body);
@@ -131,121 +278,48 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Layout + photo retirés avant l'envoi à l'IA (économie tokens, zéro intérêt analytique).
-    const cvForAi = cvForAiPrompt(cvData);
-
-    // Durées d'expérience calculées en TS et IMPOSÉES à l'IA (anti-hallucination) :
-    // total + détail par poste, pour comparer l'expérience réelle aux exigences de l'offre.
-    const yearsPolicy = experienceYearsPolicy(cvData);
-    const experienceBlock = describeExperienceForPrompt(
-      cvData.experiences,
-      yearsPolicy.source === "stated" ? yearsPolicy.years : undefined
-    );
-
-    // Surface de mots-clés à plat : remonte skills.items, projects.stack et techLine
-    // hors des tableaux imbriqués pour contrer le "Lost in the Middle".
-    const keywordSurface = buildAtsKeywordSurface(cvData);
-
-    const userPrompt = `## TARGET JOB POSTING:
-${jobDescription}
-
-## CANDIDATE'S ACTUAL EXPERIENCE (computed, DO NOT recalculate):
-${experienceBlock}
-- When scoring "experience" and writing recommendations, use ONLY these computed durations — never infer years yourself. Compare them against any seniority/years requirement in the posting.
-
-## FLATTENED KEYWORD SURFACE (skills & tech stacks, un-nested for easy scanning):
-${keywordSurface}
-- This is an INDEX of skills already present in the CV, pulled out of nested arrays. A term listed here is PRESENT — never mark it missing. Still cross-check the full JSON below for anything not captured here (e.g. skills mentioned only in experience bullets).
-
-## CANDIDATE'S CV (JSON):
-${JSON.stringify(cvForAi, null, 2)}
-
-## INSTRUCTIONS:
-1. Extract the must-have skills, soft skills, and recurring keywords from the job posting.
-2. For EACH one, perform the EXHAUSTIVE SCAN defined in the system prompt: check the flattened keyword surface AND every nested field (summary, techLine, experiences.bullets, skills.items, projects.stack & description, education, customSections). A term counts as matched no matter which section it lives in.
-3. For every matched term, record its term + foundInSection (exact JSON location) as proof. Only after this scan may a term be listed in missingKeywords.
-4. Score the CV honestly using the rubric in the system prompt.
-5. Return ONLY the JSON report. No markdown, no prose.`;
-
-    let result;
+    // Engine A — deterministic, synchronous, no network. Never blocks the AI engine.
+    let deterministic: DeterministicAnalysis | null = null;
+    let deterministicStatus: EngineStatus = { status: "ok" };
     try {
-      result = await callWithFallback(SYSTEM_PROMPT, userPrompt, { provider, model, apiKey, backups, temperature: ATS_TEMPERATURE });
+      deterministic = runDeterministicAnalysis(cvData, jobDescription);
     } catch (err) {
-      console.error("All AI models failed (ATS check).");
-      if (err instanceof AllProvidersFailedError) {
-        return Response.json(
-          {
-            error: "All AI models failed.",
-            details: err.failures.map((f) => `${f.model}: ${f.reason}`),
-            failures: err.failures,
-          },
-          { status: 502 }
-        );
-      }
-      return Response.json(
-        {
-          error: "All AI models failed. Check your API key and configuration.",
-          details: err instanceof Error ? err.message : "Unknown error",
-        },
-        { status: 502 }
-      );
+      console.error("Deterministic ATS engine failed:", err);
+      deterministicStatus = { status: "failed", reason: err instanceof Error ? err.message : "exception" };
     }
 
-    const { text: rawResponse, model: usedModel } = result;
+    // Engine B — the existing AI audit (skipped when the user has no key).
+    const skipAi = body.deterministicOnly === true || !apiKey?.trim();
+    const ai: AiAuditResult | null = skipAi ? null : await runAiAudit(cvData, jobDescription, { provider, model, apiKey, backups });
+    const aiStatus: EngineStatus = skipAi
+      ? { status: "skipped", reason: apiKey?.trim() ? "requested" : "missing_key" }
+      : ai?.ok
+        ? { status: "ok" }
+        : { status: "failed", reason: ai?.error.failures?.[0]?.reason ?? "ai_failed" };
 
-    let validation = extractAndValidate(rawResponse, atsReportSchema);
-
-    if (!validation.success) {
-      console.warn("ATS report failed validation, retrying with self-correction...", validation.issues);
-      try {
-        const correctionPrompt = buildCorrectionPrompt(userPrompt, validation.issues);
-        const retryResult = await callWithFallback(SYSTEM_PROMPT, correctionPrompt, { provider, model: usedModel, apiKey, backups, temperature: ATS_TEMPERATURE });
-        validation = extractAndValidate(retryResult.text, atsReportSchema);
-      } catch (retryError) {
-        console.error("Self-correction retry failed (ATS check):", retryError);
-      }
+    // Both engines down: same error contract as before (502 + provider details).
+    if (!deterministic && !(ai?.ok)) {
+      const error = ai && !ai.ok ? ai.error : { error: "The ATS analysis failed." };
+      return Response.json(error, { status: 502 });
     }
 
-    if (!validation.success) {
-      return Response.json(
-        {
-          error: "The ATS report structure is invalid.",
-          details: validation.issues,
-        },
-        { status: 502 }
-      );
-    }
-
-    // Garde-fou déterministe : on filtre les faux positifs (mots-clés "matchés"
-    // mais jamais écrits dans le CV) et on récupère les faux négatifs (mots-clés
-    // "manquants" pourtant littéralement présents). Le LLM est faillible ; cette
-    // vérification par correspondance de chaîne, elle, ne l'est pas.
-    const reconciled = reconcileAtsKeywords(
-      validation.data.matchedKeywords,
-      validation.data.missingKeywords,
-      cvData,
-    );
-    if (reconciled.removedFalsePositives.length || reconciled.recoveredFalseNegatives.length) {
-      console.info(
-        `ATS keyword reconciliation — removed ${reconciled.removedFalsePositives.length} false positive(s) [${reconciled.removedFalsePositives.join(", ")}], recovered ${reconciled.recoveredFalseNegatives.length} false negative(s) [${reconciled.recoveredFalseNegatives.join(", ")}].`,
-      );
-    }
-
-    // Les scores sont réalignés sur les mots-clés réconciliés : sans cela, le
-    // sous-score « keywords » (et le global) pouvaient contredire la liste affichée.
-    const reconciledReport = reconcileAtsScores(
-      {
-        ...validation.data,
-        matchedKeywords: reconciled.matchedKeywords,
-        missingKeywords: reconciled.missingKeywords,
-      },
-      reconciled,
-    );
+    const report = ai?.ok ? ai.report : null;
+    const hybrid = buildHybridAnalysis({
+      cv: cvData,
+      jobDescription,
+      deterministic,
+      deterministicStatus,
+      ai: report,
+      aiStatus,
+      aiCorrections: ai?.ok ? ai.corrections : undefined,
+    });
 
     const response: ATSCheckResponse = {
-      report: reconciledReport,
+      report,
+      hybrid,
+      aiError: ai && !ai.ok ? ai.error : undefined,
       provider,
-      model: usedModel,
+      model: ai?.ok ? ai.model : null,
     };
 
     return Response.json(response);

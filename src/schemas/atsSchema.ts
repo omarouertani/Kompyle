@@ -54,6 +54,17 @@ export const atsReportSchema = z.object({
   sectionFeedback: z.array(atsSectionFeedbackSchema).min(1).describe("Une ligne par section pertinente du CV."),
   strengths: z.array(z.string().min(1)).describe("Points forts du candidat pour cette offre (phrases courtes)."),
   recommendations: z.array(z.string().min(1)).describe("Actions concrètes et atomiques à appliquer au CV pour grimper en score (impératif)."),
+  contextualMatches: z
+    .array(
+      z.object({
+        requirement: z.string().min(1).describe("A term from missingKeywords, in the posting's spelling."),
+        cvEvidence: z.string().min(1).describe("VERBATIM excerpt copied from the CV that demonstrates the requirement in other words."),
+        reasoning: z.string().min(1).describe("One short sentence: why this excerpt is equivalent, in the posting's language."),
+      }),
+    )
+    .max(15)
+    .optional()
+    .describe("Missing terms that the CV nevertheless demonstrates with different wording. Optional; empty when none."),
 });
 
 export type ATSReportParsed = z.infer<typeof atsReportSchema>;
