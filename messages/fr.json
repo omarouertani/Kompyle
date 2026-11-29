@@ -151,17 +151,6 @@
     "use_sillage": "Polyvalent",
     "use_aurore": "Premier emploi",
     "use_atlas": "Parcours confirmé",
-    "conversion_title": "Aperçu de {name}",
-    "conversion_desc": "Vérifiez vos rubriques et leur nouvelle disposition avant d’appliquer le modèle.",
-    "apply_template": "Appliquer ce modèle",
-    "preview_failed": "Impossible de générer l’aperçu. Fermez puis réessayez.",
-    "template_default": "Sans photo",
-    "template_modern": "Avec photo",
-    "template_canadian": "Canadien",
-    "template_elegant": "Élégant",
-    "template_minimal": "Minimaliste",
-    "template_creative": "Créatif",
-    "template_executive": "Direction",
     "version_main": "CV principal",
     "overflow_warning": "Contenu hors page",
     "downloading": "Génération…",
@@ -280,6 +269,7 @@
   },
   "Canvas": {
     "insert": "Insérer",
+    "insert_portrait": "Photo de profil",
     "insert_text": "Zone de texte",
     "insert_line": "Ligne",
     "insert_rect": "Rectangle",
@@ -332,7 +322,7 @@
     "free_no_fill": "Sans fond",
     "free_stroke": "Bord",
     "free_stroke_width": "Épaisseur",
-    "free_radius": "Coins",
+    "free_radius": "Coins arrondis",
     "hint": "Glissez pour déplacer · Espace+glisser : naviguer · Ctrl+G grouper · Ctrl+0 ajuster · Ctrl+Z annuler.",
     "shortcuts_title": "Raccourcis",
     "shortcuts_help": "Aide & raccourcis",
@@ -452,7 +442,13 @@
     "free_elements_hint": "Haut de la liste = devant.",
     "menu_add_item": "Ajouter un élément",
     "menu_move_up": "Monter",
-    "menu_move_down": "Descendre"
+    "menu_move_down": "Descendre",
+    "free_none": "Aucun",
+    "free_custom_color": "Autre couleur…",
+    "free_style_title": "Style de l’élément",
+    "free_text_color": "Couleur du texte",
+    "free_border": "Bordure",
+    "free_border_color": "Couleur de bordure"
   },
   "Builder": {
     "photo_error": "Impossible de lire cette image. Essayez un fichier JPEG ou PNG de moins de 15 Mo.",
@@ -542,7 +538,8 @@
     "signature_remove": "Retirer",
     "signature_hint": "Un PNG sur fond transparent donne le meilleur rendu. Elle n’est jamais envoyée à l’IA.",
     "signature_error": "Impossible de lire cette image. Essayez un PNG ou un JPEG.",
-    "sender_hint_canvas": "Repris de votre CV : modifiez-le dans l’onglet Aperçu CV."
+    "sender_hint_canvas": "Repris de votre CV : modifiez-le dans l’onglet Aperçu CV.",
+    "page_break": "Page {page}"
   },
   "LetterPreview": {
     "download": "Exporter",
@@ -673,7 +670,16 @@
     "contact_birth": "Naissance",
     "stack": "Stack : ",
     "new_skill": "Nouvelle compétence",
-    "new_bullet": "Nouvelle mission..."
+    "new_bullet": "Nouvelle mission...",
+    "language_levels": {
+      "native": "Natif",
+      "c2": "Bilingue – C2",
+      "c1": "Courant – C1",
+      "b2": "Avancé – B2",
+      "b1": "Intermédiaire – B1",
+      "a2": "Élémentaire – A2",
+      "a1": "Débutant – A1"
+    }
   },
   "LetterTemplate": {
     "subject": "Candidature",
@@ -723,7 +729,15 @@
     "preset_red": "Rouge Rubis",
     "preset_indigo": "Violet Indigo",
     "preset_dark": "Sombre Minimal",
-    "border_none": "Aucune"
+    "border_none": "Aucune",
+    "separator": "Séparateur entre expériences",
+    "separator_hint": "Purement visuel : ignoré par les ATS.",
+    "sep_none": "Aucun",
+    "sep_line": "Trait",
+    "sep_dashed": "Tirets",
+    "sep_dotted": "Pointillés",
+    "sep_accent": "Accent",
+    "sep_double": "Double"
   },
   "CanvasFields": {
     "full_name": "Nom complet",
@@ -777,7 +791,13 @@
     "pdf_preview": "Aperçu PDF",
     "photo_alt": "Photo de profil",
     "sections_hint": "Affichez, masquez et renommez vos sections. L’ordre, les colonnes et les pages se règlent dans le canvas (glisser, clic droit).",
-    "add_custom_section": "Ajouter une section libre"
+    "add_custom_section": "Ajouter une section libre",
+    "entry_title": "Ajoutez un premier élément",
+    "entry_language": "Langue",
+    "entry_level": "Niveau",
+    "entry_text": "Contenu",
+    "entry_add": "Ajouter",
+    "entry_cancel": "Annuler"
   },
   "Meta": {
     "title": "Kompyle — Éditeur de CV IA & audit ATS",

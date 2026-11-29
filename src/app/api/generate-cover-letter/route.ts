@@ -8,6 +8,8 @@ import { enforceExperienceYearsInLetter, experienceYearsPolicy, experienceYearsP
 import { callWithFallback, AllProvidersFailedError, providerForModel, readBackups } from "@/lib/ai-orchestrator";
 import { checkRateLimit } from "@/lib/rate-limiter";
 import { cvForAiPrompt } from "@/lib/cv-payload";
+import { guardCoverLetter } from "@/lib/fact-guard";
+import { describeExperienceForPrompt } from "@/lib/cv-analysis";
 
 let COVER_LETTER_SCHEMA_JSON = "";
 try {
@@ -16,25 +18,29 @@ try {
   COVER_LETTER_SCHEMA_JSON = "";
 }
 
-const SYSTEM_PROMPT = `You are an elite recruiter and professional cover-letter writer. Write a compelling, professional cover letter based on the candidate's CV and the target job posting.
+const SYSTEM_PROMPT = `You write cover letters the way a thoughtful candidate would write their own: a real person talking to another person about why this job, why them, and what they would do there. Not a template, not a list of adjectives, not a LinkedIn post.
 
-## Truthfulness (CRITICAL — anti-hallucination)
-1. Use ONLY facts present in the CV. Never invent experiences, skills, diplomas, metrics, or achievements.
-2. If the company name (recipientCompany) is not explicitly stated in the job posting, leave it EMPTY (""). Never invent a name, never use "L'entreprise" or "The company".
-3. If the contact name (recipientName) is not explicitly stated, leave it EMPTY (""). Never use "Responsable du Recrutement" or "Hiring Manager" as a name.
-4. Same for recipientAddress: empty ("") unless explicitly in the posting.
+## Truth first (the code checks it: a sentence with an invented figure is deleted)
+1. Use ONLY facts from the CV: roles, companies, projects, tools, results, studies. Never invent an experience, a skill, a diploma, a figure or an anecdote.
+2. Figures: only the CV's own figures (or the posting's, when you speak about the company). Years of experience: exactly the number given below, nothing else.
+3. Never claim a requirement the CV does not prove. If the posting asks for something missing, do not pretend: show the closest real experience or the speed of learning shown in the CV, briefly and honestly.
+4. recipientCompany, recipientName, recipientAddress: ONLY if written in the posting, otherwise "" (never "Hiring Manager", "L'entreprise", "The company").
 
-## Writing rules
-1. Professional, persuasive, direct tone — zero filler.
-2. Classic structure (one paragraph each):
-   - Hook: why this company, which position.
-   - Fit: how the CV's experiences answer the posting's needs (cite concrete CV facts).
-   - Projection: what the candidate will bring.
-   - Call to action: availability for an interview.
-3. Write the letter in the LANGUAGE OF THE JOB POSTING (French posting → French letter; English → English). Date, subject, salutation and signOff must all match that language.
-4. Use the provided today's date, formatted naturally in the letter's language.
-5. The subject must be specific (e.g. "Candidature pour le poste de…" / "Application for the … position").
-6. signOff must be professional (e.g. "Cordialement,", "Sincerely,").
+## What makes it human and convincing
+- Length: 250-380 words in the body, 3 or 4 short paragraphs. Short sentences, active voice, first person.
+- Opening (2-3 sentences): start with the company or the job itself, never with "I am writing to apply…" / "Je me permets de…" / "Suite à votre annonce…". Say concretely what draws the candidate to THIS role (its mission, its product, its tech, its challenges as stated in the posting) and connect it to who the candidate is.
+- The story (1-2 paragraphs): the candidate's path as a thread — where they come from, what they built, what they learned — told through ONE or TWO concrete CV examples that answer the posting's main needs. Show, don't list: what the situation was, what they did, what came of it (only if the CV says). Do not repeat the CV line by line.
+- The person: one or two qualities the examples demonstrate (curiosity, rigor, team spirit…), shown by facts, never as a bare adjective list ("dynamique, motivé, rigoureux").
+- Forward look ("nous" / "together"): what the candidate wants to bring and learn in this team, with genuine, measured enthusiasm — confident, never begging, never arrogant.
+- Closing: a natural, warm invitation to talk, then the sign-off.
+- Mirror 3-5 of the posting's key terms naturally (ATS-friendly) — no keyword stuffing.
+- Banned: clichés and filler ("passionné", "dynamique", "force de proposition", "team player", "results-driven", "I believe I would be a great fit", "leverage", "synergy"), em-dash flourishes, rhetorical questions, emojis.
+
+## Language and form
+- Write in the LANGUAGE OF THE JOB POSTING. French: natural modern French (vouvoiement), invisible "vous / moi / nous" flow, salutation "Madame, Monsieur," unless a name is given, sign-off such as "Je vous prie d'agréer, Madame, Monsieur, l'expression de mes salutations distinguées." or a lighter "Bien cordialement," for startups. English: "Dear Hiring Team," (or the name), sign-off "Best regards," / "Sincerely,".
+- date: the provided today's date in the letter's language.
+- subject: specific ("Candidature – Développeuse Full-Stack (H/F)" / "Application – Full-Stack Developer").
+- paragraphs: the body only (no salutation, no sign-off inside).
 
 ## Output contract
 - Return ONLY one raw JSON object — no markdown fences, no comments, no prose before or after.
@@ -95,6 +101,7 @@ export async function POST(req: NextRequest) {
     const todayFr = today.toLocaleDateString("fr-FR", { year: "numeric", month: "long", day: "numeric" });
     const todayEn = today.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
 
+    const promptPolicy = experienceYearsPolicy(cvData);
     const userPrompt = `Today's date — French format: ${todayFr} · English format: ${todayEn}
 
 === JOB POSTING ===
@@ -103,10 +110,11 @@ ${jobDescription}
 === CANDIDATE'S CV (JSON) ===
 ${JSON.stringify(cvForAi)}
 
-=== FIXED FACTS ===
-${experienceYearsPromptRule(experienceYearsPolicy(cvData))}
+=== FIXED FACTS (career timeline computed from the CV) ===
+${describeExperienceForPrompt(cvData.experiences, promptPolicy.source === "stated" ? promptPolicy.years : undefined)}
+${experienceYearsPromptRule(promptPolicy)}
 
-Write the cover letter in the language of the job posting. Return only the JSON object.`;
+Before writing, identify silently: (1) what this company/team does and needs according to the posting, (2) the 2 CV facts that best answer those needs, (3) the thread of the candidate’s path. Then write the letter in the language of the job posting. Return only the JSON object.`;
 
     let result;
     try {
@@ -154,8 +162,12 @@ Write the cover letter in the language of the job posting. Return only the JSON 
       );
     }
 
-    const yearFixes = enforceExperienceYearsInLetter(validation.data, experienceYearsPolicy(cvData));
+    const yearsPolicy = experienceYearsPolicy(cvData);
+    const yearFixes = enforceExperienceYearsInLetter(validation.data, yearsPolicy);
     if (yearFixes.length > 0) console.warn("[cover-letter] invented years of experience corrected:", yearFixes);
+    // Garde-fou : une phrase avec un chiffre absent du CV et de l’offre est retirée.
+    const factFixes = guardCoverLetter(validation.data, cvData, jobDescription, [yearsPolicy.years]);
+    if (factFixes.length > 0) console.warn("[cover-letter] unsupported facts removed:", factFixes);
 
     return NextResponse.json({
       coverLetter: validation.data,

@@ -21,6 +21,7 @@ export interface ImportSource {
   /** Nom du fichier, ou null pour un texte collé. */
   fileName: string | null;
   kind: ImportFileKind;
+  pageCount?: number;
   text: string;
   truncated: boolean;
 }

@@ -17,6 +17,14 @@ export const docLabel = (data: CVData, key: "contact_email" | "contact_phone" | 
 export const isBlockOutOfPage = (pos: { x: number; y: number }, page: PageDims): boolean =>
   pos.y >= page.heightPt || pos.x >= page.widthPt;
 
+/** Same logical content width and scale as the editable block's CSS zoom. */
+export function importedBlockStyle(pos: { w?: number; contentScale?: number }) {
+  const scale = pos.contentScale;
+  return scale && pos.w
+    ? { width: pos.w / scale, transformOrigin: "top left", transform: `scale(${scale})` }
+    : { width: pos.w };
+}
+
 /** Métadonnées du PDF (propriétés du document : titre, auteur, mots-clés,
  *  langue), lues par les lecteurs PDF, les moteurs de recherche et certains ATS. */
 export function pdfMetadata(data: CVData, locale?: string) {

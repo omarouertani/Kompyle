@@ -9,6 +9,7 @@ import type { ZAction } from "@/lib/z-order";
 import type { ContextMenuItem } from "./ContextMenu";
 import type { BlockPos } from "./snap";
 import { isSectionBlock } from "./block-helpers";
+import { isFreeElementId } from "@/lib/free-elements";
 import { isAddableSection, type AddableSection } from "./use-block-actions";
 
 interface UseContextMenuArgs {
@@ -147,11 +148,23 @@ export function useContextMenu({
       return bg;
     }
 
+    // Seules les actions qui ont un effet sur la cible sont proposées.
     const items: ContextMenuItem[] = [];
-    if (targets.some((id) => savedPositions[id]?.h)) {
-      items.push({ label: t("menu_auto_height"), icon: Maximize2, onClick: () => autoHeight(targets) });
+    const sections = targets.filter((id) => !isFreeElementId(id));
+    const hasFree = targets.some(isFreeElementId);
+    // Hauteur fixée à la main (redimensionnement) → retour à la hauteur du contenu.
+    if (sections.some((id) => savedPositions[id]?.h)) {
+      items.push({ label: t("menu_auto_height"), icon: Maximize2, onClick: () => autoHeight(sections) });
     }
-    items.push({ label: t("menu_default_position"), icon: MoveUpRight, onClick: () => resetPosition(targets) });
+    // Bloc déplacé par rapport à sa place calculée → le remettre en place.
+    const moved = sections.filter((id) => {
+      const p = savedPositions[id];
+      const d = defaultPositions[id];
+      return p && d && (Math.round(p.x) !== Math.round(d.x) || (p.page ?? 0) !== (d.page ?? 0));
+    });
+    if (moved.length > 0) {
+      items.push({ label: t("menu_default_position"), icon: MoveUpRight, onClick: () => resetPosition(moved) });
+    }
     {
       const allLocked = targets.every((id) => ((savedPositions[id] ?? defaultPositions[id]) as BlockPos | undefined)?.locked);
       items.push({
@@ -174,8 +187,9 @@ export function useContextMenu({
       if (canMoveItem(blockId, -1)) items.push({ label: t("menu_move_up"), icon: ChevronUp, onClick: () => moveItem(blockId, -1) });
       if (canMoveItem(blockId, 1)) items.push({ label: t("menu_move_down"), icon: ChevronDown, onClick: () => moveItem(blockId, 1) });
     }
-    // Ordre de superposition
-    items.push(
+    // Ordre de superposition : utile seulement pour les éléments libres, qui
+    // peuvent recouvrir le reste (les sections ne se chevauchent pas).
+    if (hasFree) items.push(
       { label: t("menu_bring_front"), icon: BringToFront, separator: true, onClick: () => reorderZ(targets, "front") },
       { label: t("menu_bring_forward"), icon: ArrowUp, onClick: () => reorderZ(targets, "forward") },
       { label: t("menu_send_backward"), icon: ArrowDown, onClick: () => reorderZ(targets, "backward") },
@@ -228,7 +242,6 @@ export function useContextMenu({
         },
       });
     }
-    items.push({ label: t("menu_realign"), icon: RotateCcw, separator: true, onClick: realign });
     return items;
   }, [menu, selectedIds, t, onChange, data, realign, savedPositions, defaultPositions, autoHeight, resetPosition, toggleLock, canDuplicate, duplicateItem, canDeleteBlock, deleteBlock, selectionHasGroup, ungroupSelected, groupSelected, layout.pages, pageOfSection, moveSectionToPage, hideSectionOf, clearSelection, addPage, removePage, reorderZ, addItem, canMoveItem, moveItem]);
 

@@ -138,7 +138,7 @@ function renderFreeElementPdf(el: FreeElement, pos: ElementPosition, textStyle: 
 
   if (!el.html) return null;
   return (
-    <View key={el.id} style={{ ...box, minHeight: h, textAlign: pos.align ?? "left" }}>
+    <View key={el.id} style={{ ...box, minHeight: h, textAlign: pos.align ?? "left", ...(el.fill && el.fill !== "transparent" ? { backgroundColor: el.fill } : {}) }}>
       <Text style={{ fontSize: textStyle.fontSize * (pos.fontScale ?? 1), color: el.color ?? textStyle.color, lineHeight: textStyle.lineHeight }}>
         {el.html}
       </Text>

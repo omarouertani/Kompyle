@@ -6,9 +6,10 @@ import { Plus, Trash2, Upload, X } from "@/components/icons";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { CoverLetterData, CoverLetterTemplateId, CVTheme, PersonalInfo } from "@/types/cv";
 import { defaultLetterDate } from "./CoverLetterTemplate";
+import { displayUrl, fillNamePlaceholders, letterSender } from "@/lib/letter-content";
+import { HEADER_LINE_GAP, SHORT_RULE, letterLayout } from "@/lib/letter-layout";
 import { FONT_FAMILIES } from "./canvas/ThemePanel";
 import { resizeImageToDataUrl } from "@/utils/resize-image";
-import { stripHtml } from "@/utils/strip-html";
 import { cn } from "@/lib/utils";
 
 /** Largeur d'une page A4 en px CSS (595,28 pt). Les mesures ci-dessous
@@ -115,16 +116,28 @@ export function CoverLetterCanvas({ data, onChange, personalInfo, theme, locale,
   const set = <K extends keyof CoverLetterData>(key: K, value: CoverLetterData[K]) => onChange({ ...data, [key]: value });
   const setParagraph = (i: number, v: string) => set("paragraphs", data.paragraphs.map((p, j) => (j === i ? v : p)));
 
-  const folio = data.template === "folio";
-  const modern = data.template === "modern";
-  const textColor = theme?.textColor || "#000000";
-  const accent = theme?.primaryColor || textColor;
-  const fontFamily = FONT_FAMILIES[folio ? "serif" : theme?.fontFamily ?? "sans"]?.stack;
-  const senderColor = modern ? "#ffffff" : theme?.textColor || "#444444";
+  const variant = (data.template ?? "classic") as CoverLetterTemplateId;
+  const L = letterLayout(variant, theme);
+  const H = L.header;
+  const C = L.colors;
+  const fontFamily = FONT_FAMILIES[variant === "folio" ? "serif" : theme?.fontFamily ?? "sans"]?.stack;
+  const onBand = H.band;
+  // Mêmes lignes d'en-tête que le PDF (lib/letter-content).
+  const sender = letterSender(personalInfo);
+  const centered = H.align === "center";
 
-  const name = stripHtml(personalInfo.name).trim();
-  const contact = [stripHtml(personalInfo.email), stripHtml(personalInfo.phone)].map((s) => s.trim()).filter(Boolean).join(" • ");
-  const links = [stripHtml(personalInfo.linkedin ?? ""), stripHtml(personalInfo.portfolio ?? "")].map((s) => s.trim()).filter(Boolean).join(" • ");
+  // Hauteur réelle du contenu → repères de saut de page (même zone utile que le PDF).
+  const pageRef = useRef<HTMLDivElement>(null);
+  const [contentH, setContentH] = useState(A4_H);
+  useEffect(() => {
+    const el = pageRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setContentH(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const usable = (A4_H / PT - L.margin.top - L.margin.bottom) * PT;
+  const pages = Math.max(1, Math.ceil((contentH - (L.margin.top + L.margin.bottom) * PT) / usable - 0.001));
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -189,84 +202,130 @@ export function CoverLetterCanvas({ data, onChange, personalInfo, theme, locale,
         {signatureError && <span className="text-xs text-destructive">{t("signature_error")}</span>}
       </div>
 
-      {/* Page A4 éditable */}
+      {/* Page A4 éditable : mêmes marges, tailles et espacements que le PDF (lib/letter-layout). */}
       <div ref={hostRef} className="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-muted/40 py-4">
-        <div className="mx-auto" style={{ width: A4_W * scale, height: A4_H * scale }}>
+        <div className="mx-auto" style={{ width: A4_W * scale, height: Math.max(A4_H, contentH) * scale }}>
           <div
-            className="origin-top-left shadow-lg"
+            ref={pageRef}
+            className="relative origin-top-left shadow-lg"
             style={{
               width: A4_W,
               minHeight: A4_H,
               transform: `scale(${scale})`,
               fontFamily,
-              fontSize: pt(11),
-              lineHeight: 1.5,
-              color: textColor,
-              backgroundColor: theme?.pageBg || "#ffffff",
-              padding: modern ? `0 0 ${pt(40)}` : `${pt(40)} ${pt(50)}`,
+              fontSize: pt(L.fontSize),
+              lineHeight: L.lineHeight,
+              color: C.text,
+              backgroundColor: C.page,
+              padding: `${pt(L.margin.top)} ${pt(L.margin.x)} ${pt(L.margin.bottom)}`,
             }}
           >
+            {/* Repères de saut de page (jamais dans le PDF) */}
+            {Array.from({ length: pages - 1 }, (_, i) => (
+              <div
+                key={i}
+                aria-hidden
+                className="pointer-events-none absolute inset-x-0 border-t border-dashed border-zinc-400/70"
+                style={{ top: L.margin.top * PT + usable * (i + 1) }}
+              >
+                <span className="absolute right-2 -top-2.5 rounded bg-zinc-100 px-1.5 text-[10px] font-medium text-zinc-500">{t("page_break", { page: i + 2 })}</span>
+              </div>
+            ))}
+
             {/* Expéditeur — repris du CV (non éditable ici) */}
             <div
               title={t("sender_hint_canvas")}
-              style={
-                modern
-                  ? { backgroundColor: accent, padding: `${pt(32)} ${pt(50)} ${pt(22)}`, marginBottom: pt(30) }
-                  : { textAlign: folio ? "center" : "left", marginBottom: pt(folio ? 18 : 30), paddingBottom: pt(10), borderBottom: `1px solid ${accent}` }
-              }
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: centered ? "center" : "flex-start",
+                textAlign: H.align,
+                marginBottom: pt(H.gapAfter),
+                ...(onBand
+                  ? {
+                      backgroundColor: C.accent,
+                      margin: `-${pt(L.margin.top)} -${pt(L.margin.x)} ${pt(H.gapAfter)}`,
+                      padding: `${pt(H.bandPadding.top)} ${pt(L.margin.x)} ${pt(H.bandPadding.bottom)}`,
+                    }
+                  : {}),
+              }}
             >
-              <div style={{ fontSize: pt(modern ? 22 : 18), fontWeight: 700, color: modern ? "#ffffff" : accent, marginBottom: pt(4) }}>
-                {name || t("sender_no_name")}
+              <div style={{ fontSize: pt(H.nameSize), fontWeight: 700, lineHeight: 1.2, letterSpacing: pt(H.nameLetterSpacing), textTransform: H.nameUppercase ? "uppercase" : "none", color: onBand ? "#ffffff" : C.accent }}>
+                {sender.name || t("sender_no_name")}
               </div>
-              {[stripHtml(personalInfo.role).trim(), contact, stripHtml(personalInfo.location).trim(), links].filter(Boolean).map((line, i) => (
-                <div key={i} style={{ fontSize: pt(10), color: senderColor, marginBottom: pt(2) }}>{line}</div>
+              {sender.role && (
+                <div style={{ fontSize: pt(H.roleSize), lineHeight: 1.3, marginTop: pt(HEADER_LINE_GAP), color: onBand ? "#ffffff" : C.text }}>{sender.role}</div>
+              )}
+              {[sender.contact, sender.links.map(displayUrl).join(" • ")].filter(Boolean).map((line, i) => (
+                <div key={i} style={{ fontSize: pt(H.contactSize), lineHeight: 1.35, marginTop: pt(HEADER_LINE_GAP), color: onBand ? "#ffffff" : C.muted }}>{line}</div>
               ))}
+              {H.rule !== "none" && (
+                <div
+                  style={
+                    H.rule === "short"
+                      ? { width: pt(SHORT_RULE), borderBottom: `${pt(H.ruleWidth)} solid ${C.accent}`, marginTop: pt(12) }
+                      : { alignSelf: "stretch", borderBottom: `${pt(H.ruleWidth)} solid ${C.accent}`, marginTop: pt(10) }
+                  }
+                />
+              )}
             </div>
 
-            <div style={modern ? { padding: `0 ${pt(50)}` } : undefined}>
-              {/* Destinataire & date */}
-              <div className={cn("flex justify-between", modern || folio ? "flex-col gap-2" : "gap-6")} style={{ marginBottom: pt(30) }}>
-                <div className="flex flex-1 flex-col" style={{ gap: pt(2) }}>
-                  <LetterField value={data.recipientName} onChange={(v) => set("recipientName", v)} placeholder={t("recipient_name_ph")} className="font-bold" />
-                  <LetterField value={data.recipientCompany} onChange={(v) => set("recipientCompany", v)} placeholder={t("recipient_company_ph")} className="font-bold" />
-                  <LetterField value={data.recipientAddress ?? ""} onChange={(v) => set("recipientAddress", v)} placeholder={t("recipient_address_ph")} />
-                </div>
-                <LetterField value={data.date} onChange={(v) => set("date", v)} placeholder={defaultLetterDate(locale)} ariaLabel={t("date")} className={cn("flex-1", modern ? "text-left" : "text-right")} />
+            {/* Destinataire & date */}
+            <div className={cn("flex justify-between", L.recipientRow ? "gap-6" : "flex-col")} style={{ marginBottom: pt(L.gaps.afterRecipient) }}>
+              <div className={cn("flex flex-col", L.recipientRow && "flex-1")}>
+                <LetterField value={data.recipientName} onChange={(v) => set("recipientName", v)} placeholder={t("recipient_name_ph")} className="font-bold" />
+                <LetterField value={data.recipientCompany} onChange={(v) => set("recipientCompany", v)} placeholder={t("recipient_company_ph")} className="font-bold" />
+                <LetterField value={data.recipientAddress ?? ""} onChange={(v) => set("recipientAddress", v)} placeholder={t("recipient_address_ph")} />
               </div>
+              {/* Date vide → date du jour, comme dans le PDF (modifiable). */}
+              <LetterField
+                value={data.date || defaultLetterDate(locale)}
+                onChange={(v) => set("date", v)}
+                ariaLabel={t("date")}
+                className={L.recipientRow ? "text-right" : "text-left"}
+                style={{ color: C.muted, marginTop: L.recipientRow ? 0 : pt(10) }}
+              />
+            </div>
 
-              {/* Objet */}
-              <div className="flex gap-1 font-bold" style={{ marginBottom: pt(20), color: accent, ...(folio ? { paddingBlock: pt(8), borderBlock: "1px solid " + accent } : {}) }}>
-                <span className="shrink-0">{subjectPrefix}</span>
-                <LetterField value={data.subject} onChange={(v) => set("subject", v)} placeholder={t("subject")} className="flex-1" />
+            {/* Objet (absent du PDF tant qu'il est vide) */}
+            <div
+              className="flex gap-1 font-bold"
+              style={{
+                marginBottom: pt(L.gaps.afterSubject),
+                color: C.accent,
+                ...(L.subjectRules ? { paddingBlock: pt(7), borderBlock: `${pt(0.75)} solid ${C.accent}` } : {}),
+              }}
+            >
+              <span className={cn("shrink-0", !data.subject && "opacity-50")}>{subjectPrefix}</span>
+              <LetterField value={data.subject} onChange={(v) => set("subject", v)} placeholder={t("subject")} className="flex-1" />
+            </div>
+
+            <LetterField value={data.salutation} onChange={(v) => set("salutation", v)} placeholder={t("salutation_ph")} style={{ marginBottom: pt(L.gaps.afterSalutation) }} />
+
+            {/* Corps : un paragraphe = un bloc, supprimable au survol */}
+            {data.paragraphs.map((para, i) => (
+              <div key={i} className="group/para relative" style={{ marginBottom: pt(L.gaps.paragraph) }}>
+                <LetterField value={fillNamePlaceholders(para, sender.name)} onChange={(v) => setParagraph(i, v)} multiline className="text-justify" ariaLabel={`${t("paragraphs")} ${i + 1}`} />
+                <button
+                  type="button"
+                  onClick={() => set("paragraphs", data.paragraphs.filter((_, j) => j !== i))}
+                  className="absolute -right-7 top-0 rounded p-1 text-zinc-400 opacity-0 transition-opacity hover:bg-red-50 hover:text-red-600 group-hover/para:opacity-100"
+                  title={t("remove_paragraph")}
+                  aria-label={t("remove_paragraph")}
+                >
+                  <Trash2 size={13} />
+                </button>
               </div>
+            ))}
 
-              <LetterField value={data.salutation} onChange={(v) => set("salutation", v)} placeholder={t("salutation_ph")} style={{ marginBottom: pt(15) }} />
-
-              {/* Corps : un paragraphe = un bloc, supprimable au survol */}
-              {data.paragraphs.map((para, i) => (
-                <div key={i} className="group/para relative" style={{ marginBottom: pt(15) }}>
-                  <LetterField value={para} onChange={(v) => setParagraph(i, v)} multiline className="text-justify" ariaLabel={`${t("paragraphs")} ${i + 1}`} />
-                  <button
-                    type="button"
-                    onClick={() => set("paragraphs", data.paragraphs.filter((_, j) => j !== i))}
-                    className="absolute -right-7 top-0 rounded p-1 text-zinc-400 opacity-0 transition-opacity hover:bg-red-50 hover:text-red-600 group-hover/para:opacity-100"
-                    title={t("remove_paragraph")}
-                    aria-label={t("remove_paragraph")}
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              ))}
-
-              {/* Formule de politesse + signature */}
-              <div style={{ marginTop: pt(20) }}>
-                <LetterField value={data.signOff} onChange={(v) => set("signOff", v)} placeholder={t("signoff_ph")} multiline style={{ marginBottom: pt(data.signature ? 6 : 30) }} />
-                {data.signature && (
-                  // eslint-disable-next-line @next/next/no-img-element -- data URL
-                  <img src={data.signature} alt={t("signature")} style={{ width: pt(140), maxHeight: pt(60), objectFit: "contain", marginBottom: pt(6) }} />
-                )}
-                <div className="font-bold">{name}</div>
-              </div>
+            {/* Formule de politesse + signature */}
+            <div style={{ marginTop: pt(L.gaps.beforeSignOff) }}>
+              <LetterField value={fillNamePlaceholders(data.signOff, sender.name)} onChange={(v) => set("signOff", v)} placeholder={t("signoff_ph")} multiline style={{ marginBottom: pt(data.signature ? 4 : 24) }} />
+              {data.signature && (
+                // eslint-disable-next-line @next/next/no-img-element -- data URL
+                <img src={data.signature} alt={t("signature")} style={{ width: pt(L.signature.width), maxHeight: pt(L.signature.maxHeight), objectFit: "contain", marginBottom: pt(4) }} />
+              )}
+              <div className="font-bold">{sender.name}</div>
             </div>
           </div>
         </div>

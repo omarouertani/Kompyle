@@ -4,6 +4,7 @@ import React, { useRef, useState } from "react";
 import { useDismiss } from "@/hooks/use-dismiss";
 import { useTranslations } from "next-intl";
 import { Plus, Type, Minus, Square, Circle, ImagePlus, Shapes, ChevronLeft, Icon } from "@/components/icons";
+import { PhotoCropDialog } from "../PhotoCropDialog";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { toolbarPill } from "./toolbar-styles";
@@ -55,7 +56,7 @@ async function prepareImage(file: File): Promise<InsertedImage> {
 
 /** Bouton « Insérer » de la barre d'outils : ajoute un élément libre sur la
  *  page active. */
-export function InsertMenu({ onInsert }: { onInsert: InsertHandler }) {
+export function InsertMenu({ onInsert, onPhoto }: { onInsert: InsertHandler; onPhoto?: (url: string) => void }) {
   const t = useTranslations("Canvas");
   const [open, setOpenState] = useState(false);
   // Grille des icônes affichée à la place de la liste.
@@ -65,6 +66,8 @@ export function InsertMenu({ onInsert }: { onInsert: InsertHandler }) {
     setIconsOpen(false);
   };
   const ref = useRef<HTMLDivElement>(null);
+  const photoRef = useRef<HTMLInputElement>(null);
+  const [cropFile, setCropFile] = useState<File | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const onFile = async (file: File | undefined) => {
@@ -82,6 +85,7 @@ export function InsertMenu({ onInsert }: { onInsert: InsertHandler }) {
   return (
     <div className="relative shrink-0" ref={ref}>
       <button
+        data-tour="insert-canvas-element"
         type="button"
         onClick={() => setOpen((o) => !o)}
         className={toolbarPill(open)}
@@ -102,6 +106,13 @@ export function InsertMenu({ onInsert }: { onInsert: InsertHandler }) {
           e.target.value = "";
         }}
       />
+      <input ref={photoRef} type="file" accept="image/*" hidden onChange={e => {
+        setCropFile(e.target.files?.[0] ?? null);
+        e.target.value = "";
+      }} />
+      {cropFile && <PhotoCropDialog file={cropFile} onCancel={() => setCropFile(null)}
+        onConfirm={url => { onPhoto?.(url); setCropFile(null); }}
+        onError={() => { setCropFile(null); toast.error(t("insert_image_error")); }} />}
       {open && (
         <div
           role="menu"
@@ -111,6 +122,13 @@ export function InsertMenu({ onInsert }: { onInsert: InsertHandler }) {
           )}
           onMouseDown={(e) => e.stopPropagation()}
         >
+          {!iconsOpen && onPhoto && (
+            <button type="button" role="menuitem"
+              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-left hover:bg-primary/10"
+              onClick={() => { setOpen(false); photoRef.current?.click(); }}>
+              <ImagePlus size={12} /> {t("insert_portrait")}
+            </button>
+          )}
           {iconsOpen ? (
             <>
               <button

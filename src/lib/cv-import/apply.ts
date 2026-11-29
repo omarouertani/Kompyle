@@ -72,7 +72,7 @@ function importedPages(layout: CVLayout, cv: ImportedCV): LayoutPage[] {
  * et photo. Les positions absolues sont effacées : le canvas recalcule une mise
  * en page propre à partir des hauteurs réelles.
  */
-export function applyImportedCV(current: CVData, imported: ImportedCV): CVData {
+export function applyImportedCV(current: CVData, imported: ImportedCV, pageCount?: number): CVData {
   const layout = current.layout ?? defaultLayout();
   return {
     personalInfo: {
@@ -92,6 +92,7 @@ export function applyImportedCV(current: CVData, imported: ImportedCV): CVData {
       absolutePositions: undefined,
       useAbsolutePositioning: undefined,
       autoPaginated: false,
+      fitImportedPage: pageCount === 1 || undefined,
     },
   };
 }

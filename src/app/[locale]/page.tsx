@@ -267,7 +267,7 @@ export default function AdaptPage() {
    *  bonne. Si le CV n'est pas dans la langue de l'app, l'app bascule dans sa
    *  langue. Mode « replace » : remplace TOUT le contenu du CV courant (annulable
    *  par Ctrl+Z / le toast quand la langue ne change pas) ; « new » : nouveau profil. */
-  const handleImportApply = async (imported: ImportedCV, target: ImportTarget): Promise<boolean> => {
+  const handleImportApply = async (imported: ImportedCV, target: ImportTarget, pageCount?: number): Promise<boolean> => {
     const uiLang: CVLang = isCVLang(locale) ? locale : "fr";
     const lang: CVLang = isCVLang(imported.language) ? imported.language : detectCVLanguage(imported);
     const other = otherLang(lang);
@@ -286,7 +286,7 @@ export default function AdaptPage() {
     const build = (base: CVData): Partial<Record<CVLang, CVData>> => {
       const out: Partial<Record<CVLang, CVData>> = {};
       for (const [l, cv] of Object.entries(sources) as [CVLang, ImportedCV][]) {
-        out[l] = { ...applyImportedCV(base, cv), language: l };
+        out[l] = { ...applyImportedCV(base, cv, pageCount), language: l };
       }
       return out;
     };
@@ -340,7 +340,7 @@ export default function AdaptPage() {
     }
     const previousCV = profile.currentCV;
     const previousLetter = profile.coverLetterData;
-    profile.setCurrentCV(markUndoableChange(versions[lang] ?? { ...applyImportedCV(previousCV, imported), language: lang }));
+    profile.setCurrentCV(markUndoableChange(versions[lang] ?? { ...applyImportedCV(previousCV, imported, pageCount), language: lang }));
     // La lettre reprend le modèle vierge : elle utilise le nom et le contact importés.
     profile.setCoverLetterData(null);
     setActiveRightTab("cv");

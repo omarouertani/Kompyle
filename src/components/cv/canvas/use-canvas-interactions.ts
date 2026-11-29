@@ -384,7 +384,7 @@ export function useCanvasInteractions({ data, template, defaultPositions, onChan
       const blockEl = document.querySelector(`[data-block-id="${id}"]`) as HTMLElement | null;
       if (blockEl) blockEl.style.willChange = "left, top, width, height";
 
-      const startW = currentPos.w ?? (blockEl ? blockEl.offsetWidth / PT_TO_PX : 150);
+      const startW = blockEl ? blockEl.offsetWidth / PT_TO_PX : currentPos.w ?? 150;
       // Hauteur de départ : explicite si définie, sinon mesurée sur le DOM
       const startH = currentPos.h ?? (blockEl ? blockEl.offsetHeight / PT_TO_PX : 40);
 
@@ -462,7 +462,8 @@ export function useCanvasInteractions({ data, template, defaultPositions, onChan
 
           if (blockEl) {
             if (resizesW) {
-              blockEl.style.width = `${pendingW * PT_TO_PX}px`;
+              if (blockEl.style.width === "fit-content") blockEl.style.maxWidth = `${pendingW * PT_TO_PX}px`;
+              else blockEl.style.width = `${pendingW * PT_TO_PX}px`;
               if (isLeft) blockEl.style.left = `${pendingX * PT_TO_PX}px`;
             }
             if (resizesH) {
@@ -511,7 +512,7 @@ export function useCanvasInteractions({ data, template, defaultPositions, onChan
             ...currentPos,
             x: Math.round(pendingX),
             y: Math.round(pendingY),
-            w: Math.round(pendingW),
+            ...(resizesW ? { w: Math.round(pendingW) } : {}),
             ...(resizesH ? { h: Math.round(pendingH) } : {}),
             ...(isCorner ? { fontScale: Math.round(pendingFontScale * 100) / 100 } : {}),
           },

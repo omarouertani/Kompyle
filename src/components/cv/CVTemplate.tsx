@@ -1,6 +1,7 @@
 import React from "react";
 import {
   Document,
+  Image,
   Page,
   View,
   Text,
@@ -27,9 +28,11 @@ import {
   renderCertifications,
   renderInterests,
 } from "./template/classic-renderers";
-import { blockTextAlign, isBlockOutOfPage, pdfMetadata } from "./template/shared";
+import { importedBlockStyle, blockTextAlign, isBlockOutOfPage, pdfMetadata } from "./template/shared";
 import { renderFreeElementsPdf, renderStackedPdf } from "./template/free-elements-pdf";
 import { getPageDims } from "@/lib/page-size";
+import { photoFrame } from "@/lib/photo-frame";
+import { DEFAULT_TEMPLATE } from "@/lib/cv-templates";
 import { cvLanguage } from "@/lib/cv-i18n";
 
 registerPdfFont(ACTIVE_PDF_FONT);
@@ -52,8 +55,6 @@ const CVTemplate: React.FC<CVTemplateProps> = ({ data, originalData, variant = "
   const styles = getStyles(layout.theme, sidebarWidth, variant);
   // Bloc agrandi/réduit dans le canvas (fontScale) : mêmes proportions ici.
   const stylesFor = makeScaledStyles((th) => getStyles(th, sidebarWidth, variant), layout.theme, 10, styles);
-  // Ce template (« Sans photo » + Canadien) n'affiche JAMAIS de photo.
-  // Seul le template Moderne (CVTemplateModern) gère la photo.
   // Police du thème (canvas) → famille PDF enregistrée, injectée via le
   // contexte du thème PDF (toutes les primitives en héritent).
   const pdfFontFamily = resolvePdfFontFamily(layout.theme?.fontFamily);
@@ -68,7 +69,20 @@ const CVTemplate: React.FC<CVTemplateProps> = ({ data, originalData, variant = "
   const useAbsolute =
     layout.useAbsolutePositioning ||
     !!(layout.absolutePositions && Object.keys(layout.absolutePositions).length > 0);
-  const absolutePositions = layout.absolutePositions || getDefaultPositions(isCanadian ? "canadian" : "default", data);
+  const defaults = getDefaultPositions(collection ? DEFAULT_TEMPLATE : "canadian", data);
+  const absolutePositions = { ...defaults, ...layout.absolutePositions };
+  const portrait = collection && personalInfo.photo ? absolutePositions.photo : undefined;
+  const renderPortrait = () => {
+    if (!portrait || !personalInfo.photo) return null;
+    const size = portrait.w ?? 64;
+    const frame = photoFrame(layout.theme, size, "#203d63");
+    return <View key="photo" style={{ position: "absolute", left: portrait.x, top: portrait.y,
+      width: size, height: size, borderRadius: frame.radius, borderWidth: frame.borderWidth,
+      borderColor: frame.borderColor, overflow: "hidden" }}>
+      {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt */}
+      <Image src={personalInfo.photo} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+    </View>;
+  };
 
   /** En-tête canadien : ligne de coordonnées minimaliste, sans étiquettes —
    *  Téléphone · Email · LinkedIn · Ville/Province. Email et LinkedIn restent
@@ -96,8 +110,7 @@ const CVTemplate: React.FC<CVTemplateProps> = ({ data, originalData, variant = "
 
 
   const renderAbsoluteBlock = (blockId: string) => {
-    const defaultPositions = getDefaultPositions(isCanadian ? "canadian" : "default", data);
-    const pos = absolutePositions[blockId] || defaultPositions[blockId];
+    const pos = absolutePositions[blockId];
     if (!pos) return null;
     // Position hors page A4 : on ignore le bloc plutôt que de casser le rendu
     // PDF (page blanche). Le canvas signale la limite (ligne ambre).
@@ -159,7 +172,7 @@ const CVTemplate: React.FC<CVTemplateProps> = ({ data, originalData, variant = "
     if (!rendered) return null;
 
     return (
-      <View key={blockId} style={{ position: "absolute", left: pos.x, top: pos.y, width: pos.w, textAlign: blockTextAlign(pos) }}>
+      <View key={blockId} style={{ position: "absolute", left: pos.x, top: pos.y, ...importedBlockStyle(pos), textAlign: blockTextAlign(pos) }}>
         {rendered}
       </View>
     );
@@ -168,6 +181,7 @@ const CVTemplate: React.FC<CVTemplateProps> = ({ data, originalData, variant = "
   /** Bloc d'en-tête en mode absolu (page 1) : nom, rôle, ligne technique ou
    *  coordonnées (canadien). Un id par bloc pour l'ordre de superposition. */
   const renderAbsoluteHeaderBlock = (id: string): React.ReactNode => {
+    if (id === "photo") return renderPortrait();
     const fallback: Record<string, { x: number; y: number; w: number }> = {
       name: { x: 24, y: 16, w: 450 },
       role: { x: 24, y: 46, w: 450 },
@@ -191,12 +205,12 @@ const CVTemplate: React.FC<CVTemplateProps> = ({ data, originalData, variant = "
       );
     }
     return (
-      <View key={id} style={{ position: "absolute", left: pos.x, top: pos.y, width: pos.w, textAlign: blockTextAlign(pos) }}>
+      <View key={id} style={{ position: "absolute", left: pos.x, top: pos.y, ...importedBlockStyle(pos), textAlign: blockTextAlign(pos) }}>
         {content}
       </View>
     );
   };
-  const absoluteHeaderIds = isCanadian ? ["name", "role", "contactLine"] : ["name", "role", "techLine"];
+  const absoluteHeaderIds = isCanadian ? [...(portrait ? ["photo"] : []), "name", "role", "contactLine"] : ["name", "role", "techLine"];
 
   return (
     <PdfThemeProvider value={{ ...defaultPdfTheme, fontFamily: pdfFontFamily }}>
@@ -236,7 +250,7 @@ const CVTemplate: React.FC<CVTemplateProps> = ({ data, originalData, variant = "
           <Page key={pageIndex} size={pageDims.id} style={styles.page}>
             {/* Header (nom / rôle / techLine|coordonnées) : uniquement sur la 1re page. */}
             {pageIndex === 0 && (
-              <View style={styles.header}>
+              <View style={portrait ? [styles.header, { paddingRight: (portrait.w ?? 64) + 12, minHeight: (portrait.w ?? 64) + 8 }] : styles.header}>
                 <Text style={styles.h1}>{personalInfo.name}</Text>
                 <Text style={styles.role}>{personalInfo.role}</Text>
                 {isCanadian ? (
@@ -259,6 +273,7 @@ const CVTemplate: React.FC<CVTemplateProps> = ({ data, originalData, variant = "
               )}
               <View style={styles.main}>{renderColumn(page.main, data, styles, originalData)}</View>
             </View>
+            {pageIndex === 0 && renderPortrait()}
             {renderFreeElementsPdf(layout, pageIndex)}
           </Page>
         );

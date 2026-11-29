@@ -5,6 +5,21 @@ import { wrapText, formatUrl, displayUrl, DiffText, RichText, hasInlineHtml } fr
 import { docLabel, sectionTitle } from "./shared";
 import type { ClassicStyles } from "./classic-styles";
 import { skillFill } from "@/lib/skill-levels";
+import { SKILL_BAR_CELL_GAP, SKILL_BAR_COLUMNS, SKILL_BAR_ROW_GAP, SKILL_CATEGORY_GAP, SKILL_CATEGORY_WIDTH, SKILL_TAG } from "@/lib/skill-layout";
+import { ITEM_SPACING, SEPARATOR_HEIGHT, SEPARATOR_LINE_TOP, separatorSpec } from "@/lib/item-separator";
+
+/** Separator above an experience: borders only, no text (ATS-neutral). */
+function renderSeparator(data: CVData): React.ReactNode {
+  const spec = separatorSpec(data.layout?.theme, "#1f2d3d");
+  if (!spec) return <View style={{ height: ITEM_SPACING }} />;
+  const line = { width: spec.width, borderTopWidth: spec.thickness, borderTopStyle: spec.style, borderTopColor: spec.color };
+  return (
+    <View style={{ height: SEPARATOR_HEIGHT, paddingTop: SEPARATOR_LINE_TOP, flexDirection: "column" }}>
+      <View style={line} />
+      {spec.double && <View style={{ ...line, marginTop: 1.5 }} />}
+    </View>
+  );
+}
 
 // ─── Section renderers ───────────────────────────────────────────────────────
 
@@ -68,10 +83,13 @@ export const renderSkills: SectionRenderer = (data, styles, originalData, part, 
     if (mode === "tags") {
       const itemsArray = group.items.split(",").map((s) => s.trim()).filter(Boolean);
       return (
-        <View style={styles.skillTagWrap}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", flex: 1, alignItems: "center" }}>
           {itemsArray.map((item, idx) => (
-            <View key={idx} style={styles.skillTag}>
-              <Text style={styles.skillTagText}>{item}</Text>
+            <View key={idx} style={[styles.skillTag, {
+              paddingVertical: SKILL_TAG.padY, paddingHorizontal: SKILL_TAG.padX, borderWidth: SKILL_TAG.border,
+              borderRadius: SKILL_TAG.radius, marginRight: SKILL_TAG.gap, marginBottom: SKILL_TAG.gap,
+            }]}>
+              <Text style={[styles.skillTagText, { lineHeight: styles.skillList.lineHeight }]}>{item}</Text>
             </View>
           ))}
         </View>
@@ -80,9 +98,11 @@ export const renderSkills: SectionRenderer = (data, styles, originalData, part, 
     if (mode === "bars") {
       const itemsArray = group.items.split(",").map((s) => s.trim()).filter(Boolean);
       return (
-        <View>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", flex: 1 }}>
           {itemsArray.map((item, idx) => (
-            <View key={idx} style={styles.skillBarRow}>
+            <View key={idx} style={[styles.skillBarRow, {
+              width: `${100 / SKILL_BAR_COLUMNS}%`, paddingRight: SKILL_BAR_CELL_GAP, marginBottom: SKILL_BAR_ROW_GAP,
+            }]}>
               <Text style={styles.skillBarLabel}>{item}</Text>
               <View style={styles.skillBarTrack}>
                 <View style={[styles.skillBarFill, { width: `${skillFill(group, item) * 100}%` }]} />
@@ -108,6 +128,17 @@ export const renderSkills: SectionRenderer = (data, styles, originalData, part, 
     const i = itemIndex ?? 0;
     const group = skills[i];
     if (!group) return null;
+    // Tags / barres : catégorie à gauche, compétences à droite (cf. skill-layout).
+    if (mode !== "text") {
+      return (
+        <View key={group.id ?? i} style={{ flexDirection: "row", alignItems: "flex-start" }}>
+          <View style={{ width: SKILL_CATEGORY_WIDTH, marginRight: SKILL_CATEGORY_GAP }}>
+            <Text style={[styles.skillCat, { marginBottom: 0, lineHeight: styles.skillList.lineHeight }]}>{group.category}</Text>
+          </View>
+          {renderItems(group, i)}
+        </View>
+      );
+    }
     return (
       <KeepTogether
         key={group.id ?? i}
@@ -240,6 +271,7 @@ export const renderExperience: SectionRenderer = (data, styles, originalData, pa
           exp.customMarginBottom !== undefined ? { marginBottom: exp.customMarginBottom } : {},
         ]}
       >
+        {i > 0 && renderSeparator(data)}
         <KeepTogether style={styles.entryHead}>
           <View style={styles.entryHeadLeft}>
             <Text>

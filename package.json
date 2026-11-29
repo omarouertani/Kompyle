@@ -1,6 +1,6 @@
 {
   "name": "kompyle-app",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "license": "MIT",
   "scripts": {
@@ -16,7 +16,8 @@
     "models:check": "tsx scripts/check-ai-models.ts",
     "import:check": "tsx scripts/check-cv-import.ts",
     "ai:fallback-check": "tsx scripts/check-ai-fallback.ts",
-    "release:check": "node scripts/check-release.mjs"
+    "release:check": "node scripts/check-release.mjs",
+    "facts:check": "tsx scripts/check-fact-guard.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

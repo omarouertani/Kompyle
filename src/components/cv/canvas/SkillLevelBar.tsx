@@ -52,7 +52,7 @@ export function SkillLevelBar({ fill, level, color, label, onChange }: SkillLeve
         e.preventDefault();
         e.stopPropagation();
       }}
-      className="group/level relative w-12 shrink-0 cursor-pointer py-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 rounded-sm"
+      className="group/level relative w-9 shrink-0 cursor-pointer py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 rounded-sm"
       style={{ ["--tw-ring-color" as string]: color }}
     >
       <span className="block h-[3px] w-full overflow-hidden rounded-full" style={{ backgroundColor: `${color}26` }}>

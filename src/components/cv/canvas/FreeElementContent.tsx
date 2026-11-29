@@ -99,7 +99,12 @@ export function FreeElementContent({ el, pos, data, baseFontSize, lineHeight, pl
       multiline
       placeholder={placeholder}
       className="block select-text"
-      style={{ fontSize: ptsToPx(baseFontSize * (pos.fontScale ?? 1)), lineHeight, color: el.color }}
+      style={{
+        fontSize: ptsToPx(baseFontSize * (pos.fontScale ?? 1)),
+        lineHeight,
+        color: el.color,
+        backgroundColor: el.fill && el.fill !== "transparent" ? el.fill : undefined,
+      }}
     />
   );
 }
