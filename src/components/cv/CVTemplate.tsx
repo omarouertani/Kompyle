@@ -41,9 +41,10 @@ interface CVTemplateProps {
   originalData?: CVData;
   /** "canadian" = variante sobre nord-américaine (sans photo). */
   variant?: CVTemplateVariant;
+  collection?: boolean;
 }
 
-const CVTemplate: React.FC<CVTemplateProps> = ({ data, originalData, variant = "classic" }) => {
+const CVTemplate: React.FC<CVTemplateProps> = ({ data, originalData, variant = "classic", collection }) => {
   const { personalInfo } = data;
   const isCanadian = variant === "canadian";
   const layout = data.layout ?? defaultLayout();
@@ -85,14 +86,17 @@ const CVTemplate: React.FC<CVTemplateProps> = ({ data, originalData, variant = "
     if (personalInfo.phone) push(<Text key="phone" style={styles.contactHeaderItem}>{personalInfo.phone}</Text>);
     if (personalInfo.email) push(<Link key="email" src={`mailto:${personalInfo.email}`} style={styles.contactHeaderLink}>{personalInfo.email}</Link>);
     if (personalInfo.linkedin) push(<Link key="linkedin" src={formatUrl(personalInfo.linkedin)} style={styles.contactHeaderLink}>{hasInlineHtml(personalInfo.linkedin) ? personalInfo.linkedin : displayUrl(personalInfo.linkedin, true)}</Link>);
+    if (collection && personalInfo.portfolio) push(<Link key="portfolio" src={formatUrl(personalInfo.portfolio)} style={styles.contactHeaderLink}>{personalInfo.portfolio}</Link>);
     if (personalInfo.location) push(<Text key="location" style={styles.contactHeaderItem}>{personalInfo.location}</Text>);
-    if (parts.length === 0) return null;
-    return <View style={styles.contactHeader}>{parts}</View>;
+    return <View>
+      {parts.length > 0 && <View style={styles.contactHeader}>{parts}</View>}
+      {collection && personalInfo.techLine && <RichText style={styles.techLine} value={personalInfo.techLine} />}
+    </View>;
   };
 
 
   const renderAbsoluteBlock = (blockId: string) => {
-    const defaultPositions = getDefaultPositions("default", data);
+    const defaultPositions = getDefaultPositions(isCanadian ? "canadian" : "default", data);
     const pos = absolutePositions[blockId] || defaultPositions[blockId];
     if (!pos) return null;
     // Position hors page A4 : on ignore le bloc plutôt que de casser le rendu

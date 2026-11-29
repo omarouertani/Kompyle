@@ -56,9 +56,8 @@ export function ConversationEmptyState({
   return (
     <div className={cn("flex flex-col items-center gap-3 px-2 pt-8 pb-2 text-center", className)}>
       {icon && (
-        <div className="flex size-11 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15">
-          {icon}
-        </div>
+        // Icône au trait, sans pastille de fond.
+        <div className="flex items-center justify-center text-primary">{icon}</div>
       )}
       <div className="flex flex-col gap-1">
         <h2 className="text-base font-semibold tracking-tight text-foreground">{title}</h2>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { AlertTriangle, FilePlus, FoldVertical } from "lucide-react";
+import { AlertTriangle, FilePlus, FoldVertical } from "@/components/icons";
 
 interface OverflowBannerProps {
   canTighten: boolean;

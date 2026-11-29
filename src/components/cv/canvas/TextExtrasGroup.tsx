@@ -3,7 +3,7 @@
 import React, { useState, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { useDismiss } from "@/hooks/use-dismiss";
-import { Highlighter, Link2, Unlink, RemoveFormatting, ListOrdered, MoveVertical } from "lucide-react";
+import { Highlighter, Link2, Unlink, RemoveFormatting, ListOrdered, MoveVertical } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import type { useCanvasFormat } from "./use-canvas-format";
 

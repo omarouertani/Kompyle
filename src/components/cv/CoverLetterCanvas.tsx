@@ -2,7 +2,8 @@
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Plus, Trash2, Upload, X } from "lucide-react";
+import { Plus, Trash2, Upload, X } from "@/components/icons";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { CoverLetterData, CoverLetterTemplateId, CVTheme, PersonalInfo } from "@/types/cv";
 import { defaultLetterDate } from "./CoverLetterTemplate";
 import { FONT_FAMILIES } from "./canvas/ThemePanel";
@@ -114,10 +115,11 @@ export function CoverLetterCanvas({ data, onChange, personalInfo, theme, locale,
   const set = <K extends keyof CoverLetterData>(key: K, value: CoverLetterData[K]) => onChange({ ...data, [key]: value });
   const setParagraph = (i: number, v: string) => set("paragraphs", data.paragraphs.map((p, j) => (j === i ? v : p)));
 
+  const folio = data.template === "folio";
   const modern = data.template === "modern";
   const textColor = theme?.textColor || "#000000";
   const accent = theme?.primaryColor || textColor;
-  const fontFamily = FONT_FAMILIES[theme?.fontFamily ?? "sans"]?.stack;
+  const fontFamily = FONT_FAMILIES[folio ? "serif" : theme?.fontFamily ?? "sans"]?.stack;
   const senderColor = modern ? "#ffffff" : theme?.textColor || "#444444";
 
   const name = stripHtml(personalInfo.name).trim();
@@ -127,32 +129,21 @@ export function CoverLetterCanvas({ data, onChange, personalInfo, theme, locale,
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       {/* Barre d'outils limitée : modèle, signature, paragraphe */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-0.5 rounded-lg border border-border/60 bg-muted/50 p-0.5" role="radiogroup" aria-label={t("template")}>
-          {(["classic", "modern"] as CoverLetterTemplateId[]).map((id) => {
-            const active = (data.template ?? "classic") === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => set("template", id)}
-                className={cn(
-                  "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                  active ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {t(`template_${id}`)}
-              </button>
-            );
-          })}
-        </div>
+      <div className="flex flex-wrap items-center gap-2 px-0.5">
+        <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{t("template")}</span>
+        <SegmentedControl
+          value={(data.template ?? "classic") as CoverLetterTemplateId}
+          onChange={(id) => set("template", id)}
+          aria-label={t("template")}
+          options={(["classic", "modern", "folio"] as CoverLetterTemplateId[]).map((id) => ({ value: id, label: t(`template_${id}`) }))}
+        />
+
+        <div className="mx-0.5 h-5 w-px shrink-0 bg-border" aria-hidden />
 
         <button
           type="button"
           onClick={() => set("paragraphs", [...data.paragraphs, t("new_paragraph")])}
-          className="flex items-center gap-1 rounded-lg border border-border/60 px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          className="flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground/80 shadow-xs transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Plus size={12} /> {t("add_paragraph")}
         </button>
@@ -161,7 +152,7 @@ export function CoverLetterCanvas({ data, onChange, personalInfo, theme, locale,
           <button
             type="button"
             onClick={() => signatureInput.current?.click()}
-            className="flex items-center gap-1 rounded-lg border border-border/60 px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground/80 shadow-xs transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             title={t("signature_hint")}
           >
             <Upload size={12} /> {data.signature ? t("signature_change") : t("signature_add")}
@@ -170,7 +161,7 @@ export function CoverLetterCanvas({ data, onChange, personalInfo, theme, locale,
             <button
               type="button"
               onClick={() => set("signature", undefined)}
-              className="rounded-lg p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+              className="flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
               title={t("signature_remove")}
               aria-label={t("signature_remove")}
             >
@@ -221,7 +212,7 @@ export function CoverLetterCanvas({ data, onChange, personalInfo, theme, locale,
               style={
                 modern
                   ? { backgroundColor: accent, padding: `${pt(32)} ${pt(50)} ${pt(22)}`, marginBottom: pt(30) }
-                  : { marginBottom: pt(30), paddingBottom: pt(10), borderBottom: `1px solid ${accent}` }
+                  : { textAlign: folio ? "center" : "left", marginBottom: pt(folio ? 18 : 30), paddingBottom: pt(10), borderBottom: `1px solid ${accent}` }
               }
             >
               <div style={{ fontSize: pt(modern ? 22 : 18), fontWeight: 700, color: modern ? "#ffffff" : accent, marginBottom: pt(4) }}>
@@ -234,17 +225,17 @@ export function CoverLetterCanvas({ data, onChange, personalInfo, theme, locale,
 
             <div style={modern ? { padding: `0 ${pt(50)}` } : undefined}>
               {/* Destinataire & date */}
-              <div className="flex justify-between gap-6" style={{ marginBottom: pt(30) }}>
+              <div className={cn("flex justify-between", modern || folio ? "flex-col gap-2" : "gap-6")} style={{ marginBottom: pt(30) }}>
                 <div className="flex flex-1 flex-col" style={{ gap: pt(2) }}>
                   <LetterField value={data.recipientName} onChange={(v) => set("recipientName", v)} placeholder={t("recipient_name_ph")} className="font-bold" />
                   <LetterField value={data.recipientCompany} onChange={(v) => set("recipientCompany", v)} placeholder={t("recipient_company_ph")} className="font-bold" />
                   <LetterField value={data.recipientAddress ?? ""} onChange={(v) => set("recipientAddress", v)} placeholder={t("recipient_address_ph")} />
                 </div>
-                <LetterField value={data.date} onChange={(v) => set("date", v)} placeholder={defaultLetterDate(locale)} ariaLabel={t("date")} className="flex-1 text-right" />
+                <LetterField value={data.date} onChange={(v) => set("date", v)} placeholder={defaultLetterDate(locale)} ariaLabel={t("date")} className={cn("flex-1", modern ? "text-left" : "text-right")} />
               </div>
 
               {/* Objet */}
-              <div className="flex gap-1 font-bold" style={{ marginBottom: pt(20), color: accent }}>
+              <div className="flex gap-1 font-bold" style={{ marginBottom: pt(20), color: accent, ...(folio ? { paddingBlock: pt(8), borderBlock: "1px solid " + accent } : {}) }}>
                 <span className="shrink-0">{subjectPrefix}</span>
                 <LetterField value={data.subject} onChange={(v) => set("subject", v)} placeholder={t("subject")} className="flex-1" />
               </div>

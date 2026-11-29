@@ -9,7 +9,9 @@ import { requestCVTranslation, setPendingToast, takePendingToast } from "@/lib/c
 import { useTranslations, useLocale } from "next-intl";
 import Header from "@/components/Header";
 import {
-  Sparkles,
+  BotMessageSquare,
+  FilePenLine,
+  WandSparkles,
   FileText,
   Mail,
   Wand2,
@@ -26,7 +28,7 @@ import {
   X,
   ShieldCheck,
   FileUp,
-} from "lucide-react";
+} from "@/components/icons";
 import { ATSChecker } from "@/components/cv/ats/ATSChecker";
 import { useATSCheckedVersions } from "@/hooks/use-ats-checked-versions";
 
@@ -48,6 +50,8 @@ import { rememberActiveProfile, useProfileManager } from "@/hooks/use-profile-ma
 import { useAIProviderConfig } from "@/hooks/use-ai-provider-config";
 import { ModelSelect } from "@/components/ai/ModelSelect";
 import { ProfileActionsMenu } from "@/components/ProfileActionsMenu";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { PRIMARY_OUTLINE } from "@/lib/ui-styles";
 import { useApiKeys } from "@/hooks/use-api-keys";
 import { useAISubmission } from "@/hooks/use-ai-submission";
 import { toast } from "sonner";
@@ -56,6 +60,7 @@ import { OnboardingTour } from "@/components/OnboardingTour";
 import { applyImportedCV, isSampleCV } from "@/lib/cv-import/apply";
 import type { ImportedCV } from "@/lib/cv-import/schema";
 import { markUndoableChange } from "@/lib/undoable-change";
+import { DEFAULT_TEMPLATE, isCollectionTemplate } from "@/lib/cv-templates";
 import { mockCV } from "@/lib/mock-cv";
 
 const CVPreview = dynamic(() => import("@/components/cv/CVPreview"), {
@@ -290,12 +295,13 @@ export default function AdaptPage() {
     // Nouveau profil (ou aucun profil enregistré à remplacer) : une ligne par langue.
     if (target.mode === "new" || !profile.selectedProfile) {
       const name = target.mode === "new" ? target.profileName : stripHtml(imported.personalInfo.name).trim() || ti("default_profile_name");
-      const sample = mockCV(template, lang);
+      const newTemplate = isCollectionTemplate(template) ? template : DEFAULT_TEMPLATE;
+      const sample = mockCV(newTemplate, lang);
       const base: CVData = {
         ...sample,
-        layout: sample.layout && { ...sample.layout, theme: profile.currentCV.layout?.theme ?? sample.layout.theme },
+        layout: sample.layout && { ...sample.layout, theme: newTemplate === template ? profile.currentCV.layout?.theme ?? sample.layout.theme : sample.layout.theme },
       };
-      const slug = await profile.createProfile(name, template, build(base));
+      const slug = await profile.createProfile(name, newTemplate, build(base));
       if (!slug) {
         toast.error(ti("toast_new_error"));
         return false;
@@ -498,7 +504,7 @@ export default function AdaptPage() {
         <Conversation scrollKey={thread.map((m) => `${m.id}:${m.status}`).join(",")}>
           {thread.length === 0 ? (
             <ConversationEmptyState
-              icon={<Sparkles size={20} />}
+              icon={<BotMessageSquare size={30} strokeWidth={1.5} />}
               title={mode === "new" ? tc("empty_title_new") : tc("empty_title_continue")}
               description={mode === "new" ? tc("empty_body_new") : tc("empty_body_continue")}
             >
@@ -567,30 +573,22 @@ export default function AdaptPage() {
 
         {/* Composeur */}
         <div data-tour="composer" className="flex flex-col gap-2 border-t border-border/60 bg-sidebar p-3">
-          <div className="flex items-center gap-1 rounded-lg bg-muted/50 p-0.5" role="tablist" aria-label={tc("mode_label")}>
-            {(["new", "continue"] as const).map((m) => {
-              const disabled = m === "continue" && !canContinue;
-              return (
-                <button
-                  key={m}
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === m}
-                  disabled={disabled}
-                  title={disabled ? t("mode_continue_hint") : undefined}
-                  onClick={() => setComposerMode(m)}
-                  className={cn(
-                    "flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-semibold transition-all",
-                    mode === m ? "bg-card text-primary shadow-sm ring-1 ring-primary/15" : "text-muted-foreground hover:text-foreground",
-                    disabled && "cursor-not-allowed opacity-40 hover:text-muted-foreground"
-                  )}
-                >
-                  {m === "new" ? <Sparkles size={12} /> : <Wand2 size={12} />}
-                  {m === "new" ? t("mode_new") : t("mode_continue")}
-                </button>
-              );
-            })}
-          </div>
+          <SegmentedControl
+            fullWidth
+            value={mode}
+            onChange={setComposerMode}
+            aria-label={tc("mode_label")}
+            options={[
+              { value: "new", label: t("mode_new"), icon: <FileText size={13} /> },
+              {
+                value: "continue",
+                label: t("mode_continue"),
+                icon: <FilePenLine size={13} />,
+                disabled: !canContinue,
+                title: !canContinue ? t("mode_continue_hint") : undefined,
+              },
+            ]}
+          />
 
           <PromptInput>
             <PromptInputTextarea
@@ -624,9 +622,10 @@ export default function AdaptPage() {
                       disabled={!jobDescription.trim()}
                     />
                     <PromptInputAction
-                      variant="default"
+                      variant="outline"
+                      className={PRIMARY_OUTLINE}
                       label={t("btn_adapt")}
-                      icon={<Sparkles className="size-4" />}
+                      icon={<WandSparkles className="size-4" />}
                       onClick={() => submitFromOffer("cv")}
                       disabled={!jobDescription.trim()}
                     />
@@ -641,9 +640,10 @@ export default function AdaptPage() {
                       disabled={!refineInstruction.trim() || !profile.coverLetterData}
                     />
                     <PromptInputAction
-                      variant="default"
+                      variant="outline"
+                      className={PRIMARY_OUTLINE}
                       label={t("btn_refine_cv")}
-                      icon={<Wand2 className="size-4" />}
+                      icon={<FilePenLine className="size-4" />}
                       onClick={() => submitRefine("cv")}
                       disabled={!refineInstruction.trim() || !profile.isAdapted}
                     />
@@ -714,12 +714,12 @@ export default function AdaptPage() {
       <SidebarProvider
         open={isSidebarOpen}
         onOpenChange={setIsSidebarOpen}
-        style={{ "--sidebar-width": "480px" } as React.CSSProperties}
+        style={{ "--sidebar-width": "400px" } as React.CSSProperties}
         className="flex-1 flex overflow-hidden w-full !min-h-0 !h-full"
       >
         <Sidebar side="left" variant="sidebar" className="overflow-hidden border-r border-border !top-14 !h-[calc(100svh-3.5rem)]">
-          <SidebarHeader className="px-3 pt-3 pb-2 border-b border-border shrink-0 bg-sidebar flex flex-col gap-2.5">
-            <div data-tour="profiles" className="flex flex-col gap-2.5 rounded-xl bg-card/60 p-2.5 border border-border/60 shadow-sm">
+          <SidebarHeader className="px-4 pt-4 pb-3 border-b border-border shrink-0 bg-sidebar flex flex-col gap-2.5">
+            <div data-tour="profiles" className="flex flex-col gap-2.5 rounded-xl border border-border/70 bg-card p-3 shadow-sm">
               {/* Ligne 1 : libellé + statut de sauvegarde (intégré, plus de barre flottante) */}
               <div className="flex items-center justify-between gap-2 pl-0.5">
                 <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{tp("active_label")}</span>
@@ -745,11 +745,11 @@ export default function AdaptPage() {
                     )}
                   </div>
                   <Button
-                    variant={profile.hasUnsavedChanges ? "default" : "ghost"}
+                    variant={profile.hasUnsavedChanges ? "outline" : "ghost"}
                     size="xs"
                     className={cn(
-                      "h-7 px-2.5 text-xs gap-1.5 rounded-lg transition-all",
-                      !profile.hasUnsavedChanges && "text-muted-foreground",
+                      "h-7 px-2.5 text-xs gap-1.5 rounded-lg transition-colors",
+                      profile.hasUnsavedChanges ? PRIMARY_OUTLINE : "text-muted-foreground",
                     )}
                     onClick={profile.handleSave}
                     disabled={!profile.hasUnsavedChanges || profile.saveStatus === "saving"}
@@ -771,17 +771,18 @@ export default function AdaptPage() {
                   [...new Map(profile.profiles.map((p) => [p.slug, p])).values()].map((p) => (
                     <Button
                       key={p.slug}
-                      variant={profile.selectedProfile === p.slug ? "default" : "ghost"}
+                      variant="ghost"
                       size="xs"
+                      aria-pressed={profile.selectedProfile === p.slug}
                       className={cn(
-                        "h-7 px-3 text-xs font-semibold rounded-lg transition-all",
+                        "h-7 px-3 text-xs font-semibold rounded-lg transition-colors",
                         profile.selectedProfile === p.slug
-                          ? "shadow-sm shadow-primary/25"
+                          ? "bg-primary/10 text-primary ring-1 ring-inset ring-primary/20 hover:bg-primary/15 hover:text-primary"
                           : "text-muted-foreground hover:text-foreground hover:bg-muted",
                       )}
                       onClick={() => { setIsRenamingProfile(false); setProfileActionError(null); profile.handleProfileChange(p.slug); }}
                     >
-                      {p.name.split(" ")[0]}
+                        {p.name}
                     </Button>
                   ))
                 )}
@@ -815,6 +816,7 @@ export default function AdaptPage() {
                       className="size-7 p-0 text-muted-foreground hover:text-foreground hover:bg-muted"
                       onClick={() => setIsCreatingProfile(true)}
                       title={tp("new_profile_tooltip")}
+                      aria-label={tp("new_profile_tooltip")}
                     >
                       <Plus size={14} />
                     </Button>
@@ -879,28 +881,30 @@ export default function AdaptPage() {
         </Sidebar>
 
         <SidebarInset className="flex-1 flex flex-col bg-background z-0 overflow-hidden min-w-0 m-0! rounded-none! !w-auto">
-          <div className="relative px-6 py-2.5 border-b border-border bg-card/50 flex justify-center items-center shrink-0">
+          <div className="px-3 sm:px-5 h-12 border-b border-border bg-card flex items-stretch gap-3 shrink-0">
             <Button
               variant="ghost"
               size="icon"
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              className="absolute left-4 size-8 text-muted-foreground hover:text-foreground"
+              className="size-9 shrink-0 self-center text-foreground/70 hover:text-foreground"
               title={isSidebarOpen ? tr("collapse_sidebar") : tr("expand_sidebar")}
+              aria-label={isSidebarOpen ? tr("collapse_sidebar") : tr("expand_sidebar")}
             >
               {isSidebarOpen ? <PanelLeftClose size={17} /> : <PanelLeftOpen size={17} />}
             </Button>
+            <div className="h-5 w-px shrink-0 self-center bg-border" aria-hidden />
 
-            <Tabs value={activeRightTab} onValueChange={(v) => goToRightTab(v as RightTab)}>
-              <TabsList data-tour="doc-tabs" className="w-[420px]">
-                <TabsTrigger value="cv" className="flex-1 gap-1.5">
+            <Tabs className="min-w-0 flex-1 flex" value={activeRightTab} onValueChange={(v) => goToRightTab(v as RightTab)}>
+              <TabsList data-tour="doc-tabs">
+                <TabsTrigger value="cv" className="gap-1.5">
                   <FileText size={14} />
                   {tr("tab_cv")}
                 </TabsTrigger>
-                <TabsTrigger value="letter" data-tour="letter-tab" className="flex-1 gap-1.5">
+                <TabsTrigger value="letter" data-tour="letter-tab" className="gap-1.5">
                   <Mail size={14} />
                   {tr("tab_letter")}
                 </TabsTrigger>
-                <TabsTrigger value="ats" data-tour="ats-tab" className="flex-1 gap-1.5">
+                <TabsTrigger value="ats" data-tour="ats-tab" className="gap-1.5">
                   <ShieldCheck size={14} />
                   {tr("tab_ats")}
                 </TabsTrigger>
@@ -908,7 +912,7 @@ export default function AdaptPage() {
             </Tabs>
           </div>
 
-          <div className="relative flex-1 overflow-hidden p-5 flex flex-col" {...fileDropHandlers}>
+          <div className="relative flex-1 overflow-hidden p-3 sm:p-5 flex flex-col" {...fileDropHandlers}>
             {fileDragOver && (
               <div className="pointer-events-none absolute inset-3 z-40 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary bg-background/85 text-center backdrop-blur-sm">
                 <FileUp size={30} className="text-primary" />

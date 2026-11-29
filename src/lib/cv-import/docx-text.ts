@@ -127,6 +127,24 @@ export function wordXmlToText(xml: string): string {
   return out;
 }
 
+/** URL des liens hypertexte (relations externes du document, des en-têtes et pieds). */
+export async function extractDocxLinks(data: ArrayBuffer | Uint8Array): Promise<string[]> {
+  const buf = data instanceof Uint8Array ? data : new Uint8Array(data);
+  const urls: string[] = [];
+  for (const e of readEntries(buf).filter((x) => /^word\/_rels\/[^/]+\.xml\.rels$/.test(x.name))) {
+    const xml = await readEntry(buf, e);
+    const re = /<Relationship\b[^>]*>/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(xml))) {
+      const tag = m[0];
+      if (!/Type="[^"]*\/hyperlink"/.test(tag)) continue;
+      const target = tag.match(/Target="([^"]*)"/)?.[1];
+      if (target) urls.push(decodeEntities(target));
+    }
+  }
+  return urls;
+}
+
 /** Texte complet d'un DOCX : en-têtes (souvent le nom et le contact), corps, pieds de page. */
 export async function extractDocxText(data: ArrayBuffer | Uint8Array): Promise<string> {
   const buf = data instanceof Uint8Array ? data : new Uint8Array(data);

@@ -1,6 +1,5 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "@fontsource-variable/ibm-plex-sans";
 
 /* Carlito (clone métrique de Calibri, police « sans » par défaut du CV) :
    mêmes .ttf auto-hébergés que le PDF (public/fonts/carlito, src/utils/pdf-fonts.ts).
@@ -20,45 +19,56 @@
 	--motion-slow: 420ms;
 	--motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
 	--radius: 0.5rem;
-	--font-body: "IBM Plex Sans Variable", sans-serif;
+	/* Polices de l'interface (thème Claude de tweakcn) : polices système.
+	   Distinctes des polices du CV (--font-serif = Playfair, utilisée par les
+	   CV enregistrés : ne pas la remplacer). */
+	--font-body: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+	--font-ui-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+	--font-ui-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 
-	/* ── Claude Theme · Light ── (terracotta orange chaud) */
-	--background: oklch(0.98 0.01 95.10);
-	--foreground: oklch(0.34 0.03 95.72);
-	--card: oklch(0.98 0.01 95.10);
-	--card-foreground: oklch(0.19 0.00 106.59);
-	/* Menus et popovers : crème du thème (pas de blanc pur), détachés du fond
-	   par la bordure et l'ombre de .popover-surface. */
-	--popover: oklch(0.985 0.012 92);
-	--popover-foreground: oklch(0.27 0.02 98.94);
-	--primary: oklch(0.62 0.14 39.04);
-	--primary-foreground: oklch(1.00 0 0);
-	--secondary: oklch(0.92 0.01 92.99);
-	--secondary-foreground: oklch(0.43 0.02 98.60);
-	--muted: oklch(0.93 0.02 90.24);
-	--muted-foreground: oklch(0.61 0.01 97.42);
-	--accent: oklch(0.92 0.01 92.99);
-	--accent-foreground: oklch(0.27 0.02 98.94);
-	/* Rouge brique accordé au terracotta (avant : quasi noir, les erreurs ne se
-	   distinguaient pas du texte). */
+	/* ── Thème Claude · Clair (tweakcn.com/r/themes/claude) ── */
+	--background: oklch(0.9818 0.0054 95.0986);
+	--foreground: oklch(0.3438 0.0269 95.7226);
+	--card: oklch(0.9818 0.0054 95.0986);
+	--card-foreground: oklch(0.1908 0.0020 106.5859);
+	--popover: oklch(1.0000 0 0);
+	--popover-foreground: oklch(0.2671 0.0196 98.9390);
+	--primary: oklch(0.6171 0.1375 39.0427);
+	--primary-foreground: oklch(1.0000 0 0);
+	--secondary: oklch(0.9245 0.0138 92.9892);
+	--secondary-foreground: oklch(0.4334 0.0177 98.6048);
+	--muted: oklch(0.9341 0.0153 90.2390);
+	--muted-foreground: oklch(0.6059 0.0075 97.4233);
+	--accent: oklch(0.9245 0.0138 92.9892);
+	--accent-foreground: oklch(0.2671 0.0196 98.9390);
+	/* Le thème met ici un quasi-noir (oklch 0.19) : les erreurs ne se
+	   distingueraient plus du texte. On garde un rouge brique accordé. */
 	--destructive: oklch(0.55 0.17 31);
-	--border: oklch(0.88 0.01 97.36);
-	--input: oklch(0.76 0.02 98.35);
-	/* Anneau de focus ORANGE (marque) — remplace l'ancien bleu incohérent. */
-	--ring: oklch(0.65 0.16 41.00);
-	--chart-1: oklch(0.56 0.13 43.00);
-	--chart-2: oklch(0.69 0.16 290.41);
-	--chart-3: oklch(0.88 0.03 93.13);
-	--chart-4: oklch(0.88 0.04 298.18);
-	--chart-5: oklch(0.56 0.13 42.06);
-	--sidebar: oklch(0.97 0.01 98.88);
-	--sidebar-foreground: oklch(0.36 0.01 106.65);
-	--sidebar-primary: oklch(0.62 0.14 39.04);
-	--sidebar-primary-foreground: oklch(0.99 0 0);
-	--sidebar-accent: oklch(0.92 0.01 92.99);
-	--sidebar-accent-foreground: oklch(0.33 0 0);
-	--sidebar-border: oklch(0.94 0 0);
-	--sidebar-ring: oklch(0.77 0 0);
+	--destructive-foreground: oklch(1.0000 0 0);
+	--border: oklch(0.8847 0.0069 97.3627);
+	--input: oklch(0.7621 0.0156 98.3528);
+	--ring: oklch(0.6171 0.1375 39.0427);
+	--chart-1: oklch(0.5583 0.1276 42.9956);
+	--chart-2: oklch(0.6898 0.1581 290.4107);
+	--chart-3: oklch(0.8816 0.0276 93.1280);
+	--chart-4: oklch(0.8822 0.0403 298.1792);
+	--chart-5: oklch(0.5608 0.1348 42.0584);
+	--sidebar: oklch(0.9663 0.0080 98.8792);
+	--sidebar-foreground: oklch(0.3590 0.0051 106.6524);
+	--sidebar-primary: oklch(0.6171 0.1375 39.0427);
+	--sidebar-primary-foreground: oklch(0.9881 0 0);
+	--sidebar-accent: oklch(0.9245 0.0138 92.9892);
+	--sidebar-accent-foreground: oklch(0.3250 0 0);
+	--sidebar-border: oklch(0.9401 0 0);
+	--sidebar-ring: oklch(0.7731 0 0);
+	--shadow-2xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
+	--shadow-xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
+	--shadow-sm: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 1px 2px -1px hsl(0 0% 0% / 0.10);
+	--shadow: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 1px 2px -1px hsl(0 0% 0% / 0.10);
+	--shadow-md: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 2px 4px -1px hsl(0 0% 0% / 0.10);
+	--shadow-lg: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 4px 6px -1px hsl(0 0% 0% / 0.10);
+	--shadow-xl: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 8px 10px -1px hsl(0 0% 0% / 0.10);
+	--shadow-2xl: 0 1px 3px 0px hsl(0 0% 0% / 0.25);
 
 	/* Échelle de scoring ATS — dérivée du thème courant. */
 	--ats-excellent: var(--primary);
@@ -73,39 +83,39 @@
 }
 
 .dark {
-	/* ── Claude Theme · Dark ── */
-	--background: oklch(0.27 0.00 106.64);
-	--foreground: oklch(0.81 0.01 93.01);
-	--card: oklch(0.27 0.00 106.64);
-	--card-foreground: oklch(0.98 0.01 95.10);
-	--popover: oklch(0.31 0.00 106.60);
-	--popover-foreground: oklch(0.92 0.00 106.48);
-	--primary: oklch(0.67 0.13 38.76);
-	--primary-foreground: oklch(1.00 0 0);
-	--secondary: oklch(0.98 0.01 95.10);
-	--secondary-foreground: oklch(0.31 0.00 106.60);
-	--muted: oklch(0.22 0.00 106.71);
-	--muted-foreground: oklch(0.77 0.02 99.07);
-	--accent: oklch(0.21 0.01 95.42);
-	--accent-foreground: oklch(0.97 0.01 98.88);
-	--destructive: oklch(0.64 0.21 25.33);
-	--border: oklch(0.36 0.01 106.89);
-	--input: oklch(0.43 0.01 100.22);
-	/* Anneau de focus ORANGE (marque) — cohérent avec le mode clair. */
-	--ring: oklch(0.70 0.15 40.00);
-	--chart-1: oklch(0.56 0.13 43.00);
-	--chart-2: oklch(0.69 0.16 290.41);
-	--chart-3: oklch(0.21 0.01 95.42);
-	--chart-4: oklch(0.31 0.05 289.32);
-	--chart-5: oklch(0.56 0.13 42.06);
-	--sidebar: oklch(0.24 0.00 67.71);
-	--sidebar-foreground: oklch(0.81 0.01 93.01);
-	--sidebar-primary: oklch(0.33 0 0);
-	--sidebar-primary-foreground: oklch(0.99 0 0);
-	--sidebar-accent: oklch(0.17 0.00 106.62);
-	--sidebar-accent-foreground: oklch(0.81 0.01 93.01);
-	--sidebar-border: oklch(0.94 0 0);
-	--sidebar-ring: oklch(0.77 0 0);
+	/* ── Thème Claude · Sombre ── */
+	--background: oklch(0.2679 0.0036 106.6427);
+	--foreground: oklch(0.8074 0.0142 93.0137);
+	--card: oklch(0.2679 0.0036 106.6427);
+	--card-foreground: oklch(0.9818 0.0054 95.0986);
+	--popover: oklch(0.3085 0.0035 106.6039);
+	--popover-foreground: oklch(0.9211 0.0040 106.4781);
+	--primary: oklch(0.6724 0.1308 38.7559);
+	--primary-foreground: oklch(1.0000 0 0);
+	--secondary: oklch(0.9818 0.0054 95.0986);
+	--secondary-foreground: oklch(0.3085 0.0035 106.6039);
+	--muted: oklch(0.2213 0.0038 106.7070);
+	--muted-foreground: oklch(0.7713 0.0169 99.0657);
+	--accent: oklch(0.2130 0.0078 95.4245);
+	--accent-foreground: oklch(0.9663 0.0080 98.8792);
+	--destructive: oklch(0.6368 0.2078 25.3313);
+	--destructive-foreground: oklch(1.0000 0 0);
+	--border: oklch(0.3618 0.0101 106.8928);
+	--input: oklch(0.4336 0.0113 100.2195);
+	--ring: oklch(0.6724 0.1308 38.7559);
+	--chart-1: oklch(0.5583 0.1276 42.9956);
+	--chart-2: oklch(0.6898 0.1581 290.4107);
+	--chart-3: oklch(0.2130 0.0078 95.4245);
+	--chart-4: oklch(0.3074 0.0516 289.3230);
+	--chart-5: oklch(0.5608 0.1348 42.0584);
+	--sidebar: oklch(0.2357 0.0024 67.7077);
+	--sidebar-foreground: oklch(0.8074 0.0142 93.0137);
+	--sidebar-primary: oklch(0.3250 0 0);
+	--sidebar-primary-foreground: oklch(0.9881 0 0);
+	--sidebar-accent: oklch(0.1680 0.0020 106.6177);
+	--sidebar-accent-foreground: oklch(0.8074 0.0142 93.0137);
+	--sidebar-border: oklch(0.9401 0 0);
+	--sidebar-ring: oklch(0.7731 0 0);
 
 	--ats-excellent: var(--primary);
 	--ats-good: color-mix(in oklab, var(--primary) 60%, var(--muted-foreground) 40%);
@@ -118,6 +128,17 @@
 
 @theme inline {
 	--font-sans: var(--font-body);
+	--font-serif: var(--font-ui-serif);
+	--font-mono: var(--font-ui-mono);
+	--color-destructive-foreground: var(--destructive-foreground);
+	--shadow-2xs: var(--shadow-2xs);
+	--shadow-xs: var(--shadow-xs);
+	--shadow-sm: var(--shadow-sm);
+	--shadow: var(--shadow);
+	--shadow-md: var(--shadow-md);
+	--shadow-lg: var(--shadow-lg);
+	--shadow-xl: var(--shadow-xl);
+	--shadow-2xl: var(--shadow-2xl);
 
 	--color-background: var(--background);
 	--color-foreground: var(--foreground);
@@ -370,6 +391,15 @@
 	/* Apparition d'une surface flottante (overlay, carte, menu) : fondu + zoom léger. */
 	.motion-pop {
 		animation: motion-pop var(--motion-base) var(--motion-ease) both;
+	}
+
+	/* Indice de la barre d'outils repliée (tant qu'elle n'a jamais été ouverte). */
+	.toolbar-hint-pulse {
+		animation: toolbar-hint-pulse 1.8s ease-in-out infinite;
+	}
+	@keyframes toolbar-hint-pulse {
+		0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 35%, transparent); }
+		50% { box-shadow: 0 0 0 5px color-mix(in oklab, var(--primary) 0%, transparent); }
 	}
 
 	/* Fondu simple (voiles d'arrière-plan). */

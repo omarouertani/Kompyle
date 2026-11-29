@@ -16,8 +16,10 @@ export type ProviderFailureReason =
   | "unknown";
 
 export interface ProviderFailure {
-  /** Identifiant du modèle qui a échoué (ex: "claude-sonnet-5-5", "gemini-3.6-flash"). */
+  /** Identifiant du modèle qui a échoué (ex: "claude-sonnet-5-5", "gemini-3.8-flash"). */
   model: string;
+  /** Provider du modèle (utile quand un secours vers une autre clé a été tenté). */
+  provider?: AIProvider;
   reason: ProviderFailureReason;
   message: string;
   /** Délai conseillé avant de réessayer (secondes), quand le provider le donne (429). */
@@ -113,7 +115,64 @@ export function classifyFailure(model: string, err: unknown): ProviderFailure {
  * d'essayer les modèles suivants avec la même clé.
  */
 /** Temps total max pour un appel IA, modèles de secours compris. */
-const TOTAL_BUDGET_MS = 120_000;
+const TOTAL_BUDGET_MS = 150_000;
+
+// ─── Mise en pause des modèles qui viennent d'échouer ──────────────────────
+// Un modèle retiré ou saturé échouerait encore au prochain appel : on le
+// tente EN DERNIER pendant un moment (jamais exclu : s'il est le seul, il est
+// quand même essayé). Mémoire du processus serveur, par modèle.
+const cooldownUntil = new Map<string, number>();
+const COOLDOWN_MS: Partial<Record<ProviderFailureReason, number>> = {
+  model_unavailable: 30 * 60_000,
+  rate_limit: 60_000,
+  timeout: 2 * 60_000,
+  server: 60_000,
+  empty: 60_000,
+};
+
+function noteFailure(f: ProviderFailure) {
+  const base = COOLDOWN_MS[f.reason];
+  if (!base) return;
+  const ms = f.reason === "rate_limit" && f.retryAfterSeconds ? Math.min(f.retryAfterSeconds * 1000, 10 * 60_000) : base;
+  cooldownUntil.set(f.model, Date.now() + ms);
+}
+
+const isCoolingDown = (model: string) => (cooldownUntil.get(model) ?? 0) > Date.now();
+
+/** Ordre d'essai : le modèle choisi d'abord, puis les secours ; ceux en pause en dernier. */
+function orderModels(models: string[]): string[] {
+  return [...models.filter((m) => !isCoolingDown(m)), ...models.filter(isCoolingDown)];
+}
+
+/** Réinitialise la mémoire des échecs (tests). */
+export function resetModelCooldowns() {
+  cooldownUntil.clear();
+}
+
+/**
+ * Secours vers un AUTRE provider : uniquement si l'utilisateur l'a activé
+ * (réglage « Clés API »), uniquement vers ses propres clés de providers
+ * GRATUITS. Sans ce réglage, le CV ne part jamais chez un autre provider.
+ */
+export interface BackupProvider {
+  provider: AIProvider;
+  apiKey: string;
+}
+
+/** Lit et valide les secours envoyés par le client (corps de requête non fiable). */
+export function readBackups(body: unknown): BackupProvider[] {
+  const raw = (body as { backups?: unknown } | null)?.backups;
+  if (!Array.isArray(raw)) return [];
+  const out: BackupProvider[] = [];
+  for (const b of raw.slice(0, 4)) {
+    const p = (b as { provider?: unknown })?.provider;
+    const k = (b as { apiKey?: unknown })?.apiKey;
+    if (!isKnownProvider(p) || !FREE_PROVIDERS.has(p) || typeof k !== "string" || !k.trim()) continue;
+    if (out.some((o) => o.provider === p)) continue;
+    out.push({ provider: p, apiKey: k.trim().slice(0, 512) });
+  }
+  return out;
+}
 
 const KEY_WIDE_REASONS: ReadonlySet<ProviderFailureReason> = new Set(["missing_key", "auth", "quota"]);
 
@@ -149,23 +208,27 @@ export interface CallWithFallbackOptions {
   apiKey?: string;
   /** Température. Bas (0–0.1) = extraction factuelle (ATS) ; défaut 0.3. */
   temperature?: number;
+  /** Autres clés gratuites de l'utilisateur, tentées si le provider choisi échoue (opt-in). */
+  backups?: BackupProvider[];
 }
 
 /**
  * Appelle le provider/modèle choisi.
  * - Providers gratuits (Gemini, Groq, OpenRouter, NVIDIA) : secours entre les
  *   modèles du MÊME provider (même clé, aucun coût), arrêté dès qu'une erreur
- *   concerne toute la clé (clé absente / invalide, crédit épuisé).
+ *   concerne toute la clé (clé absente / invalide, crédit épuisé). Les modèles
+ *   qui viennent d'échouer sont tentés en dernier.
  * - Anthropic / OpenAI (payants) : STRICT, uniquement le modèle choisi.
- * - Jamais de bascule vers un autre provider (le CV ne part pas chez un tiers).
+ * - Bascule vers un autre provider UNIQUEMENT si l'utilisateur l'a autorisé
+ *   (`backups` : ses autres clés gratuites). Sinon, jamais.
  */
 export async function callWithFallback(
   systemPrompt: string,
   userPrompt: string,
   opts: CallWithFallbackOptions
 ): Promise<CallWithFallbackResult> {
-  const { apiKey } = opts;
   const temperature = opts.temperature ?? 0.3;
+  const backups = opts.backups ?? [];
 
   if (!isKnownProvider(opts.provider)) {
     throw new AllProvidersFailedError([
@@ -176,14 +239,29 @@ export async function callWithFallback(
       },
     ]);
   }
-  const provider: AIProvider = opts.provider;
+  let provider: AIProvider = opts.provider;
+  let apiKey = opts.apiKey;
+  // Relance de correction après une réponse venue d'un secours : le modèle
+  // demandé appartient à ce provider de secours → on garde sa clé.
+  if (opts.model && providerForModel(opts.model) !== provider) {
+    const backup = backups.find((b) => b.provider === providerForModel(opts.model!));
+    if (backup) {
+      provider = backup.provider;
+      apiKey = backup.apiKey;
+    }
+  }
   const chosenModel = opts.model || defaultModelFor(provider);
 
-  const modelsToTry: string[] = [chosenModel];
+  const plan: { provider: AIProvider; apiKey?: string; models: string[] }[] = [];
+  const models: string[] = [chosenModel];
   if (FREE_PROVIDERS.has(provider)) {
-    for (const m of FALLBACK_MODELS[provider]) {
-      if (!modelsToTry.includes(m)) modelsToTry.push(m);
-    }
+    for (const m of FALLBACK_MODELS[provider]) if (!models.includes(m)) models.push(m);
+  }
+  // Le modèle choisi reste en tête (choix explicite) ; seuls les secours sont réordonnés.
+  plan.push({ provider, apiKey, models: [chosenModel, ...orderModels(models.slice(1))] });
+  for (const b of backups) {
+    if (b.provider === provider) continue;
+    plan.push({ provider: b.provider, apiKey: b.apiKey, models: orderModels(FALLBACK_MODELS[b.provider]) });
   }
 
   const failures: ProviderFailure[] = [];
@@ -191,19 +269,25 @@ export async function callWithFallback(
   // modèles de secours qui ferait attendre l'utilisateur plusieurs minutes.
   const deadline = Date.now() + TOTAL_BUDGET_MS;
 
-  for (const model of modelsToTry) {
-    if (failures.length > 0 && Date.now() > deadline) break;
-    const startedAt = Date.now();
-    try {
-      const text = await dispatch(provider, systemPrompt, userPrompt, model, temperature, apiKey);
-      console.info(`[ai] ${provider}/${model} OK in ${Date.now() - startedAt}ms (${text.length} chars)`);
-      return { text, provider, model, failures };
-    } catch (err) {
-      const f = classifyFailure(model, err);
-      console.warn(`[ai] ${provider}/${model} failed (${f.reason}) after ${Date.now() - startedAt}ms:`, f.message);
-      failures.push(f);
-      if (KEY_WIDE_REASONS.has(f.reason)) break;
+  for (const step of plan) {
+    for (const model of step.models) {
+      if (failures.length > 0 && Date.now() > deadline) break;
+      const startedAt = Date.now();
+      try {
+        const text = await dispatch(step.provider, systemPrompt, userPrompt, model, temperature, step.apiKey);
+        console.info(`[ai] ${step.provider}/${model} OK in ${Date.now() - startedAt}ms (${text.length} chars)`);
+        cooldownUntil.delete(model);
+        return { text, provider: step.provider, model, failures };
+      } catch (err) {
+        const f = { ...classifyFailure(model, err), provider: step.provider };
+        console.warn(`[ai] ${step.provider}/${model} failed (${f.reason}) after ${Date.now() - startedAt}ms:`, f.message);
+        failures.push(f);
+        noteFailure(f);
+        // Erreur valable pour toute la clé : on passe au provider suivant.
+        if (KEY_WIDE_REASONS.has(f.reason)) break;
+      }
     }
+    if (failures.length > 0 && Date.now() > deadline) break;
   }
 
   throw new AllProvidersFailedError(failures);

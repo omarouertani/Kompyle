@@ -3,6 +3,65 @@
   "repository": "omarouertani/Kompyle",
   "releases": [
     {
+      "version": "0.3.0",
+      "date": "2026-11-29",
+      "type": "feature",
+      "summary": {
+        "fr": "Modèles de CV lisibles par les ATS, interface repensée, lettre exportable en Word et texte, import de CV plus fidèle et modèles IA gratuits à jour.",
+        "en": "ATS-friendly CV templates, a redesigned interface, cover letters exported to Word and text, a more accurate CV import and up-to-date free AI models."
+      },
+      "features": [
+        {
+          "id": "canvas-toolbar-autohide", "target": "canvas-toolbar",
+          "title": { "fr": "Barre d’outils repliable", "en": "Collapsible toolbar" },
+          "body": { "fr": "La barre d’outils se replie pour laisser plus de place au CV. <b>Survolez la bande « Outils d’édition »</b> pour l’ouvrir, ou <b>épinglez-la</b> pour la garder visible.", "en": "The toolbar folds away to give your CV more room. <b>Hover the “Editing tools” strip</b> to open it, or <b>pin it</b> to keep it visible." }
+        },
+        {
+          "id": "cv-import-accuracy", "target": "profiles",
+          "title": { "fr": "Import de CV plus fidèle", "en": "More accurate CV import" },
+          "body": { "fr": "Les CV en <b>deux colonnes</b> sont lus colonne par colonne, les liens (LinkedIn, GitHub) sont conservés et les lignes oubliées sont récupérées. En cas d'échec, <b>réessayez avec un autre fournisseur</b> en un clic.", "en": "<b>Two-column</b> CVs are read column by column, links (LinkedIn, GitHub) are kept and missed lines are recovered. If it fails, <b>retry with another provider</b> in one click." }
+        },
+        {
+          "id": "ai-fallback-opt-in", "target": "api-keys",
+          "title": { "fr": "Secours entre fournisseurs", "en": "Fallback between providers" },
+          "body": { "fr": "Dans <b>Clés API</b>, activez le secours automatique : si le fournisseur choisi échoue, Kompyle réessaie avec vos <b>autres clés gratuites</b>. Désactivé par défaut.", "en": "In <b>API keys</b>, turn on automatic fallback: if the chosen provider fails, Kompyle retries with your <b>other free keys</b>. Off by default." }
+        },
+        {
+          "id": "free-models-2026-11",
+          "title": { "fr": "Modèles IA gratuits à jour", "en": "Up-to-date free AI models" },
+          "body": { "fr": "Nouveaux modèles gratuits : <b>Gemini 3.8 Flash</b> (par défaut), <b>Gemini 4 Hydrogen</b>, <b>Qwen 3.8</b> sur Groq, <b>Nemotron 3 Ultra</b>, <b>Kimi K3.1 Pro</b> et <b>Mistral Large 4</b> sur NVIDIA. Les modèles qui ne sont plus gratuits ont été retirés.", "en": "New free models: <b>Gemini 3.8 Flash</b> (default), <b>Gemini 4 Hydrogen</b>, <b>Qwen 3.8</b> on Groq, <b>Nemotron 3 Ultra</b>, <b>Kimi K3.1 Pro</b> and <b>Mistral Large 4</b> on NVIDIA. Models that are no longer free were removed." }
+        },
+        {
+          "id": "letter-export-formats", "target": "letter-tab",
+          "title": { "fr": "Lettre en PDF, Word ou texte", "en": "Letter as PDF, Word or text" },
+          "body": { "fr": "Dans l’onglet Lettre, <b>Exporter</b> propose maintenant <b>PDF</b>, <b>DOCX</b> (modifiable, signature incluse) et <b>TXT</b> (à coller dans un formulaire).", "en": "In the Letter tab, <b>Export</b> now offers <b>PDF</b>, <b>DOCX</b> (editable, signature included) and <b>TXT</b> (to paste into a form)." }
+        },
+        {
+          "id": "letter-layouts", "target": "letter-tab",
+          "title": { "fr": "Trois compositions de lettre", "en": "Three letter layouts" },
+          "body": { "fr": "Dans l’éditeur de lettre, choisissez Correspondance, Tribune ou Folio. L’aperçu et le PDF reprennent la composition choisie.", "en": "Select Correspondance, Tribune or Folio in the letter editor. Preview and export your chosen layout." }
+        },
+        {
+          "id": "pdf-pagination",
+          "target": "export",
+          "title": { "fr": "Choisir avant l’export multipage", "en": "Review multi-page exports" },
+          "body": { "fr": "Si votre PDF dépasse une page, choisissez de le télécharger ou de revenir modifier le CV.", "en": "When your PDF exceeds one page, choose to download it or return to editing." }
+        },
+        {
+          "id": "ats-collection",
+          "target": "cv-controls",
+          "title": {
+            "fr": "Sillage, Aurore et Atlas",
+            "en": "Sillage, Aurore and Atlas"
+          },
+          "body": {
+            "fr": "Ouvrez le sélecteur de modèle et choisissez une présentation pour votre parcours. Sur un ancien CV, vérifiez l’aperçu avant de confirmer.",
+            "en": "Open the template picker and choose a design for your experience. For older résumés, review the preview before applying."
+          }
+        }
+      ]
+    },
+    {
       "version": "0.2.3",
       "date": "2026-11-16",
       "type": "fix",

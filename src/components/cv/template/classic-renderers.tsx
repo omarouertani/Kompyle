@@ -60,6 +60,7 @@ export const renderContact: SectionRenderer = (data, styles, originalData, part)
 
 export const renderSkills: SectionRenderer = (data, styles, originalData, part, itemIndex) => {
   const { skills } = data;
+  if (!skills.length) return null;
   const mode = data.layout?.theme?.skillMode ?? "text";
 
   // Items d'un groupe selon le mode choisi (texte brut, tags ou barres).
@@ -135,6 +136,7 @@ export const renderSkills: SectionRenderer = (data, styles, originalData, part, 
 
 export const renderLanguages: SectionRenderer = (data, styles, originalData, part) => {
   const { spokenLanguages } = data;
+  if (!spokenLanguages.length) return null;
   const showTitle = !part || part === "title";
   const showContent = !part || part === "content";
   return (
@@ -155,6 +157,7 @@ export const renderLanguages: SectionRenderer = (data, styles, originalData, par
 
 export const renderEducation: SectionRenderer = (data, styles, originalData, part, itemIndex) => {
   const { education } = data;
+  if (!education.length) return null;
   if (part === "title") {
     return <RichText style={styles.h2} value={sectionTitle(data, "education")} />;
   }
@@ -199,6 +202,7 @@ export const renderEducation: SectionRenderer = (data, styles, originalData, par
 };
 
 export const renderSummary: SectionRenderer = (data, styles, originalData, part) => {
+  if (!data.personalInfo.summary) return null;
   const { personalInfo } = data;
   const showTitle = !part || part === "title";
   const showContent = !part || part === "content";
@@ -218,6 +222,7 @@ export const renderSummary: SectionRenderer = (data, styles, originalData, part)
 
 export const renderExperience: SectionRenderer = (data, styles, originalData, part, itemIndex) => {
   const { experiences } = data;
+  if (!experiences.length) return null;
   if (part === "title") {
     return <RichText style={styles.h2} value={sectionTitle(data, "experience")} />;
   }
@@ -395,15 +400,7 @@ export const renderCertifications: SectionRenderer = (data, styles, originalData
   return (
     <>
       {showTitle && <RichText style={styles.h2} value={sectionTitle(data, "certifications")} />}
-      {showContent && (
-        <View style={styles.sideBlock}>
-          {personalInfo.certifications.split(",").map((cert, i) => (
-            <Text key={i} style={styles.sideBlockText}>
-              {cert.trim()}
-            </Text>
-          ))}
-        </View>
-      )}
+      {showContent && <RichText style={styles.sideBlockText} value={personalInfo.certifications} />}
     </>
   );
 };
@@ -416,15 +413,7 @@ export const renderInterests: SectionRenderer = (data, styles, originalData, par
   return (
     <>
       {showTitle && <RichText style={styles.h2} value={sectionTitle(data, "interests")} />}
-      {showContent && (
-        <View style={styles.sideBlock}>
-          {personalInfo.interests.split(/[·,]/).map((interest, i) => (
-            <Text key={i} style={styles.sideBlockText}>
-              • {interest.trim()}
-            </Text>
-          ))}
-        </View>
-      )}
+      {showContent && <RichText style={styles.sideBlockText} value={personalInfo.interests} />}
     </>
   );
 };
@@ -444,9 +433,13 @@ export const SECTION_RENDERERS: Record<string, SectionRenderer> = {
 
 // Rend une colonne (liste d'IDs de sections), en gérant la marge du dernier élément.
 export const renderColumn = (ids: string[], data: CVData, styles: ClassicStyles, originalData?: CVData) => {
-  const known = ids.filter((id) => SECTION_RENDERERS[id]);
+  const known = ids.filter((id) => SECTION_RENDERERS[id] || id.startsWith("custom_"));
   return known.map((id, i) => {
-    const rendered = SECTION_RENDERERS[id](data, styles, originalData);
+    const custom = data.customSections?.find(section => id === `custom_${section.id}`);
+    const rendered = custom ? <>
+      <RichText style={styles.h2} value={custom.title} />
+      <RichText style={styles.summary} value={custom.content} />
+    </> : SECTION_RENDERERS[id]?.(data, styles, originalData);
     if (!rendered) return null;
     return (
       <View key={id} style={i === known.length - 1 ? styles.sectionLast : styles.section}>

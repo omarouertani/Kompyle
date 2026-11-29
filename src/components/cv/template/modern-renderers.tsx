@@ -169,16 +169,7 @@ export const renderCertifications: SectionRenderer = (data, isSidebar, styles, o
   return (
     <>
       {showTitle && <RichText style={h2Style} value={sectionTitle(data, "certifications")} />}
-      {showContent && (
-        <View>
-          {personalInfo.certifications.split(",").map((cert, i) => (
-            <View key={i} style={styles.langItem}>
-              <View style={styles.langDot} />
-              <Text style={styles.langText}>{cert.trim()}</Text>
-            </View>
-          ))}
-        </View>
-      )}
+      {showContent && <RichText style={styles.langText} value={personalInfo.certifications} />}
     </>
   );
 };
@@ -187,22 +178,13 @@ export const renderInterests: SectionRenderer = (data, isSidebar, styles, origin
   const { personalInfo } = data;
   if (!personalInfo.interests) return null;
   const h2Style = isSidebar ? styles.h2Sidebar : styles.h2Main;
-  const items = personalInfo.interests.split(/[·,]/).map(x => x.trim()).filter(Boolean);
   const showTitle = !part || part === "title";
   const showContent = !part || part === "content";
 
   return (
     <>
       {showTitle && <RichText style={h2Style} value={sectionTitle(data, "interests")} />}
-      {showContent && (
-        <View style={styles.skillsContainer}>
-          {items.map((item, i) => (
-            <View key={i} style={styles.skillTag}>
-              <Text style={styles.skillTagText}>{item}</Text>
-            </View>
-          ))}
-        </View>
-      )}
+      {showContent && <RichText style={styles.langText} value={personalInfo.interests} />}
     </>
   );
 };

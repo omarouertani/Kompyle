@@ -5,6 +5,7 @@ import type { AIProvider } from "@/types/cv";
 import type { ProviderFailure } from "@/lib/ai-orchestrator";
 import { ExtractError, extractCvText, finalizeText, type ImportFileKind } from "@/lib/cv-import/extract-text";
 import type { ImportCVResponse } from "@/lib/cv-import/schema";
+import { aiBackups } from "@/lib/ai-fallback";
 
 /**
  * États de l'import :
@@ -90,9 +91,12 @@ export function useCVImport({ provider, model, apiKey }: UseCVImportDeps) {
     }
   }, []);
 
-  const analyze = useCallback(async () => {
+  /** Analyse avec le provider choisi, ou avec un autre (bouton « Réessayer avec… »,
+   *  choix explicite de l'utilisateur après un échec). */
+  const analyze = useCallback(async (override?: { provider: AIProvider; model: string; apiKey: string }) => {
     if (!source) return;
-    if (!apiKey?.trim()) {
+    const use = override ?? { provider, model, apiKey };
+    if (!use.apiKey?.trim()) {
       setError({ code: "missing_key" });
       return;
     }
@@ -104,7 +108,7 @@ export function useCVImport({ provider, model, apiKey }: UseCVImportDeps) {
       const res = await fetch("/api/import-cv", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: source.text, provider, model, apiKey }),
+        body: JSON.stringify({ text: source.text, provider: use.provider, model: use.model, apiKey: use.apiKey, backups: aiBackups(use.provider) }),
         signal: controller.signal,
       });
       const data = await res.json().catch(() => ({}));

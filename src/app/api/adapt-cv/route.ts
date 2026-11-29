@@ -3,7 +3,7 @@ import type { AdaptCVRequest, AdaptCVResponse, CVData } from "@/types/cv";
 import { z } from "zod";
 import { resumeSchema, formatZodIssues } from "@/schemas/resumeSchema";
 import { extractAndValidate } from "@/utils/ai-helpers";
-import { callWithFallback, AllProvidersFailedError, providerForModel } from "@/lib/ai-orchestrator";
+import { callWithFallback, AllProvidersFailedError, providerForModel, readBackups } from "@/lib/ai-orchestrator";
 import { checkRateLimit } from "@/lib/rate-limiter";
 import { SECTION_LABELS_EN } from "@/lib/cv-layout";
 import { describeExperienceForPrompt } from "@/lib/cv-analysis";
@@ -151,6 +151,8 @@ export async function POST(request: NextRequest) {
     const body = (await request.json()) as AdaptCVRequest;
     const { jobDescription, cvData, model, apiKey } = body;
     const provider = body.provider ?? providerForModel(model ?? "");
+    // Autres clés gratuites de l'utilisateur, si le secours est activé (opt-in).
+    const backups = readBackups(body);
 
     if (!jobDescription || typeof jobDescription !== "string" || jobDescription.trim().length < 20) {
       return Response.json(
@@ -204,7 +206,7 @@ ${JSON.stringify(cvForAi)}
     // Call the selected provider/model (OpenRouter falls back across free models)
     let result;
     try {
-      result = await callWithFallback(SYSTEM_PROMPT, userPrompt, { provider, model, apiKey });
+      result = await callWithFallback(SYSTEM_PROMPT, userPrompt, { provider, model, apiKey, backups });
     } catch (err) {
       console.error("All AI models failed (adapt-cv).");
       if (err instanceof AllProvidersFailedError) {
@@ -239,7 +241,7 @@ ${JSON.stringify(cvForAi)}
       console.warn("Adapted CV failed validation, retrying with self-correction...", issues);
       try {
         const correctionPrompt = buildCorrectionPrompt(userPrompt, issues);
-        const retryResult = await callWithFallback(SYSTEM_PROMPT, correctionPrompt, { provider, model: usedModel, apiKey });
+        const retryResult = await callWithFallback(SYSTEM_PROMPT, correctionPrompt, { provider, model: usedModel, apiKey, backups });
         validation = extractAndValidate(retryResult.text, resumeSchema, cvForAi);
         lengthIssues = validation.success ? arrayLengthIssues(validation.data, cvData) : [];
       } catch (retryError) {

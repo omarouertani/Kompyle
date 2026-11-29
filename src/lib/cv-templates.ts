@@ -28,7 +28,20 @@ export interface TemplateDef {
   applyThemeOnSwitch: boolean;
 }
 
+export const DEFAULT_TEMPLATE = "sillage";
+
 export const TEMPLATES: readonly TemplateDef[] = [
+  { id: DEFAULT_TEMPLATE, engine: "canadian", applyThemeOnSwitch: true,
+    theme: { primaryColor: "#203d63", fontFamily: "lato", skillMode: "text", sectionMargin: 12 } },
+  { id: "aurore", engine: "canadian", applyThemeOnSwitch: true,
+    theme: { primaryColor: "#195746", fontFamily: "sans", skillMode: "text", sectionMargin: 15 } },
+  { id: "atlas", engine: "canadian", applyThemeOnSwitch: true,
+    theme: { primaryColor: "#473344", fontFamily: "merriweather", skillMode: "text", sectionMargin: 9 } },
+];
+
+export const isCollectionTemplate = (id: string) => TEMPLATES.some(template => template.id === id);
+
+const legacyTemplates: readonly TemplateDef[] = [
   { id: "default", engine: "classic", theme: {}, applyThemeOnSwitch: false },
   {
     id: "modern",
@@ -91,13 +104,13 @@ export const TEMPLATES: readonly TemplateDef[] = [
   },
 ];
 
-const BY_ID = new Map(TEMPLATES.map((t) => [t.id, t]));
+const BY_ID = new Map([...legacyTemplates, ...TEMPLATES].map((t) => [t.id, t]));
 
 /** Modèle d'un identifiant enregistré. "chaima" est l'ancien nom de "modern" ;
  *  un identifiant inconnu retombe sur le modèle par défaut. */
 export function getTemplateDef(id?: string | null): TemplateDef {
   const key = id === "chaima" ? "modern" : id || "default";
-  return BY_ID.get(key) ?? TEMPLATES[0];
+  return BY_ID.get(key) ?? legacyTemplates[0];
 }
 
 export const getTemplateEngine = (id?: string | null): TemplateEngine => getTemplateDef(id).engine;

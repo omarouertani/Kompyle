@@ -5,7 +5,7 @@ import { PT_TO_PX, SELECTION_COLOR } from "../cv-canvas-primitives";
 import type { SnapGuide } from "./snap";
 
 /** Couleur des cotes de distance (rose, comme Figma) — distincte des lignes
- *  d'alignement (indigo) pour les différencier d'un coup d'œil. */
+ *  d'alignement (couleur du thème) pour les différencier d'un coup d'œil. */
 const DISTANCE_COLOR = "#f43f5e";
 
 const px = (pt: number) => pt * PT_TO_PX;

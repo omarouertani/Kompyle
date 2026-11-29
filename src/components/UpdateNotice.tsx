@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { ArrowUpCircle, Check, Copy, ExternalLink } from "lucide-react";
+import { ArrowUpCircle, Check, Copy, ExternalLink } from "@/components/icons";
 import { useDismiss } from "@/hooks/use-dismiss";
 import { pickLocale } from "@/lib/release";
 import { cn } from "@/lib/utils";

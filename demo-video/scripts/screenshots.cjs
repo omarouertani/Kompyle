@@ -65,8 +65,25 @@ async function open(browser, scheme, { tour = false, update = false } = {}) {
 async function adapt(page) {
   await page.locator('[data-tour=composer] textarea').click();
   await page.keyboard.insertText(offer);
-  await page.getByRole('button', { name: 'Adapt CV' }).click();
-  await page.getByText('Your CV has been adapted').first().waitFor();
+  // Le bouton s'élargit au survol (libellé révélé) : un clic pendant l'animation
+  // peut ne rien déclencher. On reclique tant que la demande n'apparaît pas.
+  const adaptBtn = page.getByRole('button', { name: 'Adapt CV' });
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await adaptBtn.hover();
+    await page.waitForTimeout(450);
+    await adaptBtn.click();
+    try {
+      await page.getByText('Adapt my CV to this job offer').first().waitFor({ timeout: 4000 });
+      break;
+    } catch { /* pas encore parti : nouvel essai */ }
+  }
+  try {
+    await page.getByText('Your CV has been adapted').first().waitFor();
+  } catch (err) {
+    // Capture de l'état réel pour comprendre l'échec (out/ n'est pas versionné).
+    await page.screenshot({ path: path.join(TMP, 'adapt-failed.png') });
+    throw err;
+  }
   await page.mouse.move(VIEW.width - 5, VIEW.height / 2);
   await page.waitForTimeout(5500); // let the toast leave
 }

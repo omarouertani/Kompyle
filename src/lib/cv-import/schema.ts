@@ -76,7 +76,9 @@ export type ImportWarning =
   | "no_experience"
   | "no_education"
   | "no_skills"
-  | "experience_dates";
+  | "experience_dates"
+  /** Des lignes du CV source n'ont été reprises nulle part : à vérifier. */
+  | "partial";
 
 /** Garde-fous de volume : au-delà, c'est du bruit (texte mal découpé). */
 const MAX_ITEMS = 40;

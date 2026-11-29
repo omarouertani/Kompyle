@@ -103,7 +103,7 @@ export default async function LocaleLayout({
       ].join(" ")}
       suppressHydrationWarning
     >
-      <body className={inter.className} suppressHydrationWarning>
+      <body className="font-sans antialiased" suppressHydrationWarning>
         <NextIntlClientProvider messages={messages}>
           <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
             <TooltipProvider>

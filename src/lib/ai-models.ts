@@ -7,9 +7,14 @@ import type { AIProvider } from "@/types/cv";
 // BYOK : Google Gemini, Groq, OpenRouter (`:free`) et NVIDIA NIM ont une offre
 // GRATUITE avec une clé personnelle ; Anthropic et OpenAI sont PAYANTS.
 //
-// Ids vérifiés le 2026-11-11 (doc officielle de chaque provider + endpoints
-// publics OpenRouter / NVIDIA). Les modèles gratuits changent vite : tout est
-// centralisé ici → un seul fichier à ajuster.
+// Ids vérifiés le 2026-11-29 : tarifs Google AI Studio (colonne « Free tier »
+// = « Free of charge »), pages Models / Deprecations / Rate limits de Groq,
+// endpoints publics https://openrouter.ai/api/v1/models (prix 0) et
+// https://integrate.api.nvidia.com/v1/models. Les modèles gratuits changent
+// vite : tout est centralisé ici → un seul fichier à ajuster.
+// Retirés ce jour : Groq llama-3.3-70b-versatile (arrêté le 2026-08-16 pour les
+// comptes gratuits) ; NVIDIA nemotron-3-super-120b-a12b, deepseek-v4.1-flash et
+// kimi-k2.6 (absents du catalogue NVIDIA).
 //
 // ⚠️ Un id de modèle doit être UNIQUE tous providers confondus : le provider
 // est déduit de l'id (`providerForModel`) et l'id sert de valeur au sélecteur.
@@ -23,14 +28,18 @@ export interface OpenRouterModel {
 /** Modèles proposés par provider (ordre = priorité d'affichage ET de secours). */
 export const MODELS_BY_PROVIDER: Record<AIProvider, OpenRouterModel[]> = {
   google: [
-    { model: "gemini-3.6-flash", name: "Gemini 3.6 Flash" },
+    // Le Flash le plus capable, gratuit (clé AI Studio).
     { model: "gemini-3.8-flash", name: "Gemini 3.8 Flash" },
+    // Seul modèle Gemini 4 avec une offre gratuite (contexte 1M).
+    { model: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" },
+    { model: "gemini-3.6-flash", name: "Gemini 3.6 Flash" },
     { model: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash-Lite" },
     { model: "gemini-3.1-flash-lite", name: "Gemini 3.1 Flash-Lite" },
   ],
   groq: [
     { model: "openai/gpt-oss-120b", name: "GPT-OSS 120B" },
-    { model: "llama-3.3-70b-versatile", name: "Llama 3.3 70B" },
+    // Remplaçant de Llama 3.3 70B selon Groq (modèle « preview »).
+    { model: "qwen/qwen3.8-27b", name: "Qwen 3.8 27B" },
     { model: "openai/gpt-oss-20b", name: "GPT-OSS 20B" },
   ],
   openrouter: [
@@ -38,14 +47,18 @@ export const MODELS_BY_PROVIDER: Record<AIProvider, OpenRouterModel[]> = {
     { model: "nvidia/nemotron-3.5-super-vl:free", name: "Nemotron 3.5 Super" },
     { model: "google/gemma-4-31b-it:free", name: "Gemma 4 31B" },
     { model: "baidu/ernie-5.5-flash-preview:free", name: "ERNIE 5.5 Flash" },
+    // Le plus gros modèle gratuit d'OpenRouter (550B, contexte 1M). Pas de mode
+    // JSON annoncé : l'appel est refait sans `response_format` si besoin.
+    { model: "nvidia/nemotron-3-ultra-550b-a55b:free", name: "Nemotron 3 Ultra 550B" },
     // Routeur OpenRouter : choisit un modèle gratuit disponible (filet de sécurité).
     { model: "openrouter/free", name: "OpenRouter Auto" },
   ],
   nvidia: [
-    { model: "nvidia/nemotron-3-super-120b-a12b", name: "Nemotron 3 Super 120B" },
-    { model: "deepseek-ai/deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash" },
+    { model: "nvidia/nemotron-3-ultra-550b-a55b", name: "Nemotron 3 Ultra 550B" },
+    { model: "moonshotai/kimi-k3.1-pro", name: "Kimi K3.1 Pro" },
+    { model: "mistralai/mistral-large-4-1t-a52b", name: "Mistral Large 4" },
+    { model: "nvidia/nemotron-3.5-super-vl-120b-a12b", name: "Nemotron 3.5 Super 120B" },
     { model: "z-ai/glm-5.3-flash", name: "GLM 5.3 Flash" },
-    { model: "moonshotai/kimi-k2.6", name: "Kimi K2.6" },
   ],
   anthropic: [
     { model: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
@@ -86,7 +99,7 @@ const ALL_MODELS: { provider: AIProvider; model: string; name: string }[] = PROV
 );
 
 /** Modèle utilisé par défaut quand l'utilisateur n'en sélectionne aucun. */
-export const DEFAULT_MODEL = "gemini-3.6-flash";
+export const DEFAULT_MODEL = "gemini-3.8-flash";
 
 /** Premier modèle du catalogue d'un provider (modèle par défaut du provider). */
 export function defaultModelFor(provider: AIProvider): string {
@@ -103,7 +116,7 @@ export const FALLBACK_MODELS: Record<AIProvider, string[]> = {
   google: MODELS_BY_PROVIDER.google.map((m) => m.model),
   groq: MODELS_BY_PROVIDER.groq.map((m) => m.model),
   openrouter: MODELS_BY_PROVIDER.openrouter.map((m) => m.model),
-  nvidia: ["nvidia/nemotron-3-super-120b-a12b", "deepseek-ai/deepseek-v4.1-flash", "z-ai/glm-5.3-flash"],
+  nvidia: MODELS_BY_PROVIDER.nvidia.map((m) => m.model),
   anthropic: [],
   openai: [],
 };

@@ -98,7 +98,7 @@ Your profiles are kept (they live in the `pgdata` volume). After the update, a s
 - **Refine in one sentence**: after a result, ask for changes ("shorten the summary", "highlight React") or click a **suggestion**. Changes apply to the version shown, without creating a copy.
 - **Compare** an adapted CV with the original and switch between versions; each job offer gets its own version.
 - **Guardrails**: emails, phone numbers, dates, locations and skill levels are locked and re-imposed after the AI answers, and **the number of years of experience written in your CV can never be changed** by the AI.
-- **Robust with free models**: partial answers are completed from your CV instead of failing, prompts are compact enough for small free quotas, and every AI call has a timeout (90 s) with automatic fallback to another model of the same provider.
+- **Robust with free models**: partial answers are completed from your CV instead of failing, prompts are compact enough for small free quotas, and every AI call has a timeout (90 s) with automatic fallback to another model of the same provider. A model that just failed (retired, rate-limited, down) is tried last for a while. If you save several free keys, you can **opt in** to retrying with your other free providers when the chosen one fails (never a paid provider).
 
 ### Edit everything on the page
 - **Free-form canvas** that maps one-to-one to the PDF: click any text to type, drag, resize and align blocks with snapping guides, multi-select (lasso, <kbd>Shift</kbd>-click), zoom and pan.
@@ -107,7 +107,9 @@ Your profiles are kept (they live in the `pgdata` volume). After the update, a s
 - **Photo, languages and contact fields** are edited on the canvas too (change / crop / remove the photo, add a language, add a portfolio or date of birth).
 - **Rich text** (Tiptap): bold, italic, underline, lists, links, alignment, fonts and sizes, highlight, line and letter spacing.
 - **Theme panel**: palettes, colors, fonts, sizes, spacing, skill style (text, tags, 1–5 bars) and photo frame.
-- **7 templates** (Without photo, With photo, Canadian, Elegant, Minimal, Creative, Executive), **A4 or US Letter**, multi-page layout, **undo / redo**.
+- **Compact, collapsible toolbar**: it folds into an *Editing tools* strip to leave room for the CV, opens when you hover it (or reach it with the keyboard), stays open while one of its menus is open, and can be **pinned** to keep it visible.
+- **Cover letter designs** include Correspondance, Tribune and Folio, with matching editable and PDF layouts.
+- **Three single-column templates**: Sillage for general applications, Aurore for early careers, and Atlas for experienced candidates. Existing profiles retain their original template and can preview a conversion. Multi-page PDF downloads show the actual page count and let you return to editing before saving. Supports **A4 or US Letter**, multi-page layout, **undo / redo**.
 
 ### Bilingual CV (French / English)
 - The interface **and** the CV follow the language you pick. Section titles and labels printed in the CV ("Experience" / "Expériences professionnelles"…) come from translation files, in the **CV's own language**; your own renamed titles are kept.
@@ -117,11 +119,14 @@ Your profiles are kept (they live in the `pgdata` volume). After the update, a s
 ### Import your existing CV
 - Drop a **PDF** (with text), **DOCX** or **TXT** file, or paste the text.
 - The text is extracted **in your browser**; it is only sent to the AI provider you selected, which structures it. The result is validated (Zod) and shown on a **review screen** before it replaces the sample data. You can cancel at any time, and a replacement can be undone with <kbd>Ctrl</kbd>+<kbd>Z</kbd>.
+- **Accurate extraction**: two-column PDFs are read column by column (no mixed lines), the URLs behind clickable links (LinkedIn, GitHub, portfolio) are kept, contact details the AI missed are recovered from the text, sections such as *Languages*, *Certifications* or *Interests* are placed in the template's own sections, and if lines of your CV are missing from the result, the AI is asked once more to place them.
+- If the analysis fails, you can retry with another provider you have a key for, in one click.
 - Scanned PDFs (images) have no text: export them to DOCX, or paste the text.
 
 ### Cover letter
 - Generated from the job offer and your CV, then **edited directly on its page**: recipient, date, subject, paragraphs (add / remove), sign-off.
-- **Classic** or **Modern** template, your **signature** image, and the colors and font of your CV. Download as PDF.
+- **Correspondance**, **Tribune** or **Folio** layout, your **signature** image, and the colors and font of your CV.
+- Export as **PDF**, **DOCX** (editable, signature included, generated in your browser) or **TXT** (to paste into an application form).
 
 ### ATS checker
 - A score from 0 to 100 with sub-scores (keywords, skills, experience, formatting), the **keywords found and missing** from the job posting, a **concrete action plan**, and a one-click adaptation to close the gaps.
@@ -137,7 +142,8 @@ Your profiles are kept (they live in the `pgdata` volume). After the update, a s
 ### Guided tour and updates
 - A **guided tour** introduces the whole app on the first visit; replay it anytime with the **?** button in the header.
 - Self-hosted instances show an **"Update available"** badge with the release notes and the command to run (see [Updating](#updating)). After an update, a short **"What's new"** tour shows only the new features.
-- **Light and dark** themes; menus, dialogs and scrollbars follow the app theme, and every menu closes when you click elsewhere or press <kbd>Esc</kbd>.
+- **Light and dark** themes (the [tweakcn](https://tweakcn.com/) *Claude* palette); menus, dialogs, scrollbars and the canvas selection follow the app theme, and every menu closes when you click elsewhere or press <kbd>Esc</kbd>.
+- A consistent interface: underlined tabs, segmented switches, outlined actions, and **animated icons** ([lucide-animated](https://lucide-animated.com/)) that move when you hover their button.
 
 ---
 
@@ -185,7 +191,7 @@ Free tiers have rate and daily limits. When one is reached, Kompyle shows a clea
 
 ## Privacy
 
-- **Your CV text is only sent to the AI provider you choose**, when you click an AI action (adapt, refine, import, cover letter, ATS check). Kompyle never sends it to another provider on its own, and there is no analytics or tracking.
+- **Your CV text is only sent to the AI provider you choose**, when you click an AI action (adapt, refine, import, cover letter, ATS check). Kompyle never sends it to another provider on its own (unless you turn on *Automatic fallback to my other free keys* in **API keys**), and there is no analytics or tracking.
 - **File extraction is local**: PDF, DOCX and TXT files are read in your browser and are never uploaded as files.
 - **API keys stay in your browser** (`localStorage`). They travel only in the request to Kompyle's own API routes, which forward them to the provider's official endpoint, and are never stored server-side.
 - **Profiles are stored in your own PostgreSQL**: the one running next to the app in Docker, or yours.
@@ -221,6 +227,11 @@ Without PostgreSQL the app still starts: only saving profiles is unavailable.
 | `npm run lint` | ESLint |
 | `npm run db:up` / `db:down` | Start / stop the PostgreSQL container (`docker compose up -d db`) |
 | `npm run db:seed` | Insert the fictional sample profile ([`scripts/seed_profiles.sql`](scripts/seed_profiles.sql)) |
+| `npm run ats:check` | Verify PDF and Word text extraction for all three templates in French and English |
+| `npm run letter:check` | Verify the cover letter PDF, DOCX and TXT exports for the three layouts |
+| `npm run import:check` | Verify CV import without AI: two-column PDF reading, link URLs, contact recovery, section mapping, missing-line detection |
+| `npm run ai:fallback-check` | Verify the AI fallback logic with a simulated network (no keys needed) |
+| `npm run models:check` | Verify that every free AI model in `src/lib/ai-models.ts` still exists and is still free (OpenRouter, NVIDIA; Gemini and Groq when `GEMINI_API_KEY` / `GROQ_API_KEY` are set) |
 | `npm run release:check` | Validate [`release.json`](release.json) (versions, FR/EN texts, tour targets) before publishing |
 
 Type-check with `npx tsc --noEmit`.
@@ -266,6 +277,7 @@ src/
 │  ├─ cv/                  Canvas editor, templates (PDF), import, ATS, cover letter editor
 │  ├─ ai-elements/         Chat building blocks of the AI panel (conversation, message, suggestion)
 │  ├─ ai/                  Model picker
+│  ├─ icons/               App icons: lucide-animated components + generated index (one import point)
 │  ├─ OnboardingTour.tsx   Guided tour and "What's new" tour (Driver.js)
 │  ├─ UpdateNotice.tsx     "Update available" badge
 │  └─ ui/                  shadcn/ui primitives
@@ -275,7 +287,9 @@ src/
 ├─ schemas/                Zod schemas for CV, cover letter and ATS results
 └─ hooks/                  Profile manager, AI submission, outside-click dismiss
 messages/                  en.json / fr.json (UI, CV labels, guided tour)
-scripts/                   init.sql (schema), seed_profiles.sql, seed.ts, check-release.mjs
+scripts/                   init.sql (schema), seed_profiles.sql, seed.ts, check-release.mjs,
+                           animated-icons.mjs (add / sync animated icons), check-*.ts (export,
+                           import, letter, AI fallback and model checks)
 demo-video/                Reproducible README screenshots and demo video (Playwright + ffmpeg)
 release.json               Versions, release notes and features shown in the tours
 ```
@@ -289,6 +303,7 @@ The CV data and its layout are stored separately (JSON in PostgreSQL), so the sa
 | UI | [Tailwind CSS v4](https://tailwindcss.com/), [shadcn/ui](https://ui.shadcn.com/), Radix UI and Base UI |
 | Editor | [Tiptap](https://tiptap.dev/), [dnd-kit](https://dndkit.com/) |
 | Guided tour | [Driver.js](https://driverjs.com/) |
+| Icons | [Lucide](https://lucide.dev/) and [lucide-animated](https://lucide-animated.com/) ([Motion](https://motion.dev/)) |
 | Export | [`@react-pdf/renderer`](https://react-pdf.org/) (PDF), [`docx`](https://docx.js.org/) (Word) |
 | Import | [`unpdf`](https://github.com/unjs/unpdf) (PDF text), DOCX and TXT extraction in the browser |
 | i18n | [`next-intl`](https://next-intl.dev/) |

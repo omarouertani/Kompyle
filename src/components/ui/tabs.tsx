@@ -7,12 +7,14 @@ import { cn } from "@/lib/utils"
 
 const Tabs = TabsPrimitive.Root
 
+/** Onglets « soulignés » : pas de piste grise, ils reposent sur la bordure de
+ *  l'en-tête ; l'onglet actif est marqué par un trait de la couleur de marque. */
 function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.List>) {
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
       className={cn(
-        "inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground",
+        "inline-flex h-full items-stretch justify-start gap-1 text-muted-foreground",
         className
       )}
       {...props}
@@ -25,10 +27,11 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        "inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 hover:text-foreground/80",
-        // Onglet actif : pastille surélevée + accent orange discret (marque) sur
-        // le texte et l'icône, avec un fin liseré primary.
-        "data-[state=active]:bg-background data-[state=active]:text-primary data-[state=active]:shadow-sm data-[state=active]:ring-1 data-[state=active]:ring-primary/15",
+        "relative inline-flex min-w-0 items-center justify-center whitespace-nowrap rounded-t-md px-2.5 sm:px-3.5 text-xs sm:text-sm font-medium transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
+        // Trait sous l'onglet : invisible au repos, discret au survol, couleur
+        // de la marque quand l'onglet est actif.
+        "after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-transparent after:transition-colors hover:after:bg-border",
+        "data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=active]:after:bg-primary",
         className
       )}
       {...props}

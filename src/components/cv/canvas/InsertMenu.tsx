@@ -3,7 +3,7 @@
 import React, { useRef, useState } from "react";
 import { useDismiss } from "@/hooks/use-dismiss";
 import { useTranslations } from "next-intl";
-import { Plus, Type, Minus, Square, Circle, ImagePlus, Shapes, ChevronLeft, Icon } from "lucide-react";
+import { Plus, Type, Minus, Square, Circle, ImagePlus, Shapes, ChevronLeft, Icon } from "@/components/icons";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { toolbarPill } from "./toolbar-styles";
@@ -80,7 +80,7 @@ export function InsertMenu({ onInsert }: { onInsert: InsertHandler }) {
   useDismiss(open, () => setOpenState(false), ref);
 
   return (
-    <div className="relative" ref={ref}>
+    <div className="relative shrink-0" ref={ref}>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}

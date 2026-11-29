@@ -5,6 +5,7 @@ import type { CVData } from "@/types/cv";
 interface CVTemplateCanadianProps {
   data: CVData;
   originalData?: CVData;
+  collection?: boolean;
 }
 
 /**
@@ -20,8 +21,8 @@ interface CVTemplateCanadianProps {
  * l'en-tête de coordonnées sont pilotés par `canadianLayout()` et la branche
  * canadienne de `CVTemplate`.
  */
-const CVTemplateCanadian: React.FC<CVTemplateCanadianProps> = ({ data, originalData }) => (
-  <CVTemplate data={data} originalData={originalData} variant="canadian" />
+const CVTemplateCanadian: React.FC<CVTemplateCanadianProps> = ({ data, originalData, collection }) => (
+  <CVTemplate data={data} originalData={originalData} collection={collection} variant="canadian" />
 );
 
 export default CVTemplateCanadian;

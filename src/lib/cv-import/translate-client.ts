@@ -1,5 +1,6 @@
 import type { AIProvider, CVLang } from "@/types/cv";
 import type { ImportedCV } from "./schema";
+import { aiBackups } from "@/lib/ai-fallback";
 
 interface TranslateDeps {
   provider: AIProvider;
@@ -19,7 +20,7 @@ export async function requestCVTranslation(
     const res = await fetch("/api/translate-cv", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ cv, target, provider, model, apiKey }),
+      body: JSON.stringify({ cv, target, provider, model, apiKey, backups: aiBackups(provider) }),
     });
     if (!res.ok) return null;
     const data = (await res.json()) as { cv?: ImportedCV };

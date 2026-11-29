@@ -11,6 +11,7 @@ import {
 import type { CoverLetterData, CoverLetterTemplateId, CVTheme, PersonalInfo } from "@/types/cv";
 import { resolvePdfFontFamily } from "@/utils/pdf-fonts";
 import { stripHtml, normalizeSpaces } from "@/utils/strip-html";
+import { defaultLetterDate, displayUrl, fillNamePlaceholders, linkHref } from "@/lib/letter-content";
 
 /** Styles matching the CV theme: same font family (registered on demand,
  *  idempotent), text colour, page background and accent colour for the
@@ -23,9 +24,10 @@ import { stripHtml, normalizeSpaces } from "@/utils/strip-html";
  *   - "classic": sender block on the left, thin accent rule underneath.
  *   - "modern": full-width accent header band with the sender in white. */
 function makeStyles(theme: CVTheme | undefined, variant: CoverLetterTemplateId) {
-  const fontFamily = resolvePdfFontFamily(theme?.fontFamily);
+  const fontFamily = resolvePdfFontFamily(variant === "folio" ? "serif" : theme?.fontFamily);
   const textColor = theme?.textColor || "#000000";
   const accentColor = theme?.primaryColor || textColor;
+  const folio = variant === "folio";
   const modern = variant === "modern";
   return StyleSheet.create({
     page: {
@@ -53,7 +55,8 @@ function makeStyles(theme: CVTheme | undefined, variant: CoverLetterTemplateId) 
           marginBottom: 30,
         }
       : {
-          marginBottom: 30,
+          textAlign: folio ? "center" : "left",
+          marginBottom: folio ? 18 : 30,
           paddingBottom: 10,
           borderBottomWidth: 1,
           borderBottomColor: accentColor,
@@ -77,7 +80,7 @@ function makeStyles(theme: CVTheme | undefined, variant: CoverLetterTemplateId) 
 
     /* ---------- Recipient & Date ---------- */
     recipientDateBlock: {
-      flexDirection: "row",
+      flexDirection: modern || folio ? "column" : "row",
       justifyContent: "space-between",
       marginBottom: 30,
     },
@@ -93,12 +96,14 @@ function makeStyles(theme: CVTheme | undefined, variant: CoverLetterTemplateId) 
     },
     dateBlock: {
       flex: 1,
-      alignItems: "flex-end",
+      marginTop: modern || folio ? 8 : 0,
+      alignItems: modern ? "flex-start" : "flex-end",
     },
 
     /* ---------- Subject ---------- */
     subjectBlock: {
       marginBottom: 20,
+      ...(folio ? { paddingVertical: 8, borderTopWidth: 1, borderBottomWidth: 1, borderColor: accentColor } : {}),
     },
     subjectText: {
       fontWeight: "bold",
@@ -156,31 +161,8 @@ interface CoverLetterTemplateProps {
   theme?: CVTheme;
 }
 
-/** Remplace les placeholders de nom laissés par l'IA ("[Votre nom]",
- *  "[Your Name]"…) par le vrai nom issu du CV. */
-const fillNamePlaceholders = (text: string, name: string): string =>
-  name ? text.replace(/\[\s*(votre\s+nom|your\s+name|nom\s+pr[ée]nom|pr[ée]nom\s+nom|name|nom)\s*\]/gi, name) : text;
-
-/** Today's date in the letter's language ("10 novembre 2026", "November 10, 2026"). */
-export function defaultLetterDate(locale = "fr", now = new Date()): string {
-  try {
-    return new Intl.DateTimeFormat(locale, { dateStyle: "long" }).format(now);
-  } catch {
-    return now.toLocaleDateString();
-  }
-}
-
-/** URL shown without protocol / "www." / trailing slash (linkedin.com/in/x). */
-export function displayUrl(url: string): string {
-  return url.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+$/, "");
-}
-
-/** Absolute link target for a profile URL typed without protocol. */
-function linkHref(url: string): string | undefined {
-  if (/^https?:\/\//i.test(url)) return url;
-  if (/^[^\s]+\.[^\s]+$/.test(url)) return `https://${url}`;
-  return undefined;
-}
+// Helpers partagés avec les exports DOCX / texte (src/lib/letter-content.ts).
+export { defaultLetterDate, displayUrl } from "@/lib/letter-content";
 
 /** Only embed data URLs that react-pdf can decode (PNG / JPEG). */
 const isEmbeddableImage = (src?: string): src is string =>
@@ -206,7 +188,7 @@ const CoverLetterTemplate: React.FC<CoverLetterTemplateProps> = ({ data: rawData
   // Les champs de la lettre vont au <Text> brut de react-pdf : on retire
   // l’espace insécable (U+00A0), qui fait planter le rendu PDF.
   const data = normalizeLetter(rawData);
-  const variant: CoverLetterTemplateId = data.template === "modern" ? "modern" : "classic";
+  const variant: CoverLetterTemplateId = data.template ?? "classic";
   const styles = makeStyles(theme, variant);
   // Les champs du CV peuvent porter du HTML inline (mise en forme appliquée sur
   // le canvas). Ce template utilise le <Text> brut de react-pdf (pas la primitive

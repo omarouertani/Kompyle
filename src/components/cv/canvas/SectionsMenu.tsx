@@ -4,7 +4,7 @@ import React, { useRef, useState } from "react";
 import { useDismiss } from "@/hooks/use-dismiss";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
-import { LayoutPanelLeft } from "lucide-react";
+import { LayoutPanelLeft } from "@/components/icons";
 import type { CVData } from "@/types/cv";
 import LayoutManager from "../LayoutManager";
 import { toolbarPill } from "./toolbar-styles";
@@ -34,7 +34,7 @@ export function SectionsMenu({ data, onChange }: { data: CVData; onChange: (data
   useDismiss(open, () => setOpen(false), ref, panelRef);
 
   return (
-    <div className="relative" ref={ref}>
+    <div className="relative shrink-0" ref={ref}>
       <button ref={buttonRef} type="button" onClick={toggle} className={toolbarPill(open)} title={tu("sections")} aria-expanded={open}>
         <LayoutPanelLeft size={10} />
         <span className="hidden sm:inline">{tu("sections")}</span>

@@ -92,7 +92,7 @@ export function ATSResultsView({ report }: ATSResultsViewProps) {
                 <span
                   key={`${kw.term}-${i}`}
                   title={kw.foundInSection}
-                  className="rounded-md bg-muted px-2 py-1 text-xs font-medium text-foreground"
+                  className="rounded-md border border-[color-mix(in_oklab,var(--ats-excellent)_40%,transparent)] px-2 py-1 text-xs font-medium text-foreground"
                 >
                   {kw.term}
                 </span>
@@ -167,7 +167,7 @@ export function ATSResultsView({ report }: ATSResultsViewProps) {
 }
 
 function Panel({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <section className={cn("rounded-xl border border-border bg-card p-5 sm:p-6", className)}>{children}</section>;
+  return <section className={cn("rounded-xl border border-border/70 bg-card p-5 shadow-sm sm:p-6", className)}>{children}</section>;
 }
 
 function PanelHeader({ title, meta }: { title: string; meta?: string }) {

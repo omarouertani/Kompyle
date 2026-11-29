@@ -28,7 +28,11 @@ import {
   Redo2,
   MoreHorizontal,
   Layers,
-} from "lucide-react";
+  Pin,
+  PinOff,
+  SlidersHorizontal,
+} from "@/components/icons";
+import { useToolbarAutoHide } from "./use-toolbar-autohide";
 import type { BlockTextAlign, CVData, CVTheme, CVFontFamily } from "@/types/cv";
 import { FONT_FAMILIES, ThemePanel, fontKeyFromStack } from "./ThemePanel";
 import { InsertMenu, type InsertHandler } from "./InsertMenu";
@@ -85,7 +89,6 @@ interface CanvasToolbarProps {
 
 /** Largeurs (px) de la barre sous lesquelles on compacte / on autorise le retour à la ligne. */
 const TOOLBAR_COMPACT_PX = 1180;
-const TOOLBAR_NARROW_PX = 760;
 
 export const ZOOM_MIN = 0.3;
 export const ZOOM_MAX = 2.5;
@@ -129,6 +132,8 @@ export function CanvasToolbar({
   const t = useTranslations("Canvas");
   const fmt = useCanvasFormat();
   const [showColorDrawer, setShowColorDrawer] = useState(false);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const autoHide = useToolbarAutoHide(toolbarRef, { hold: showColorDrawer });
   // Couleurs récentes / de marque persistées dans le thème (survivent au
   // rechargement et au changement de navigateur, via cv_data JSONB).
   const recentColors = theme.recentColors ?? [];
@@ -244,7 +249,6 @@ export function CanvasToolbar({
     return () => ro.disconnect();
   }, []);
   const compact = rowWidth < TOOLBAR_COMPACT_PX;
-  const narrow = rowWidth < TOOLBAR_NARROW_PX;
 
   // Commandes de vue : en ligne sur une barre large, dans le menu « … » sinon.
   const viewGroups = (
@@ -303,11 +307,49 @@ export function CanvasToolbar({
   return (
     <>
       <div
+        ref={toolbarRef}
         data-canvas-toolbar
         data-tour="canvas-toolbar"
-        className="border-b border-border/45 bg-background/95 backdrop-blur-md z-20 shrink-0 w-full shadow-sm"
+        className="relative z-30 shrink-0 w-full"
+        onMouseEnter={autoHide.onEnter}
+        onMouseLeave={autoHide.onLeave}
+        onFocus={autoHide.onFocus}
+        onBlur={autoHide.onBlur}
       >
-        <div ref={rowRef} className={cn("px-3 py-2 flex items-center gap-2", narrow ? "flex-wrap" : "flex-nowrap")}>
+        {/* Bande repliée : signale la barre et l'ouvre au survol / au focus. */}
+        {!autoHide.pinned && (
+          <button
+            type="button"
+            onClick={autoHide.onEnter}
+            aria-expanded={autoHide.expanded}
+            aria-controls="canvas-toolbar-panel"
+            className="group flex h-7 w-full items-center justify-center border-b border-border/45 bg-background/90 backdrop-blur-md focus-visible:outline-none"
+          >
+            <span
+              className={cn(
+                "flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold transition-colors",
+                "border-border bg-card text-foreground/80 shadow-sm group-hover:border-primary/40 group-hover:text-foreground group-focus-visible:ring-2 group-focus-visible:ring-ring",
+                !autoHide.discovered && "toolbar-hint-pulse border-primary/50 text-primary",
+              )}
+            >
+              <SlidersHorizontal size={11} />
+              {t("toolbar_handle")}
+              <span className="font-normal text-muted-foreground">· {t("toolbar_handle_hint")}</span>
+              <ChevronDown size={11} className={cn("transition-transform", autoHide.expanded && "rotate-180")} />
+            </span>
+          </button>
+        )}
+
+        <div
+          id="canvas-toolbar-panel"
+          aria-hidden={!autoHide.expanded}
+          className={cn(
+            "relative w-full border-b border-border/45 bg-background/95 backdrop-blur-md shadow-sm",
+            !autoHide.pinned && "absolute inset-x-0 top-0 shadow-lg transition-[opacity,transform,visibility] duration-150 ease-out",
+            !autoHide.expanded && "invisible pointer-events-none -translate-y-1 opacity-0",
+          )}
+        >
+        <div ref={rowRef} className="py-1.5 pl-3 pr-10 flex flex-wrap items-center gap-1.5">
           {/* Thème & dimensions (palettes, couleurs, sidebar, compétences,
               tailles). Compact : police/taille restent inline ci-dessous. */}
           <ToolGroup>
@@ -477,8 +519,6 @@ export function CanvasToolbar({
           </ToolGroup>
 
           {/* Push the layout/zoom controls to the right edge */}
-          <div className="flex-1" />
-
           {/* Sur une barre étroite, les commandes de vue (pages, fond, zoom, aide)
               passent dans un menu « … » pour garder une seule ligne. */}
           {compact ? (
@@ -486,6 +526,19 @@ export function CanvasToolbar({
           ) : (
             viewGroups
           )}
+
+        </div>
+          {/* Épingler : garde la barre ouverte en permanence (coin haut-droit,
+              hors du flux pour ne pas créer une ligne de plus). */}
+          <div className="absolute right-2 top-1.5">
+            <ToolButton
+              title={autoHide.pinned ? t("toolbar_unpin") : t("toolbar_pin")}
+              active={autoHide.pinned}
+              onClick={autoHide.togglePinned}
+            >
+              {autoHide.pinned ? <PinOff size={12} /> : <Pin size={12} />}
+            </ToolButton>
+          </div>
         </div>
       </div>
 
@@ -518,7 +571,7 @@ function MoreMenu({ title, children }: { title: string; children: React.ReactNod
         </ToolButton>
       </ToolGroup>
       {open && (
-        <div className="absolute right-0 top-9 z-40 popover-surface motion-pop p-2 flex flex-wrap items-center gap-2 w-max max-w-[min(92vw,420px)]">
+        <div className="absolute right-0 top-8 z-40 popover-surface motion-pop p-2 flex flex-wrap items-center gap-2 w-max max-w-[min(92vw,420px)]">
           {children}
         </div>
       )}
@@ -527,12 +580,12 @@ function MoreMenu({ title, children }: { title: string; children: React.ReactNod
 }
 
 function Divider() {
-  return <div className="w-px h-5 bg-border/60 mx-0.5 shrink-0" />;
+  return <div className="w-px h-4 bg-border/60 mx-0.5 shrink-0" />;
 }
 
 function ToolGroup({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-0.5 bg-muted/60 p-0.5 rounded-lg border border-border/60 shadow-sm h-8 shrink-0">
+    <div className="flex items-center gap-px bg-card p-0.5 rounded-md border border-border shadow-sm h-7 shrink-0">
       {children}
     </div>
   );
@@ -559,14 +612,15 @@ function ToolButton({ children, onClick, active, destructive, disabled, title, c
       // user's selection collapses, leaving the command nothing to act on.
       onMouseDown={(e) => e.preventDefault()}
       title={title}
+      aria-label={title}
       className={cn(
-        "h-7 min-w-[28px] px-1.5 flex items-center justify-center rounded-md transition-colors text-[10px] font-medium",
+        "h-6 min-w-[24px] px-1 flex items-center justify-center rounded transition-colors text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         "disabled:opacity-35 disabled:pointer-events-none",
         active
           ? "bg-card text-primary shadow-sm ring-1 ring-primary/20"
           : destructive
             ? "text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-            : "text-muted-foreground hover:bg-background/80 hover:text-foreground",
+            : "text-foreground/80 hover:bg-muted hover:text-foreground",
         className,
       )}
     >
@@ -627,7 +681,7 @@ function FontFamilyPicker({
         onClick={() => (open ? close() : setOpen(true))}
         onMouseDown={(e) => e.preventDefault()}
         title={t("format_font")}
-        className="h-7 px-2 flex items-center gap-1.5 rounded-md hover:bg-background/80 text-foreground text-[11px] min-w-[88px]"
+        className="h-6 px-1.5 flex items-center gap-1 rounded hover:bg-muted text-foreground text-[11px] min-w-[78px]"
         style={{ fontFamily: stack }}
       >
         <span className="truncate">{label}</span>
@@ -635,7 +689,7 @@ function FontFamilyPicker({
       </button>
       {open && (
         <>
-          <div className="absolute left-0 top-8 z-40 w-48 popover-surface motion-pop p-1">
+          <div className="absolute left-0 top-7 z-40 w-48 popover-surface motion-pop p-1">
             <input
               autoFocus
               type="text"
@@ -703,7 +757,7 @@ function FontSizeStepper({
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commitDraft}
         onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-        className="h-6 w-9 text-center bg-background border border-border/60 rounded text-[11px] font-mono font-semibold text-foreground outline-none focus:ring-2 focus:ring-primary/30"
+        className="h-5 w-8 text-center bg-background border border-border/60 rounded text-[10px] font-mono font-semibold text-foreground outline-none focus:ring-2 focus:ring-primary/30"
       />
       <ToolButton onClick={() => onChange(clamp(Math.floor(size) + 1))} title="+">
         <Plus size={12} />
@@ -724,7 +778,7 @@ function ShortcutsHelpButton() {
       </ToolButton>
       {open && (
         <>
-          <div className="absolute right-0 top-9 z-40 w-72 popover-surface motion-pop p-3 text-[11px] text-foreground/90 leading-relaxed">
+          <div className="absolute right-0 top-8 z-40 w-72 popover-surface motion-pop p-3 text-[11px] text-foreground/90 leading-relaxed">
             <div className="font-semibold text-xs text-foreground mb-1.5">{t("shortcuts_title")}</div>
             <div className="text-muted-foreground">{t("hint")}</div>
           </div>
