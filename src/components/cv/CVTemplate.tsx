@@ -76,12 +76,30 @@ const CVTemplate: React.FC<CVTemplateProps> = ({ data, originalData, variant = "
     if (!portrait || !personalInfo.photo) return null;
     const size = portrait.w ?? 64;
     const frame = photoFrame(layout.theme, size, "#203d63");
-    return <View key="photo" style={{ position: "absolute", left: portrait.x, top: portrait.y,
-      width: size, height: size, borderRadius: frame.radius, borderWidth: frame.borderWidth,
-      borderColor: frame.borderColor, overflow: "hidden" }}>
-      {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt */}
-      <Image src={personalInfo.photo} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-    </View>;
+    const imageSize = size - 2 * frame.borderWidth;
+    return (
+      <View key="photo" style={{
+        position: "absolute",
+        left: portrait.x,
+        top: portrait.y,
+        width: size,
+        height: size,
+        borderRadius: frame.radius,
+        backgroundColor: frame.borderWidth > 0 ? frame.borderColor : undefined,
+      }}>
+        {/* Inset the cropped image so it cannot paint over the frame. */}
+        {/* eslint-disable-next-line jsx-a11y/alt-text -- react-pdf Image has no alt */}
+        {imageSize > 0 && <Image src={personalInfo.photo} style={{
+          position: "absolute",
+          left: frame.borderWidth,
+          top: frame.borderWidth,
+          width: imageSize,
+          height: imageSize,
+          borderRadius: Math.max(0, frame.radius - frame.borderWidth),
+          objectFit: "cover",
+        }} />}
+      </View>
+    );
   };
 
   /** En-tête canadien : ligne de coordonnées minimaliste, sans étiquettes —

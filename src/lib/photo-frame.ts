@@ -18,7 +18,7 @@ export const DEFAULT_PHOTO_BORDER_WIDTH = 1.5;
 export function photoFrame(theme: CVTheme | undefined, sizePt: number, fallbackColor: string): PhotoFrame {
   const shape: PhotoShape = theme?.photoShape ?? "circle";
   const radius = shape === "circle" ? sizePt / 2 : shape === "rounded" ? Math.round(sizePt * 0.16) : 0;
-  const borderWidth = theme?.photoBorderWidth ?? DEFAULT_PHOTO_BORDER_WIDTH;
+  const borderWidth = Math.min(Math.max(0, sizePt / 2), Math.max(0, theme?.photoBorderWidth ?? DEFAULT_PHOTO_BORDER_WIDTH));
   const borderColor = theme?.photoBorderColor || theme?.primaryColor || fallbackColor;
   return { shape, radius, borderWidth, borderColor };
 }
