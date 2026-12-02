@@ -1,0 +1,120 @@
+{
+  "shell": {
+    "failedTitle": "Kompyle could not start",
+    "failedBody": "The internal server does not respond. Details in the log:",
+    "cut": "Cut",
+    "copy": "Copy",
+    "paste": "Paste",
+    "selectAll": "Select all"
+  },
+  "setup": {
+    "languageName": "English",
+    "switchLanguage": "Installer language",
+    "minimize": "Minimize",
+    "close": "Close",
+    "stepWelcome": "Welcome",
+    "stepInstall": "Install",
+    "stepStart": "Get started",
+    "rowFolder": "Location",
+    "rowShortcuts": "Shortcuts",
+    "rowAppLanguage": "App language",
+    "rowSpace": "Disk space",
+    "license": "Free software under the MIT license. Installed for you only, no administrator rights needed.",
+    "licenseMachine": "Free software under the MIT license. Installed for all users: Windows will ask for your permission.",
+    "installTitle": "Your CV, ready for every job.",
+    "installLead": "Build your CV, tailor it to each posting with AI and export it as PDF or Word.",
+    "updateTitle": "A new version of Kompyle.",
+    "updateLead": "Version {from} will be replaced by {to}. Your CVs and settings are kept.",
+    "reinstallTitle": "Repair Kompyle.",
+    "reinstallLead": "This version of Kompyle is already installed. Reinstall it to repair the app; your CVs are kept.",
+    "change": "Change",
+    "startOnly": "Start menu",
+    "startAndDesktop": "Start menu and desktop",
+    "spaceRequired": "{size} required",
+    "spaceRequiredFree": "{size} required, {free} free",
+    "install": "Install",
+    "update": "Update",
+    "reinstall": "Reinstall",
+    "running": "Kompyle is open. Close it to continue.",
+    "closeApp": "Close Kompyle",
+    "noSpace": "There is not enough space on this drive: {size} are needed.",
+    "badDir": "This folder cannot be written to. Choose another one.",
+    "installing": "Installing.",
+    "updating": "Updating.",
+    "prepare": "Preparing",
+    "copy": "Copying files",
+    "finishStep": "Finishing",
+    "startTitle": "Kompyle is ready.",
+    "startLead": "How would you like to start?",
+    "startNote": "Your CVs stay on this computer.",
+    "open": "Open Kompyle",
+    "finish": "Close",
+    "errorTitle": "Installation did not complete.",
+    "errorExit": "The installer stopped with code {code}. Try again, or use the classic installer.",
+    "errorElevation": "The update needs administrator permission, because Kompyle is installed for all users of this computer.",
+    "errorUnexpected": "Something went wrong: {detail}",
+    "retry": "Try again",
+    "classic": "Classic installer",
+    "starts": {
+      "import": [
+        "Import my CV",
+        "Bring in a PDF or Word CV. Kompyle reads it and lays it out for you."
+      ],
+      "ai-keys": [
+        "Add my AI key",
+        "Paste a free Gemini, Groq or OpenRouter key to tailor your CV to each job."
+      ],
+      "tour": [
+        "Explore the sample CV",
+        "A short guided tour of the editor, on Jane Doe's fictional CV."
+      ]
+    },
+    "slides": [
+      [
+        "sparkles",
+        "Tailor your CV to every job",
+        "Paste the posting: AI rewrites your experience for the role, without inventing anything."
+      ],
+      [
+        "scan",
+        "A deterministic ATS engine",
+        "Rules check every requirement of the posting: skills, years of experience, degree, languages, certifications. Same CV, same result."
+      ],
+      [
+        "shield",
+        "Evidence, not guesses",
+        "Each requirement shows the exact excerpt of your CV and the line of the posting. AI only counts when it quotes your CV."
+      ],
+      [
+        "gauge",
+        "A score you can read",
+        "Hybrid score, requirement and keyword coverage, ATS readability: every calculation is shown. Works even without an AI key."
+      ],
+      [
+        "pen",
+        "Edit everything on the page",
+        "Click any text to edit it, move sections around: what you see is exactly the PDF."
+      ],
+      [
+        "letter",
+        "The cover letter follows",
+        "Written from your CV and the posting, ready to adjust and export."
+      ],
+      [
+        "languages",
+        "In French and English",
+        "Your CV exists in both languages. Switch between them in one click."
+      ],
+      [
+        "download",
+        "Export as PDF or Word",
+        "A PDF identical to the preview, or a .docx recruiters can edit."
+      ],
+      [
+        "lock",
+        "Your data stays with you",
+        "Your CVs are saved on this computer, and you use your own AI key."
+      ]
+    ]
+  }
+}

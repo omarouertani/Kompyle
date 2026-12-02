@@ -151,8 +151,31 @@ function FallbackToggle() {
 }
 
 /**
- * Gestion des clés API (BYOK). Bouton-déclencheur + dialog. Les clés sont stockées
- * en localStorage (jamais commitées, envoyées uniquement vers le provider choisi).
+ * Content of the API keys settings (BYOK): one row per provider, the automatic
+ * fallback and the security note. Keys are stored in localStorage (never
+ * committed, sent only to the chosen provider). Used by the Settings window
+ * (AI section) and by ApiKeysDialog.
+ */
+export function ApiKeysPanel() {
+  const t = useTranslations("ApiKeys");
+  return (
+    // data-tour="api-keys": target of the 0.3.0 "What's new" step (release.json).
+    <div data-tour="api-keys" className="flex flex-col gap-4">
+      <RetiredKeysNotice />
+      <div className="flex flex-col gap-4 py-1">
+        {PROVIDERS.map((p) => (
+          <KeyRow key={p} provider={p} />
+        ))}
+      </div>
+      <FallbackToggle />
+      <p className="text-[11px] leading-relaxed text-muted-foreground">{t("security_note")}</p>
+    </div>
+  );
+}
+
+/**
+ * API keys in their own dialog, behind a button (used where Settings is not at
+ * hand, e.g. the CV import when no key is set).
  */
 export function ApiKeysDialog({ className, iconOnly }: { className?: string; iconOnly?: boolean }) {
   const t = useTranslations("ApiKeys");
@@ -196,17 +219,7 @@ export function ApiKeysDialog({ className, iconOnly }: { className?: string; ico
           <AlertDialogDescription>{t("subtitle")}</AlertDialogDescription>
         </AlertDialogHeader>
 
-        <RetiredKeysNotice />
-
-        <div className="flex flex-col gap-4 py-1">
-          {PROVIDERS.map((p) => (
-            <KeyRow key={p} provider={p} />
-          ))}
-        </div>
-
-        <FallbackToggle />
-
-        <p className="text-[11px] leading-relaxed text-muted-foreground">{t("security_note")}</p>
+        <ApiKeysPanel />
 
         <AlertDialogFooter>
           <AlertDialogCancel>{t("done")}</AlertDialogCancel>

@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { ChevronDown, Download } from "@/components/icons";
+import { OPEN_EXPORT_EVENT } from "@/lib/shortcuts";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/motion";
@@ -32,6 +34,18 @@ interface DownloadMenuProps {
  */
 export function DownloadMenu({ label, busyLabel, formats }: DownloadMenuProps) {
   const busy = formats.some((f) => f.busy);
+  const [open, setOpen] = useState(false);
+
+  // Export shortcut (Ctrl+Shift+E): the menu of the visible document opens.
+  useEffect(() => {
+    const onOpen = () => {
+      if (busy) return;
+      if (formats.length === 1) formats[0].onSelect();
+      else setOpen(true);
+    };
+    window.addEventListener(OPEN_EXPORT_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_EXPORT_EVENT, onOpen);
+  }, [busy, formats]);
   const content = busy ? (
     <>
       <Spinner size={14} />
@@ -53,7 +67,7 @@ export function DownloadMenu({ label, busyLabel, formats }: DownloadMenuProps) {
   }
 
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger
         disabled={busy}
         render={

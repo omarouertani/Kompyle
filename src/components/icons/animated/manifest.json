@@ -222,5 +222,9 @@
   {
     "name": "Gauge",
     "slug": "gauge"
+  },
+  {
+    "name": "Settings",
+    "slug": "settings"
   }
 ]

@@ -677,3 +677,53 @@
 @media (prefers-reduced-motion: reduce) {
 	.driver-popover.kompyle-tour { animation: none; }
 }
+
+/* ── Desktop-first window chrome ─────────────────────────────────────────────
+   The header is the window's title bar in the desktop app: it can be dragged
+   (and double-clicked to maximize), its controls cannot. On the right, Windows
+   draws its own buttons; the Window Controls Overlay area tells how much room
+   they take (env vars set by Electron, absent on the web → no padding). */
+.app-titlebar {
+	-webkit-app-region: drag;
+	app-region: drag;
+	padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+	-webkit-user-select: none;
+	user-select: none;
+}
+.app-titlebar :is(button, a, input, select, [role="button"], [data-no-drag]) {
+	-webkit-app-region: no-drag;
+	app-region: no-drag;
+}
+
+/* Brand colors of the logo (public/logo.svg): clay mark, ink lettering. */
+:root {
+	--brand-mark: #984326;
+	--brand-ink: #2a1c17;
+}
+.dark {
+	--brand-mark: #f0a17f;
+	--brand-ink: #fff2e5;
+}
+
+/* Animated logo of the title bar: the K alone; on hover (or keyboard focus)
+   "ompyle" slides out from behind it, as on the launch screen. */
+.brand-logo {
+	display: block;
+	overflow: hidden;
+	width: var(--logo-collapsed);
+	transition: width 480ms cubic-bezier(0.65, 0, 0.25, 1);
+}
+.brand-logo svg { display: block; height: 100%; width: var(--logo-full); overflow: visible; }
+.brand-logo .brand-mark { fill: var(--brand-mark); }
+.brand-logo .brand-word { fill: var(--brand-ink); }
+.brand-logo .brand-word-slide {
+	transform: translateX(var(--logo-word-hidden));
+	transition: transform 480ms cubic-bezier(0.65, 0, 0.25, 1);
+}
+:is(a, button):is(:hover, :focus-visible) > .brand-logo,
+.brand-logo:hover { width: var(--logo-full); }
+:is(a, button):is(:hover, :focus-visible) > .brand-logo .brand-word-slide,
+.brand-logo:hover .brand-word-slide { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+	.brand-logo, .brand-logo .brand-word-slide { transition: none; }
+}

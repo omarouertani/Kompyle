@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { driver, type DriveStep, type Driver } from "driver.js";
 import "driver.js/dist/driver.css";
 import { APP_VERSION, RELEASE_MANIFEST, compareVersions, featuresAfter, pickLocale, type ReleaseFeature } from "@/lib/release";
+import { peekLaunchIntent, takeLaunchIntent } from "@/lib/launch-intent";
 
 /** Clé localStorage : visite complète déjà faite (ou passée). */
 const TOUR_KEY = "kompyle_tour_v1";
@@ -24,8 +25,8 @@ export function requestTour(): void {
  *  cible s'affiche au centre de l'écran. */
 const STEPS: { key: string; target?: string; side?: "top" | "bottom" | "left" | "right" }[] = [
   { key: "welcome" },
-  { key: "api_keys", target: "api-keys", side: "bottom" },
-  { key: "profiles", target: "profiles", side: "right" },
+  { key: "api_keys", target: "settings", side: "bottom" },
+  { key: "profiles", target: "profiles", side: "bottom" },
   { key: "composer", target: "composer", side: "right" },
   { key: "doc_tabs", target: "doc-tabs", side: "bottom" },
   { key: "cv_controls", target: "cv-controls", side: "bottom" },
@@ -172,6 +173,14 @@ export function OnboardingTour({ ready, prepare }: OnboardingTourProps) {
   // À l'ouverture : visite complète (1re fois) ou nouveautés (après une mise à jour).
   useEffect(() => {
     if (!ready) return;
+    // Opened from the installer's "Get started" choice (desktop app): "tour"
+    // starts the tour now; another choice (import, AI key) opens its own dialog,
+    // so the automatic tour waits for the next launch instead of covering it.
+    if (takeLaunchIntent("tour")) {
+      const timer = window.setTimeout(startFull, 900);
+      return () => window.clearTimeout(timer);
+    }
+    if (peekLaunchIntent()) return;
     const tourDone = read(TOUR_KEY) === "done";
     const seen = read(SEEN_VERSION_KEY);
     let timer: number | undefined;

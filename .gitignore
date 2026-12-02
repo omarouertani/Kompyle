@@ -52,3 +52,17 @@ next-env.d.ts
 
 # JetBrains IDE
 .idea/
+
+# embedded database (PGlite) used when DATABASE_URL is not set
+/.kompyle-data/
+
+# desktop app build output
+/desktop/dist*/
+/desktop/node_modules/
+
+# generated from desktop/ui/*.template.html (npm run ui)
+/desktop/splash.html
+/desktop/installer/ui/setup.html
+/desktop/installer/bin/
+/desktop/installer/obj/
+/desktop/installer/payload/

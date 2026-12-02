@@ -21,10 +21,6 @@ import {
   RotateCcw,
   PanelLeftClose,
   PanelLeftOpen,
-  Save,
-  Check,
-  CloudOff,
-  Plus,
   X,
   ShieldCheck,
   FileUp,
@@ -34,7 +30,6 @@ import { useATSCheckedVersions } from "@/hooks/use-ats-checked-versions";
 
 import { cn } from "@/lib/utils";
 import { Spinner } from "@/components/ui/motion";
-import { Skeleton } from "@/components/ui/skeleton";
 import { stripHtml } from "@/utils/strip-html";
 import { Button } from "@/components/ui/button";
 import { PromptInput, PromptInputTextarea, PromptInputToolbar, PromptInputAction } from "@/components/ui/prompt-input";
@@ -43,20 +38,21 @@ import { Conversation, ConversationEmptyState } from "@/components/ai-elements/c
 import { Message, MessageAction, MessageActions, MessageContent } from "@/components/ai-elements/message";
 import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion";
 import { Shimmer } from "@/components/ai-elements/shimmer";
-import { SidebarProvider, Sidebar, SidebarHeader, SidebarContent, SidebarRail, SidebarInset } from "@/components/ui/sidebar";
-
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { SidebarProvider, Sidebar, SidebarContent, SidebarRail, SidebarInset } from "@/components/ui/sidebar";
 import { rememberActiveProfile, useProfileManager } from "@/hooks/use-profile-manager";
 import { useAIProviderConfig } from "@/hooks/use-ai-provider-config";
 import { ModelSelect } from "@/components/ai/ModelSelect";
-import { ProfileActionsMenu } from "@/components/ProfileActionsMenu";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { PRIMARY_OUTLINE } from "@/lib/ui-styles";
 import { useApiKeys } from "@/hooks/use-api-keys";
 import { useAISubmission } from "@/hooks/use-ai-submission";
 import { toast } from "sonner";
 import { CVImportDialog, type ImportTarget } from "@/components/cv/import/CVImportDialog";
-import { OnboardingTour } from "@/components/OnboardingTour";
+import { OnboardingTour, requestTour } from "@/components/OnboardingTour";
+import { SettingsDialog, type SettingsProfile, type SettingsSection } from "@/components/settings/SettingsDialog";
+import { takeLaunchIntent } from "@/lib/launch-intent";
+import { OPEN_EXPORT_EVENT, useShortcuts } from "@/lib/shortcuts";
+import { getDesktop } from "@/lib/desktop";
 import { applyImportedCV, isSampleCV } from "@/lib/cv-import/apply";
 import type { ImportedCV } from "@/lib/cv-import/schema";
 import { markUndoableChange } from "@/lib/undoable-change";
@@ -123,6 +119,7 @@ export default function AdaptPage() {
   const te = useTranslations("AIErrors");
   const tc = useTranslations("AIChat");
   const ti = useTranslations("CVImport");
+  const tDesktop = useTranslations("Desktop");
   const locale = useLocale();
 
   const [activeRightTab, setActiveRightTab] = useState<RightTab>("cv");
@@ -137,12 +134,9 @@ export default function AdaptPage() {
   const [thread, setThread] = useState<ChatItem[]>([]);
   const nextChatId = useRef(0);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-  const [isCreatingProfile, setIsCreatingProfile] = useState(false);
-  const [newProfileName, setNewProfileName] = useState("");
-  const [isRenamingProfile, setIsRenamingProfile] = useState(false);
-  const [renameValue, setRenameValue] = useState("");
-  const [profileActionError, setProfileActionError] = useState<string | null>(null);
-  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  /** Settings window (title-bar gear, Ctrl+,) and the section it shows. */
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>("general");
   /** Import d'un CV existant : dialog + fichier éventuellement déposé sur l'éditeur. */
   const [importOpen, setImportOpen] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
@@ -203,38 +197,22 @@ export default function AdaptPage() {
     if (tab === "ats") setIsSidebarOpen(false);
   };
 
-  /** Profil principal actuellement actif (ligne DB), pour renommer/supprimer. */
-  const activeMainProfile = profile.profiles.find((p) => p.id === profile.mainProfileId);
+  /** CV profiles (one entry per profile, whatever its languages and versions). */
+  const profileList: SettingsProfile[] = [...new Map(profile.profiles.map((p) => [p.slug, p])).values()].map((p) => ({
+    id: p.id,
+    slug: p.slug,
+    name: p.name,
+  }));
 
-  const submitNewProfile = async () => {
-    const name = newProfileName.trim();
-    if (!name) return;
-    setIsCreatingProfile(false);
-    setNewProfileName("");
+  const openSettings = (section: SettingsSection = settingsSection) => {
+    setSettingsSection(section);
+    setSettingsOpen(true);
+  };
+
+  const createProfileFromSettings = async (name: string) => {
     await profile.createProfile(name);
     // Le CV se remplit directement sur le canvas de l'aperçu.
     setActiveRightTab("cv");
-  };
-
-  const submitRename = async () => {
-    if (!activeMainProfile) return;
-    const ok = await profile.renameProfile(activeMainProfile.id, renameValue);
-    setIsRenamingProfile(false);
-    setRenameValue("");
-    if (!ok) setProfileActionError(tp("rename_error"));
-  };
-
-  const handleDeleteProfile = () => {
-    if (!activeMainProfile) return;
-    setProfileActionError(null);
-    setConfirmDeleteOpen(true);
-  };
-
-  const confirmDeleteProfile = async () => {
-    setConfirmDeleteOpen(false);
-    if (!activeMainProfile) return;
-    const ok = await profile.deleteProfile(activeMainProfile.id);
-    if (!ok) setProfileActionError(tp("delete_error"));
   };
 
   /** Visite guidée : onglet CV affiché et panneau IA ouvert (cibles visibles). */
@@ -247,6 +225,37 @@ export default function AdaptPage() {
     setImportFile(file);
     setImportOpen(true);
   };
+
+  // Opened from the installer's "Add my AI key" choice (desktop app).
+  useEffect(() => {
+    if (!takeLaunchIntent("ai-keys")) return;
+    const timer = window.setTimeout(() => {
+      setSettingsSection("ai");
+      setSettingsOpen(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // Desktop app: an export has been saved → offer to show it in its folder.
+  useEffect(() => {
+    const desktop = getDesktop();
+    if (!desktop) return;
+    return desktop.onDownloadDone(({ path, filename }) => {
+      toast.success(tDesktop("exported", { filename }), {
+        action: { label: tDesktop("show_in_folder"), onClick: () => void desktop.showInFolder(path) },
+      });
+    });
+  }, [tDesktop]);
+
+  // Opened from the installer's "Import my CV" choice (desktop app).
+  useEffect(() => {
+    if (profile.initialLoading || !takeLaunchIntent("import")) return;
+    const timer = window.setTimeout(() => {
+      setImportFile(null);
+      setImportOpen(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [profile.initialLoading]);
 
   /** Bascule l'interface dans la langue `lang` (le profil actif est rechargé
    *  dans cette langue). Le toast éventuel est réaffiché après la bascule. */
@@ -384,6 +393,22 @@ export default function AdaptPage() {
       if (file) openImport(file);
     },
   };
+  // Keyboard shortcuts (list and keys: src/lib/shortcuts.ts, shown in Settings).
+  useShortcuts({
+    save: () => {
+      if (profile.hasUnsavedChanges && profile.saveStatus !== "saving") profile.handleSave();
+    },
+    import: () => openImport(),
+    export: () => {
+      if (activeRightTab === "ats") setActiveRightTab("cv");
+      // The export menu of the visible document opens itself (DownloadMenu).
+      window.setTimeout(() => window.dispatchEvent(new Event(OPEN_EXPORT_EVENT)), 0);
+    },
+    settings: () => openSettings(),
+    togglePanel: () => setIsSidebarOpen((o) => !o),
+    tour: requestTour,
+  });
+
   const aiConfig = useAIProviderConfig();
   const apiKeys = useApiKeys();
   const atsChecked = useATSCheckedVersions();
@@ -675,20 +700,49 @@ export default function AdaptPage() {
   };
 
   return (
-    <div className="flex flex-col h-screen bg-background text-foreground font-sans overflow-hidden">
-      <Header />
-
-      {/* Confirmation de suppression de profil (thème de l'app, pas window.confirm) */}
-      <ConfirmDialog
-        open={confirmDeleteOpen}
-        onOpenChange={setConfirmDeleteOpen}
-        destructive
-        title={tp("delete_title")}
-        description={activeMainProfile ? tp("delete_confirm", { name: activeMainProfile.name }) : undefined}
-        cancelLabel={tp("cancel")}
-        confirmLabel={tp("confirm_delete")}
-        onConfirm={confirmDeleteProfile}
+    // A file dropped anywhere on the window opens the import (desktop-first).
+    <div className="relative flex flex-col h-screen bg-background text-foreground font-sans overflow-hidden" {...fileDropHandlers}>
+      <Header
+        profiles={profileList}
+        selectedSlug={profile.selectedProfile}
+        profilesLoading={profile.initialLoading}
+        onSelectProfile={profile.handleProfileChange}
+        onManageProfiles={() => openSettings("profiles")}
+        onImport={() => openImport()}
+        onOpenSettings={() => openSettings()}
+        saveStatus={profile.saveStatus}
+        hasUnsavedChanges={profile.hasUnsavedChanges}
+        onSave={profile.handleSave}
       />
+
+      <SettingsDialog
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        section={settingsSection}
+        onSectionChange={setSettingsSection}
+        profiles={profileList}
+        selectedSlug={profile.selectedProfile}
+        onSelectProfile={profile.handleProfileChange}
+        onCreateProfile={createProfileFromSettings}
+        onRenameProfile={profile.renameProfile}
+        onDeleteProfile={profile.deleteProfile}
+        onImport={() => {
+          setSettingsOpen(false);
+          openImport();
+        }}
+        onReplayTour={() => {
+          setSettingsOpen(false);
+          requestTour();
+        }}
+      />
+
+      {fileDragOver && (
+        <div className="pointer-events-none absolute inset-3 top-14 z-40 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary bg-background/85 text-center backdrop-blur-sm">
+          <FileUp size={30} className="text-primary" />
+          <p className="text-sm font-semibold text-foreground">{ti("drop_overlay")}</p>
+          <p className="text-xs text-muted-foreground">{ti("drop_formats")}</p>
+        </div>
+      )}
 
       {/* Visite guidée : 1re ouverture, puis bouton « ? » de l'en-tête */}
       <OnboardingTour ready={!profile.initialLoading} prepare={prepareTour} />
@@ -717,163 +771,8 @@ export default function AdaptPage() {
         style={{ "--sidebar-width": "400px" } as React.CSSProperties}
         className="flex-1 flex overflow-hidden w-full !min-h-0 !h-full"
       >
-        <Sidebar side="left" variant="sidebar" className="overflow-hidden border-r border-border !top-14 !h-[calc(100svh-3.5rem)]">
-          <SidebarHeader className="px-4 pt-4 pb-3 border-b border-border shrink-0 bg-sidebar flex flex-col gap-2.5">
-            <div data-tour="profiles" className="flex flex-col gap-2.5 rounded-xl border border-border/70 bg-card p-3 shadow-sm">
-              {/* Ligne 1 : libellé + statut de sauvegarde (intégré, plus de barre flottante) */}
-              <div className="flex items-center justify-between gap-2 pl-0.5">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{tp("active_label")}</span>
-                <div className="flex items-center gap-1.5">
-                  <div className="flex items-center gap-1 text-[11px] font-medium">
-                    {profile.saveStatus === "saving" && (
-                      <span className="flex items-center gap-1 text-muted-foreground">
-                        <Spinner size={12} />
-                        {tp("saving")}
-                      </span>
-                    )}
-                    {profile.saveStatus === "saved" && (
-                      <span className="flex items-center gap-1 text-success">
-                        <Check size={12} />
-                        {tp("saved")}
-                      </span>
-                    )}
-                    {profile.saveStatus === "error" && (
-                      <span className="flex items-center gap-1 text-destructive">
-                        <CloudOff size={12} />
-                        {tp("save_error")}
-                      </span>
-                    )}
-                  </div>
-                  <Button
-                    variant={profile.hasUnsavedChanges ? "outline" : "ghost"}
-                    size="xs"
-                    className={cn(
-                      "h-7 px-2.5 text-xs gap-1.5 rounded-lg transition-colors",
-                      profile.hasUnsavedChanges ? PRIMARY_OUTLINE : "text-muted-foreground",
-                    )}
-                    onClick={profile.handleSave}
-                    disabled={!profile.hasUnsavedChanges || profile.saveStatus === "saving"}
-                  >
-                    <Save size={12} />
-                    {tp("save")}
-                  </Button>
-                </div>
-              </div>
-
-              {/* Ligne 2 : profils + créer + menu d'actions (renommer/supprimer regroupés) */}
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {/* Pendant le chargement initial, un skeleton discret au lieu d'un
-                    faux onglet "Omar" codé en dur (qui ne correspondait à aucun
-                    profil réel). Une fois chargé : les profils réels de la base. */}
-                {profile.initialLoading && profile.profiles.length === 0 ? (
-                  <Skeleton className="h-7 w-20 rounded-lg" aria-hidden />
-                ) : (
-                  [...new Map(profile.profiles.map((p) => [p.slug, p])).values()].map((p) => (
-                    <Button
-                      key={p.slug}
-                      variant="ghost"
-                      size="xs"
-                      aria-pressed={profile.selectedProfile === p.slug}
-                      className={cn(
-                        "h-7 px-3 text-xs font-semibold rounded-lg transition-colors",
-                        profile.selectedProfile === p.slug
-                          ? "bg-primary/10 text-primary ring-1 ring-inset ring-primary/20 hover:bg-primary/15 hover:text-primary"
-                          : "text-muted-foreground hover:text-foreground hover:bg-muted",
-                      )}
-                      onClick={() => { setIsRenamingProfile(false); setProfileActionError(null); profile.handleProfileChange(p.slug); }}
-                    >
-                        {p.name}
-                    </Button>
-                  ))
-                )}
-                {isCreatingProfile ? (
-                  <div className="flex items-center gap-1">
-                    <input
-                      autoFocus
-                      value={newProfileName}
-                      onChange={(e) => setNewProfileName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") submitNewProfile();
-                        if (e.key === "Escape") { setIsCreatingProfile(false); setNewProfileName(""); }
-                      }}
-                      placeholder={tp("new_placeholder")}
-                      className="h-7 w-32 px-2.5 text-xs rounded-lg border border-input bg-background focus:outline-none focus:ring-2 focus:ring-ring/40 focus:border-ring"
-                    />
-                    <Button variant="default" size="xs" className="size-7 p-0" onClick={submitNewProfile} disabled={!newProfileName.trim()} title={tp("create_blank")}>
-                      <Check size={13} />
-                    </Button>
-                    <Button variant="ghost" size="xs" className="size-7 p-0 text-muted-foreground hover:text-foreground" onClick={() => { setIsCreatingProfile(false); setNewProfileName(""); }} title={tp("cancel")}>
-                      <X size={13} />
-                    </Button>
-                  </div>
-                ) : (
-                  <>
-                    {/* Séparateur léger avant les actions, si des profils sont listés */}
-                    {profile.profiles.length > 0 && <span className="mx-0.5 h-4 w-px bg-border/70" aria-hidden />}
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      className="size-7 p-0 text-muted-foreground hover:text-foreground hover:bg-muted"
-                      onClick={() => setIsCreatingProfile(true)}
-                      title={tp("new_profile_tooltip")}
-                      aria-label={tp("new_profile_tooltip")}
-                    >
-                      <Plus size={14} />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      className="size-7 p-0 text-muted-foreground hover:text-foreground hover:bg-muted"
-                      onClick={() => openImport()}
-                      title={ti("open_tooltip")}
-                      aria-label={ti("open_tooltip")}
-                    >
-                      <FileUp size={14} />
-                    </Button>
-                    {activeMainProfile && !isRenamingProfile && (
-                      <ProfileActionsMenu
-                        onRename={() => { setProfileActionError(null); setRenameValue(activeMainProfile.name); setIsRenamingProfile(true); }}
-                        onDelete={handleDeleteProfile}
-                        renameLabel={tp("rename_tooltip")}
-                        deleteLabel={tp("delete_tooltip")}
-                        menuLabel={tp("more_actions")}
-                        onImport={() => openImport()}
-                        importLabel={ti("menu_import")}
-                      />
-                    )}
-                  </>
-                )}
-              </div>
-
-              {isRenamingProfile && activeMainProfile && (
-                <div className="flex items-center gap-1">
-                  <input
-                    autoFocus
-                    value={renameValue}
-                    onChange={(e) => setRenameValue(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") submitRename();
-                      if (e.key === "Escape") { setIsRenamingProfile(false); setRenameValue(""); }
-                    }}
-                    placeholder={tp("rename_placeholder")}
-                    className="h-7 flex-1 px-2.5 text-xs rounded-lg border border-input bg-background focus:outline-none focus:ring-2 focus:ring-ring/40 focus:border-ring"
-                  />
-                  <Button variant="default" size="xs" className="size-7 p-0" onClick={submitRename} disabled={!renameValue.trim()} title={tp("rename_tooltip")}>
-                    <Check size={13} />
-                  </Button>
-                  <Button variant="ghost" size="xs" className="size-7 p-0 text-muted-foreground hover:text-foreground" onClick={() => { setIsRenamingProfile(false); setRenameValue(""); }} title={tp("cancel")}>
-                    <X size={13} />
-                  </Button>
-                </div>
-              )}
-
-              {profileActionError && (
-                <p className="text-[10px] text-destructive px-1.5">{profileActionError}</p>
-              )}
-            </div>
-
-          </SidebarHeader>
-
+        {/* AI only: profiles, keys and preferences are in Settings */}
+        <Sidebar side="left" variant="sidebar" className="overflow-hidden border-r border-border !top-11 !h-[calc(100svh-2.75rem)]">
           <SidebarContent className="flex-1 min-h-0 overflow-hidden bg-sidebar">
             {renderAIPanel()}
           </SidebarContent>
@@ -912,14 +811,7 @@ export default function AdaptPage() {
             </Tabs>
           </div>
 
-          <div className="relative flex-1 overflow-hidden p-3 sm:p-5 flex flex-col" {...fileDropHandlers}>
-            {fileDragOver && (
-              <div className="pointer-events-none absolute inset-3 z-40 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary bg-background/85 text-center backdrop-blur-sm">
-                <FileUp size={30} className="text-primary" />
-                <p className="text-sm font-semibold text-foreground">{ti("drop_overlay")}</p>
-                <p className="text-xs text-muted-foreground">{ti("drop_formats")}</p>
-              </div>
-            )}
+          <div className="relative flex-1 overflow-hidden p-3 sm:p-5 flex flex-col">
             {/* Tant que le vrai CV n'est pas résolu au DÉMARRAGE (localStorage →
                 BD), on affiche un loader au lieu du CV d'EXEMPLE : c'est ce flash
                 du mauvais contenu qui donnait l'impression de « désordre ». Les

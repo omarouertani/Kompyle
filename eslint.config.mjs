@@ -26,6 +26,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Standalone Node tooling (CommonJS scripts) for screenshots and the demo video.
     "demo-video/**",
+    // Electron shell (CommonJS, own package.json) and its build output.
+    "desktop/**",
   ]),
 ]);
 
