@@ -106,6 +106,7 @@ Versions and release notes live in [`release.json`](release.json). It drives thr
 2. Set the same version in `package.json` ([semver](https://semver.org): minor for features, patch for fixes).
 3. Run `npm run release:check` (format, translations, `data-tour` targets, versions in sync).
 4. Merge to `main`. Instances check `release.json` on `main`, so they see the update as soon as it is merged.
+5. After merging, push the tag with `git tag v<version> && git push origin v<version>`. The **Desktop app** workflow builds the installers and publishes the GitHub release with notes generated from `release.json`. Do not create the release by hand because releases are immutable.
 
 ```json
 {

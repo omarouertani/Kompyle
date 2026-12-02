@@ -48,6 +48,8 @@ The simplest way to use Kompyle: no Docker, no database, no command line.
 
 3. Install it and open **Kompyle**.
 
+Pushing a `v*` tag starts the **Desktop app** workflow. It builds the installers, attaches them to a draft release, then publishes it once all four files are present. This works with GitHub immutable releases.
+
 Your profiles are stored on your computer, in the app-data folder (`%APPDATA%\Kompyle\data` on Windows, `~/Library/Application Support/Kompyle/data` on macOS, `~/.config/Kompyle/data` on Linux). They are kept when you update or uninstall the app. To update, download and install the new version over the current one: the **“Update vX.Y.Z”** badge in the header links to it.
 
 > [!NOTE]
@@ -269,7 +271,7 @@ npm run desktop:dev         # run the desktop app on the current build
 npm run desktop:dist        # build + installer for the current OS in desktop/dist/
 ```
 
-Installers for Windows, macOS and Linux are built by the [`Desktop app`](.github/workflows/desktop.yml) workflow and attached to each GitHub release when it is published.
+Pushing a `v*` tag starts the [`Desktop app`](.github/workflows/desktop.yml) workflow. It builds the Windows, macOS and Linux installers, attaches them to a draft release and verifies all four files before publishing the immutable release. Manual runs keep the installers as workflow artifacts.
 
 ### Scripts
 
@@ -283,6 +285,7 @@ Installers for Windows, macOS and Linux are built by the [`Desktop app`](.github
 | `npm run db:seed` | Insert the fictional sample profile ([`scripts/seed_profiles.sql`](scripts/seed_profiles.sql)) into PostgreSQL |
 | `npm run desktop:dev` | Run the desktop app (Electron) on the current production build |
 | `npm run desktop:dist` | Build the app and the desktop installer for the current OS (`desktop/dist/`) |
+| `npm run release:notes -- <version>` | Generate bilingual GitHub release notes from `release.json` |
 | `npm run ats:check` | Verify PDF and Word text extraction for all three templates in French and English |
 | `npm run ats:hybrid-check` | Verify ATS matching, posting priorities, language levels, degree fields, scoring, engine failures, and the CV adaptation safeguards (simulated AI, no network) |
 | `npm run facts:check` | Verify the anti-hallucination guards: invented figures and unsupported skills never reach the adapted CV or the cover letter |
