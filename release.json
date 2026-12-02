@@ -1,7 +1,36 @@
 {
   "$comment": "Source unique de la version de Kompyle et des nouveautés. Ajoutez la nouvelle version EN HAUT de 'releases'. type = 'feature' (montrée aux utilisateurs + ajoutée à la visite guidée) ou 'fix' (correctifs : annoncée comme mise à jour, sans visite). Voir CONTRIBUTING.md › Releasing a Version et AGENTS.md (règles pour les agents IA).",
   "repository": "omarouertani/Kompyle",
+  "releaseNotes": {
+    "fr": {
+      "language": "Français",
+      "download": "Télécharger",
+      "platform": "Plateforme",
+      "file": "Fichier",
+      "platforms": ["Windows", "macOS (Apple Silicon)", "macOS (Intel)", "Linux (x86-64)"],
+      "unsigned": "Les installeurs ne sont pas signés. Sur Windows, si SmartScreen affiche une alerte, choisissez **Informations complémentaires › Exécuter quand même** (*More info › Run anyway*). Sur macOS, si l’app est signalée comme endommagée, déplacez-la dans Applications et lancez `xattr -cr /Applications/Kompyle.app`. Sur Linux, rendez l’AppImage exécutable avec `chmod +x`.",
+      "changelog": "Journal complet des modifications"
+    },
+    "en": {
+      "language": "English",
+      "download": "Download",
+      "platform": "Platform",
+      "file": "File",
+      "platforms": ["Windows", "macOS (Apple Silicon)", "macOS (Intel)", "Linux (x86-64)"],
+      "unsigned": "The installers are unsigned. On Windows, if SmartScreen shows a warning, choose **More info › Run anyway**. On macOS, if the app is reported as damaged, move it to Applications and run `xattr -cr /Applications/Kompyle.app`. On Linux, make the AppImage executable with `chmod +x`.",
+      "changelog": "Full changelog"
+    }
+  },
   "releases": [
+    {
+      "version": "0.5.1",
+      "date": "2026-12-02",
+      "type": "fix",
+      "summary": {
+        "fr": "Les installeurs Windows, macOS et Linux sont publiés avec chaque version : téléchargez Kompyle depuis la page Releases du dépôt.",
+        "en": "Windows, macOS and Linux installers are now published with every version: download Kompyle from the repository's Releases page."
+      }
+    },
     {
       "version": "0.5.0",
       "date": "2026-12-02",

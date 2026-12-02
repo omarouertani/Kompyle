@@ -1,15 +1,11 @@
 name: Desktop app
 
-# Builds the Kompyle desktop installers (Windows Kompyle-Setup-*.exe, the
-# custom installer; macOS .dmg; Linux
-# .AppImage) and attaches them to the GitHub release.
-#   - automatically when a release is published
-#   - manually (Actions › Desktop app › Run workflow): installers are kept as
-#     workflow artifacts only
+# Tag pushes build installers, attach them to a draft, then publish the release.
+# Manual runs keep installers as workflow artifacts.
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -17,7 +13,7 @@ permissions:
 
 concurrency:
   group: desktop-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -40,6 +36,21 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             desktop/package-lock.json
+
+      - name: Verify tagged version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          node -e '
+            const tag = process.env.GITHUB_REF_NAME;
+            const version = tag.slice(1);
+            const pkg = require("./package.json").version;
+            const latest = require("./release.json").releases[0]?.version;
+            if (version !== pkg || version !== latest) {
+              console.error(`Tag ${tag} must match package.json (${pkg}) and the top release.json entry (${latest}).`);
+              process.exit(1);
+            }
+          '
+        shell: bash
 
       - name: Install app dependencies
         run: npm ci
@@ -75,14 +86,83 @@ jobs:
             desktop/dist/*.dmg
             desktop/dist/*.AppImage
           if-no-files-found: error
+          overwrite: true
 
-      - name: Attach the installer to the release
-        if: github.event_name == 'release'
+  release:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: kompyle-*
+          path: installers
+          merge-multiple: true
+
+      - name: Publish the release with all installers
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
         run: |
-          shopt -s nullglob
-          gh release upload "$TAG" desktop/dist/Kompyle-Setup-*.exe desktop/dist/*.dmg desktop/dist/*.AppImage \
-            --clobber --repo "$GITHUB_REPOSITORY"
+          tag="$GITHUB_REF_NAME"
+          version="${tag#v}"
+          expected=(
+            "Kompyle-Setup-${version}.exe"
+            "Kompyle-${version}-mac-arm64.dmg"
+            "Kompyle-${version}-mac-x64.dmg"
+            "Kompyle-${version}-linux-x86_64.AppImage"
+          )
+          assets=()
+          for filename in "${expected[@]}"; do
+            asset="installers/$filename"
+            if [[ ! -s "$asset" ]]; then
+              echo "::error::Missing or empty installer: $asset"
+              exit 1
+            fi
+            assets+=("$asset")
+          done
+
+          node scripts/release-notes.mjs "$version" > notes.md
+          releases="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100")"
+          state="$(jq -r --arg tag "$tag" '
+            [ .[][] | select(.tag_name == $tag) ] |
+            if any(.[]; .draft == false) then "published"
+            elif length > 1 then "multiple-drafts"
+            elif length == 1 then "draft"
+            else "missing" end
+          ' <<< "$releases")"
+          case "$state" in
+            published)
+              echo "::error::Release $tag is already published. Immutable releases cannot be modified."
+              exit 1
+              ;;
+            multiple-drafts)
+              echo "::error::More than one draft matches $tag."
+              exit 1
+              ;;
+            missing)
+              gh release create "$tag" --draft --verify-tag --title "Kompyle $version" \
+                --notes-file notes.md --repo "$GITHUB_REPOSITORY"
+              ;;
+          esac
+
+          gh release upload "$tag" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          release="$(gh release view "$tag" --json isDraft,assets --repo "$GITHUB_REPOSITORY")"
+          expected_names="$(printf '%s\n' "${expected[@]}" | sort)"
+          attached_names="$(jq -r '.assets[].name' <<< "$release" | sort)"
+          if [[ "$attached_names" != "$expected_names" ]] ||
+            ! jq -e '.isDraft and all(.assets[]; .state == "uploaded" and .size > 0)' <<< "$release" >/dev/null; then
+            echo "::error::Release $tag must be a draft with exactly the four uploaded installers."
+            printf 'Expected:\n%s\nAttached:\n%s\n' "$expected_names" "$attached_names"
+            exit 1
+          fi
+
+          gh release edit "$tag" --draft=false --latest --repo "$GITHUB_REPOSITORY"
