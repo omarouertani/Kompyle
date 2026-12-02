@@ -74,6 +74,7 @@ import { BotMessageSquareIcon as AnimatedBotMessageSquare } from "./animated/bot
 import { FilePenLineIcon as AnimatedFilePenLine } from "./animated/file-pen-line";
 import { ScanTextIcon as AnimatedScanText } from "./animated/scan-text";
 import { GaugeIcon as AnimatedGauge } from "./animated/gauge";
+import { SettingsIcon as AnimatedSettings } from "./animated/settings";
 
 export * from "lucide-react";
 
@@ -199,3 +200,4 @@ export const BotMessageSquare = animated(AnimatedBotMessageSquare, "BotMessageSq
 export const FilePenLine = animated(AnimatedFilePenLine, "FilePenLine");
 export const ScanText = animated(AnimatedScanText, "ScanText");
 export const Gauge = animated(AnimatedGauge, "Gauge");
+export const Settings = animated(AnimatedSettings, "Settings");

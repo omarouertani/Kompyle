@@ -1,0 +1,102 @@
+<!doctype html>
+<!-- Launch screen of the desktop app. The logo is inlined at build time
+     (scripts/build-ui.cjs → splash.html). Main process adds `.ready` when the
+     app is loaded, then `.out` just before the main window appears. -->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'" />
+    <title>Kompyle</title>
+    <style>
+      :root {
+        --paper: #faf9f5;
+        --ink: #2a1c17;
+        --mark: #984326;
+        --line: #e6e2d8;
+        --accent: #c96442;
+        --edge: rgba(42, 28, 23, 0.08);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --paper: #262624;
+          --ink: #fff2e5;
+          --mark: #f0a17f;
+          --line: #3e3e38;
+          --accent: #d97757;
+          --edge: rgba(255, 242, 229, 0.07);
+        }
+      }
+      html, body { height: 100%; margin: 0; background: transparent; overflow: hidden; }
+      body {
+        display: grid; place-items: center;
+        -webkit-user-select: none; user-select: none;
+        -webkit-app-region: drag;
+      }
+      .card {
+        position: relative;
+        width: calc(100% - 32px); height: calc(100% - 32px);
+        border-radius: 14px;
+        background: var(--paper);
+        box-shadow: 0 0 0 1px var(--edge), 0 12px 32px -8px rgba(30, 18, 12, 0.28);
+        display: grid; place-items: center;
+        transition: opacity 220ms ease, transform 220ms cubic-bezier(0.4, 0, 1, 1);
+      }
+      .logo { width: 236px; height: auto; overflow: visible; }
+      .k-bar, .k-chevron { fill: var(--mark); }
+      .letter { fill: var(--ink); }
+
+      /* The stem rises, the fold assembles, then the lowercase slides into view. */
+      .k-bar {
+        transform-box: fill-box; transform-origin: 50% 100%;
+        animation: rise 520ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+      }
+      .k-chevron {
+        transform-box: fill-box; transform-origin: 0% 50%;
+        animation: lock 560ms cubic-bezier(0.2, 0.9, 0.25, 1.15) 240ms both;
+      }
+      .k-chevron:nth-child(3) { animation-delay: 320ms; }
+
+      /* Then the K moves left while "ompyle" slides out from behind it.
+         The K starts centered ({{K_SHIFT}} of the logo width to the right); the word
+         starts {{WORD_SLIDE}} to the left, clipped at the K's right edge ({{WORD_CLIP}}),
+         so it is hidden until it comes out. Values: scripts/brand.cjs › logoMetrics. */
+      .logo { animation: settle 720ms cubic-bezier(0.65, 0, 0.25, 1) 860ms both; }
+      .word-window { clip-path: inset(0 0 0 {{WORD_CLIP}}) view-box; }
+      .word-slide { animation: emerge 720ms cubic-bezier(0.65, 0, 0.25, 1) 860ms both; }
+      @keyframes rise { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+      @keyframes lock {
+        from { transform: translateX(-38%) scaleX(0.6); opacity: 0; }
+        to { transform: none; opacity: 1; }
+      }
+      @keyframes settle { from { transform: translateX({{K_SHIFT}}); } to { transform: none; } }
+      @keyframes emerge { from { transform: translateX(-{{WORD_SLIDE}}); } to { transform: none; } }
+
+      /* Shown only if the app takes longer than the logo sequence to load. */
+      .wait {
+        position: absolute; left: 50%; bottom: 56px; width: 120px; height: 2px;
+        margin-left: -60px; border-radius: 2px; background: var(--line); overflow: hidden;
+        opacity: 0; animation: appear 300ms ease 1800ms forwards;
+      }
+      .wait::after {
+        content: ""; display: block; width: 36%; height: 100%; border-radius: 2px; background: var(--accent);
+        animation: sweep 1100ms cubic-bezier(0.6, 0, 0.4, 1) infinite;
+      }
+      @keyframes appear { to { opacity: 1; } }
+      @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(280%); } }
+      .ready .wait { animation: none; opacity: 0; transition: opacity 150ms; }
+
+      .out .card { opacity: 0; transform: scale(0.985); }
+
+      @media (prefers-reduced-motion: reduce) {
+        .k-bar, .k-chevron, .logo, .word-slide, .wait, .wait::after { animation: none !important; }
+        .wait { opacity: 1; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      {{LOGO}}
+      <div class="wait" aria-hidden="true"></div>
+    </div>
+  </body>
+</html>

@@ -133,7 +133,21 @@ export function UpdateNotice() {
             ))}
           </ul>
 
-          {/* Comment mettre à jour */}
+          {/* Comment mettre à jour : application de bureau → nouvel installeur */}
+          {info.desktop ? (
+          <div className="flex flex-col gap-1.5">
+            <a
+              href={`https://github.com/${info.repository}/releases/latest`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              <ArrowUpCircle size={14} />
+              {t("desktop_download")}
+            </a>
+            <p className="text-[11px] leading-snug text-muted-foreground">{t("desktop_hint")}</p>
+          </div>
+          ) : (
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-foreground">{t("how")}</span>
@@ -171,6 +185,7 @@ export function UpdateNotice() {
             </div>
             <p className="text-[11px] leading-snug text-muted-foreground">{t("data_kept")}</p>
           </div>
+          )}
 
           <a
             href={`https://github.com/${info.repository}/blob/main/release.json`}

@@ -3,6 +3,51 @@
   "repository": "omarouertani/Kompyle",
   "releases": [
     {
+      "version": "0.5.0",
+      "date": "2026-12-02",
+      "type": "feature",
+      "summary": {
+        "fr": "Kompyle devient une application de bureau pour Windows, macOS et Linux : un installeur à télécharger, sans Docker, avec une barre de titre unifiée, des paramètres regroupés et des raccourcis clavier.",
+        "en": "Kompyle is now a desktop app for Windows, macOS and Linux: one installer to download, no Docker, with a unified title bar, grouped settings and keyboard shortcuts."
+      },
+      "features": [
+        {
+          "id": "desktop-app",
+          "title": { "fr": "Application de bureau", "en": "Desktop app" },
+          "body": {
+            "fr": "Téléchargez l'installeur depuis la page <b>Releases</b> du dépôt GitHub et lancez Kompyle comme n'importe quelle application.<br>Vos CV sont enregistrés sur votre ordinateur, sans Docker.",
+            "en": "Download the installer from the <b>Releases</b> page of the GitHub repository and open Kompyle like any other app.<br>Your CVs are saved on your computer, without Docker."
+          }
+        },
+        {
+          "id": "settings-window",
+          "target": "settings",
+          "title": { "fr": "Paramètres", "en": "Settings" },
+          "body": {
+            "fr": "Clés IA, profils de CV, thème et dossier de vos données sont réunis dans les <b>Paramètres</b>.<br>Ouvrez-les avec la roue dentée ou <b>Ctrl+,</b>.",
+            "en": "AI keys, CV profiles, theme and your data folder are now together in <b>Settings</b>.<br>Open it with the gear or <b>Ctrl+,</b>."
+          }
+        },
+        {
+          "id": "cv-switcher",
+          "target": "profiles",
+          "title": { "fr": "Changer de CV", "en": "Switch CV" },
+          "body": {
+            "fr": "Le CV actif est affiché en haut : cliquez pour <b>passer à un autre CV</b> ou en <b>importer</b> un.<br>Le panneau de gauche est réservé à l'IA.",
+            "en": "The active CV is shown at the top: click to <b>switch to another CV</b> or <b>import</b> one.<br>The left panel is now dedicated to AI."
+          }
+        },
+        {
+          "id": "keyboard-shortcuts",
+          "title": { "fr": "Raccourcis clavier", "en": "Keyboard shortcuts" },
+          "body": {
+            "fr": "<b>Ctrl+S</b> enregistre, <b>Ctrl+O</b> importe un CV, <b>Ctrl+Maj+E</b> exporte, <b>Ctrl+\\</b> affiche le panneau IA.<br>Déposez un fichier PDF ou Word n'importe où dans la fenêtre pour l'importer. La liste complète est dans <b>Paramètres › Raccourcis clavier</b>.",
+            "en": "<b>Ctrl+S</b> saves, <b>Ctrl+O</b> imports a CV, <b>Ctrl+Shift+E</b> exports, <b>Ctrl+\\</b> shows the AI panel.<br>Drop a PDF or Word file anywhere on the window to import it. The full list is in <b>Settings › Keyboard shortcuts</b>."
+          }
+        }
+      ]
+    },
+    {
       "version": "0.4.2",
       "date": "2026-11-30",
       "type": "fix",

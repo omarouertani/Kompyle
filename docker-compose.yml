@@ -41,6 +41,8 @@ services:
     ports:
       - "${APP_PORT:-3000}:3000"
     environment:
+      # Uses the `db` service. (Without DATABASE_URL the app falls back to an
+      # embedded database in KOMPYLE_DATA_DIR, as the desktop app does.)
       DATABASE_URL: postgresql://kompyle:${POSTGRES_PASSWORD:-kompyle_dev}@db:5432/kompyle
       # No AI key is required: keys are entered in the web UI (BYOK).
       # Optional server-side fallback for OpenRouter only:

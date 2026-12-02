@@ -20,6 +20,8 @@ export interface UpdateCheckResponse {
   /** Releases publiées après la version installée (plus récente d'abord). */
   releases: Release[];
   repository: string;
+  /** Desktop app (Electron): updating means downloading the new installer. */
+  desktop: boolean;
 }
 
 /** Résultat mis en cache : GitHub n'est interrogé qu'une fois toutes les 6 h. */
@@ -57,6 +59,7 @@ export async function GET() {
     updateAvailable: false,
     releases: [],
     repository: RELEASE_MANIFEST.repository,
+    desktop: process.env.KOMPYLE_DESKTOP === "1",
   };
   if (!base.enabled) return Response.json(base);
 

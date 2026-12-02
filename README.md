@@ -4,7 +4,7 @@
   <p><b>An open-source, privacy-first CV editor with a drag-and-drop canvas, AI you bring yourself, and a built-in ATS checker.</b></p>
 
   <p>
-    <a href="#quick-start-docker">Quick start</a> •
+    <a href="#quick-start-desktop-app">Quick start</a> •
     <a href="#features">Features</a> •
     <a href="#screenshots">Screenshots</a> •
     <a href="#ai-providers-bring-your-own-key">AI providers</a> •
@@ -33,9 +33,33 @@ The app ships with a **fictional sample CV (Jane Doe)**, so you can try everythi
 
 ---
 
+## Quick start (desktop app)
+
+The simplest way to use Kompyle: no Docker, no database, no command line.
+
+1. Open the [**latest release**](https://github.com/omarouertani/Kompyle/releases/latest).
+2. Download the installer for your system:
+
+   | System | File |
+   | --- | --- |
+   | Windows 10/11 | `Kompyle-Setup-<version>.exe` |
+   | macOS (Apple Silicon / Intel) | `Kompyle-<version>-mac-arm64.dmg` / `…-mac-x64.dmg` |
+   | Linux | `Kompyle-<version>-linux-x86_64.AppImage` |
+
+3. Install it and open **Kompyle**.
+
+Your profiles are stored on your computer, in the app-data folder (`%APPDATA%\Kompyle\data` on Windows, `~/Library/Application Support/Kompyle/data` on macOS, `~/.config/Kompyle/data` on Linux). They are kept when you update or uninstall the app. To update, download and install the new version over the current one: the **“Update vX.Y.Z”** badge in the header links to it.
+
+> [!NOTE]
+> The installers are not code-signed yet. On Windows, SmartScreen may show “Windows protected your PC”: click **More info › Run anyway**. On macOS, if the app is reported as damaged, run `xattr -cr /Applications/Kompyle.app` once. On Linux, make the AppImage executable (`chmod +x`).
+
+The desktop app runs the same server as the Docker image, on `127.0.0.1` only, with an embedded PostgreSQL ([PGlite](https://pglite.dev/)) instead of a database server.
+
+---
+
 ## Quick start (Docker)
 
-The only requirement is [Docker](https://docs.docker.com/get-docker/) with Compose. No account, no API key and no configuration file are needed.
+To self-host Kompyle on a server, or if you prefer containers. The only requirement is [Docker](https://docs.docker.com/get-docker/) with Compose. No account, no API key and no configuration file are needed.
 
 ```bash
 git clone https://github.com/omarouertani/Kompyle.git
@@ -82,9 +106,6 @@ git pull && docker compose up -d --build
 ```
 
 Your profiles are kept (they live in the `pgdata` volume). After the update, a short **“What’s new”** tour shows only the new features; bug-fix releases update silently. The check reads the public [`release.json`](release.json) from GitHub once every 6 hours and sends no data; turn it off with `KOMPYLE_UPDATE_CHECK=false`.
-
-> [!NOTE]
-> Without a database the app still works: you can edit and export, but profiles are not saved. This is what happens if you run the app alone (`npm run dev` without PostgreSQL).
 
 > [!TIP]
 > The database password defaults to `kompyle_dev`, and PostgreSQL is only published on `127.0.0.1`. If you deploy Kompyle on a server, set your own `POSTGRES_PASSWORD` (see [Configuration](#configuration)) before the first `docker compose up`.
@@ -145,6 +166,12 @@ Your profiles are kept (they live in the `pgdata` volume). After the update, a s
 
 ### Profiles
 - Keep several CVs (each in French and English), each with its own cover letter and one adapted version per job offer, saved automatically in PostgreSQL.
+
+### Desktop-first workspace
+- **One title bar**: the header is the window's title bar in the desktop app (drag it, double-click to maximize). It shows the logo (hover it: "ompyle" slides out of the K), the **active CV** with a switcher, the save state, the CV language, help and **Settings**.
+- **Settings** (gear or <kbd>Ctrl</kbd>+<kbd>,</kbd>): language and theme (light, dark, system), AI keys, CV profiles (create, rename, delete, import), data and logs folders (desktop app), keyboard shortcuts, version and updates. The left panel is dedicated to the AI assistant.
+- **Keyboard shortcuts**: <kbd>Ctrl</kbd>+<kbd>S</kbd> save, <kbd>Ctrl</kbd>+<kbd>O</kbd> import, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> export, <kbd>Ctrl</kbd>+<kbd></kbd> AI panel, <kbd>F1</kbd> guided tour ([`src/lib/shortcuts.ts`](src/lib/shortcuts.ts)).
+- **Drop a PDF or Word file anywhere** on the window to import it. In the desktop app, an export offers **Show in folder**, the window remembers its size and position, and text fields have a Cut / Copy / Paste menu.
 
 ### Guided tour and updates
 - A **guided tour** introduces the whole app on the first visit; replay it anytime with the **?** button in the header.
@@ -210,19 +237,39 @@ To report a vulnerability, see [`SECURITY.md`](SECURITY.md).
 
 ## Local development
 
-**Requirements:** [Node.js 22](https://nodejs.org/) (see `.nvmrc`) and npm. Docker is optional and only used for the database.
+**Requirements:** [Node.js 22](https://nodejs.org/) (see `.nvmrc`) and npm. Docker is optional.
 
 ```bash
 git clone https://github.com/omarouertani/Kompyle.git
 cd Kompyle
 npm install
-
-docker compose up -d db     # optional: PostgreSQL on localhost:5432 (schema created automatically)
-npm run db:seed             # optional: load the fictional "Jane Doe" profile
 npm run dev                 # http://localhost:3000
 ```
 
-Without PostgreSQL the app still starts: only saving profiles is unavailable.
+**Database.** The backend is chosen by `DATABASE_URL` (see [`src/lib/db.ts`](src/lib/db.ts)):
+
+- **Not set** → embedded PostgreSQL ([PGlite](https://pglite.dev/), WebAssembly) in the server process, stored in `.kompyle-data/` (or `KOMPYLE_DATA_DIR`). Nothing to install. This is what the desktop app uses.
+- **Set** → a regular PostgreSQL server, for example `docker compose up -d db` with `DATABASE_URL` from [`.env.example`](.env.example) in `.env.local`. `npm run db:seed` loads the fictional "Jane Doe" profile into it.
+
+Both run the same schema ([`scripts/init.sql`](scripts/init.sql)) and the same SQL.
+
+### Desktop app
+
+The Electron shell lives in [`desktop/`](desktop/) (its own `package.json`). It starts the Next.js standalone server with Electron's Node runtime and opens a window on it.
+
+The [desktop artwork](desktop/build/) includes a vector icon, a 1024 px PNG for Electron, macOS and Linux, and a multi-size ICO for Windows. A monochrome wordmark is included for single-colour use. The launch screen and the Windows installer animate the K mark and the wordmark straight from `desktop/build/logo.svg` ([`desktop/scripts/brand.cjs`](desktop/scripts/brand.cjs)): replace the logo and run `npm --prefix desktop run ui`.
+
+**Windows installer.** `Kompyle-Setup-<version>.exe` is a custom installer ([`desktop/installer/`](desktop/installer/), C# on .NET Framework 4.8 with a WebView2 interface from [`desktop/ui/setup.template.html`](desktop/ui/setup.template.html)). It runs the electron-builder NSIS installer silently, so the uninstaller, the Start menu shortcut and the Apps entry stay standard. Without the WebView2 runtime it falls back to the classic NSIS installer. Its animated background is [GradientASCII](https://reactbits.dev) from React Bits, ported to plain JavaScript in [`desktop/ui/gradient-ascii.js`](desktop/ui/gradient-ascii.js); that file stays under the React Bits license (MIT + Commons Clause), not Kompyle's MIT license. Building it needs the [.NET SDK](https://dotnet.microsoft.com/download) 8 or later.
+
+The installer opens in English and can switch to French. It also sets the app language and, on its last step (**Get started**), where the app opens: import a CV, add an AI key or take the guided tour. The installer and desktop-shell texts live in [`desktop/locales/`](desktop/locales/) (`en.json`, `fr.json`, same keys, checked by `npm --prefix desktop run ui`); the languages and start actions in [`desktop/launch-options.json`](desktop/launch-options.json). The app receives them as `--start=<id>` and `?start=<id>` ([`src/lib/launch-intent.ts`](src/lib/launch-intent.ts)).
+
+```bash
+npm run build && (cd desktop && npm install)
+npm run desktop:dev         # run the desktop app on the current build
+npm run desktop:dist        # build + installer for the current OS in desktop/dist/
+```
+
+Installers for Windows, macOS and Linux are built by the [`Desktop app`](.github/workflows/desktop.yml) workflow and attached to each GitHub release when it is published.
 
 ### Scripts
 
@@ -233,7 +280,9 @@ Without PostgreSQL the app still starts: only saving profiles is unavailable.
 | `npm run start` | Serve the production build |
 | `npm run lint` | ESLint |
 | `npm run db:up` / `db:down` | Start / stop the PostgreSQL container (`docker compose up -d db`) |
-| `npm run db:seed` | Insert the fictional sample profile ([`scripts/seed_profiles.sql`](scripts/seed_profiles.sql)) |
+| `npm run db:seed` | Insert the fictional sample profile ([`scripts/seed_profiles.sql`](scripts/seed_profiles.sql)) into PostgreSQL |
+| `npm run desktop:dev` | Run the desktop app (Electron) on the current production build |
+| `npm run desktop:dist` | Build the app and the desktop installer for the current OS (`desktop/dist/`) |
 | `npm run ats:check` | Verify PDF and Word text extraction for all three templates in French and English |
 | `npm run ats:hybrid-check` | Verify ATS matching, posting priorities, language levels, degree fields, scoring, engine failures, and the CV adaptation safeguards (simulated AI, no network) |
 | `npm run facts:check` | Verify the anti-hallucination guards: invented figures and unsupported skills never reach the adapted CV or the cover letter |
@@ -242,6 +291,7 @@ Without PostgreSQL the app still starts: only saving profiles is unavailable.
 | `npm run ai:fallback-check` | Verify the AI fallback logic with a simulated network (no keys needed) |
 | `npm run models:check` | Verify that every free AI model in `src/lib/ai-models.ts` still exists and is still free (OpenRouter, NVIDIA; Gemini and Groq when `GEMINI_API_KEY` / `GROQ_API_KEY` are set) |
 | `npm run release:check` | Validate [`release.json`](release.json) (versions, FR/EN texts, tour targets) before publishing |
+| `npm run logo:generate` | Regenerate the app's animated logo ([`src/components/brand/logo-data.ts`](src/components/brand/logo-data.ts)) after replacing [`public/logo.svg`](public/logo.svg) |
 
 Type-check with `npx tsc --noEmit`.
 
@@ -261,7 +311,8 @@ Docker Compose reads `.env` automatically; for `npm run dev`, use `.env.local` i
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `DATABASE_URL` | set by Docker Compose | PostgreSQL connection string (local development only) |
+| `DATABASE_URL` | set by Docker Compose | PostgreSQL connection string. When it is not set, the embedded database (PGlite) is used |
+| `KOMPYLE_DATA_DIR` | `.kompyle-data` | Folder of the embedded database, used only when `DATABASE_URL` is not set (the desktop app sets it to its app-data folder) |
 | `POSTGRES_PASSWORD` | `kompyle_dev` | Database password used by Docker Compose |
 | `APP_PORT` / `DB_PORT` | `3000` / `5432` | Ports published on your machine |
 | `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` | Public URL, for link-preview images |
@@ -289,10 +340,14 @@ src/
 │  ├─ icons/               App icons: lucide-animated components + generated index (one import point)
 │  ├─ OnboardingTour.tsx   Guided tour and "What's new" tour (Driver.js)
 │  ├─ UpdateNotice.tsx     "Update available" badge
+│  ├─ Header.tsx           Header = title bar of the desktop app (logo, CV switcher, save, Settings)
+│  ├─ settings/            Settings window (general, AI keys, profiles, data, shortcuts, about)
+│  ├─ brand/               Animated logo (paths generated from public/logo.svg)
 │  └─ ui/                  shadcn/ui primitives
 ├─ lib/                    Layout engine, AI providers and orchestration, CV import,
 │                          CV language (cv-i18n), experience-years guard, releases,
-│                          skill levels, DOCX export, database access
+│                          skill levels, DOCX export, database access, desktop bridge
+│                          (desktop.ts), keyboard shortcuts, launch intents
 │  └─ ats/                 Hybrid ATS engine: deterministic engine, posting parser,
 │                          matching, scoring, AI reconciliation, adaptation context and safeguards
 ├─ schemas/                Zod schemas for CV, cover letter and ATS results
@@ -302,6 +357,7 @@ scripts/                   init.sql (schema), seed_profiles.sql, seed.ts, check-
                            animated-icons.mjs (add / sync animated icons), check-*.ts (export,
                            import, letter, AI fallback, model and hybrid ATS checks)
 demo-video/                Reproducible README screenshots and demo video (Playwright + ffmpeg)
+desktop/                   Desktop app: Electron shell (main.cjs) and electron-builder config
 release.json               Versions, release notes and features shown in the tours
 ```
 
@@ -318,7 +374,8 @@ The CV data and its layout are stored separately (JSON in PostgreSQL), so the sa
 | Export | [`@react-pdf/renderer`](https://react-pdf.org/) (PDF), [`docx`](https://docx.js.org/) (Word) |
 | Import | [`unpdf`](https://github.com/unjs/unpdf) (PDF text), DOCX and TXT extraction in the browser |
 | i18n | [`next-intl`](https://next-intl.dev/) |
-| Database | [PostgreSQL](https://www.postgresql.org/) via `pg` |
+| Database | [PostgreSQL](https://www.postgresql.org/) via `pg`, or embedded [PGlite](https://pglite.dev/) when `DATABASE_URL` is not set |
+| Desktop app | [Electron](https://www.electronjs.org/) and [electron-builder](https://www.electron.build/) |
 | Validation | [Zod](https://zod.dev/) |
 
 ---
@@ -326,6 +383,7 @@ The CV data and its layout are stored separately (JSON in PostgreSQL), so the sa
 ## Troubleshooting
 
 - **The app starts but profiles cannot be saved** (a "Save failed" notice): PostgreSQL is not reachable. With Docker, check `docker compose ps` and `docker compose logs db`; in local development, start it with `docker compose up -d db`.
+- **The desktop app does not start**: its server log is in the app-data folder, `logs/server.log` (`%APPDATA%\Kompyle\logs\server.log` on Windows).
 - **Port already in use**: `APP_PORT=3100 DB_PORT=5433 docker compose up --build`.
 - **Start over with an empty database**: `docker compose down -v`, then `docker compose up --build`.
 - **The schema changed after an update** (existing volume): the schema script only runs on an empty database; re-run it with `docker compose exec -T db psql -U kompyle -d kompyle < scripts/init.sql` (it is idempotent).

@@ -1,0 +1,20 @@
+{
+  "name": "kompyle-desktop",
+  "productName": "Kompyle",
+  "version": "0.0.0-dev",
+  "description": "Kompyle desktop app: AI CV builder, runs locally without Docker.",
+  "author": "Kompyle contributors",
+  "license": "MIT",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "ui": "node scripts/locales.cjs && node scripts/build-ui.cjs",
+    "start": "npm run ui && electron .",
+    "prepare-server": "node scripts/prepare-server.cjs",
+    "dist": "npm run ui && npm run prepare-server && electron-builder --config electron-builder.config.cjs --publish never && node scripts/build-setup.cjs"
+  },
+  "devDependencies": {
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0"
+  }
+}

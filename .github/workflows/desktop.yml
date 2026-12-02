@@ -1,0 +1,88 @@
+name: Desktop app
+
+# Builds the Kompyle desktop installers (Windows Kompyle-Setup-*.exe, the
+# custom installer; macOS .dmg; Linux
+# .AppImage) and attaches them to the GitHub release.
+#   - automatically when a release is published
+#   - manually (Actions › Desktop app › Run workflow): installers are kept as
+#     workflow artifacts only
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+
+      - name: Install app dependencies
+        run: npm ci
+
+      - name: Build the app (Next.js standalone)
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+
+      - name: Set up .NET (custom Windows installer)
+        if: runner.os == 'Windows'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Install desktop dependencies
+        run: npm ci
+        working-directory: desktop
+
+      - name: Build the installer
+        run: npm run dist
+        working-directory: desktop
+        env:
+          # No code-signing certificate: build unsigned installers.
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Keep the installer as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kompyle-${{ matrix.os }}
+          path: |
+            desktop/dist/Kompyle-Setup-*.exe
+            desktop/dist/*.dmg
+            desktop/dist/*.AppImage
+          if-no-files-found: error
+
+      - name: Attach the installer to the release
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          shopt -s nullglob
+          gh release upload "$TAG" desktop/dist/Kompyle-Setup-*.exe desktop/dist/*.dmg desktop/dist/*.AppImage \
+            --clobber --repo "$GITHUB_REPOSITORY"

@@ -1,0 +1,685 @@
+<!doctype html>
+<!-- Kompyle installer screen, shown by desktop/installer (WebView2).
+     The K mark is inlined at build time (scripts/build-ui.cjs → installer/ui/setup.html).
+     Host ↔ page messages: see desktop/installer/SetupForm.cs. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+    <title>Kompyle</title>
+    <style>
+      :root {
+        --paper: #faf9f5;
+        --ink: #2a1c17;
+        --ink-soft: #6b625a;
+        --line: #e6e2d8;
+        --field: #f1eee6;
+        --accent: #c96442;
+        --accent-ink: #ffffff;
+        --clay: #984326;
+        --cream: #fff2e5;
+        --danger: #a3361f;
+        --focus: rgba(201, 100, 66, 0.35);
+        color-scheme: light;
+      }
+      :root.dark {
+        --paper: #262624;
+        --ink: #fff2e5;
+        --ink-soft: #b7b5a9;
+        --line: #3e3e38;
+        --field: #1f1f1d;
+        --accent: #d97757;
+        --clay: #7e3820;
+        --danger: #f0a17f;
+        --focus: rgba(217, 119, 87, 0.4);
+        color-scheme: dark;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: grid; grid-template-columns: 296px 1fr;
+        background: var(--paper); color: var(--ink);
+        font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+        -webkit-user-select: none; user-select: none; overflow: hidden;
+        cursor: default;
+      }
+
+      /* ── The clay panel: the K mark is the progress indicator ── */
+      .panel {
+        position: relative; background: var(--clay);
+        display: grid; place-items: center;
+        overflow: hidden;
+      }
+      /* GradientASCII (React Bits, ported in ui/gradient-ascii.js): light rising behind the K. */
+      .gradient-ascii-container { position: relative; width: 100%; height: 100%; overflow: hidden; }
+      .gradient-ascii-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+      .panel .ascii { position: absolute; inset: 0; z-index: 0; opacity: 0; transition: opacity 900ms ease; }
+      .panel .ascii.on { opacity: 1; }
+      .panel .k, .panel .version { z-index: 1; }
+      .panel::after { /* soft light from the top, like paper under a lamp */
+        content: ""; position: absolute; inset: 0; pointer-events: none;
+        background: radial-gradient(120% 70% at 30% 0%, rgba(255, 242, 229, 0.12), transparent 60%);
+      }
+      .k { position: relative; width: 132px; height: 119px; }
+      .k > div, .k svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+      .k .ghost path { fill: rgba(255, 242, 229, 0.16); }
+      .k .fill path { fill: var(--cream); }
+      .k .fill { clip-path: inset(calc(100% - var(--p, 1) * 100%) 0 0 0); transition: clip-path 380ms cubic-bezier(0.3, 0.7, 0.2, 1); }
+
+      /* Opening: the bar rises, the chevron locks in (same sequence as the app launch). */
+      .intro .fill .k-bar { transform-box: fill-box; transform-origin: 50% 100%; animation: rise 560ms cubic-bezier(0.2, 0.9, 0.25, 1) 120ms both; }
+      .intro .fill .k-chevron { transform-box: fill-box; transform-origin: 0 50%; animation: lock 560ms cubic-bezier(0.2, 0.9, 0.25, 1.15) 380ms both; }
+      .intro .fill .k-chevron:nth-child(3) { animation-delay: 460ms; }
+      @keyframes rise { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+      @keyframes lock { from { transform: translateX(-38%) scaleX(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
+
+      /* Done: the chevron snaps once more. */
+      .done .fill .k-chevron { transform-box: fill-box; transform-origin: 0 50%; animation: snap 520ms cubic-bezier(0.2, 0.9, 0.25, 1.3) both; }
+      @keyframes snap { 0% { transform: translateX(-10%); } 100% { transform: none; } }
+
+      .version {
+        position: absolute; left: 24px; bottom: 20px;
+        color: rgba(255, 242, 229, 0.62); font-size: 12px; font-variant-numeric: tabular-nums;
+      }
+
+      /* ── Right side: a spec sheet, like a CV section ── */
+      .side { position: relative; display: grid; grid-template-rows: 44px 1fr; min-width: 0; }
+      .top { display: flex; align-items: center; padding-left: 40px; -webkit-app-region: no-drag; }
+      .drag { position: absolute; inset: 0 92px auto 0; height: 44px; }
+      .win { position: absolute; top: 0; right: 0; display: flex; z-index: 2; }
+      .win button {
+        width: 46px; height: 34px; border: 0; background: transparent; color: var(--ink-soft);
+        display: grid; place-items: center; transition: background 120ms, color 120ms;
+      }
+      .win button:hover { background: var(--field); color: var(--ink); }
+      .win button.close:hover { background: #c42b1c; color: #fff; }
+      .win button:disabled { opacity: 0.35; pointer-events: none; }
+      .win svg { width: 10px; height: 10px; stroke: currentColor; stroke-width: 1; fill: none; }
+
+      /* Stepper: the real sequence of the installer. */
+      .steps { position: relative; z-index: 1; display: flex; gap: 22px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--ink-soft); pointer-events: none; }
+      .steps li { display: flex; align-items: center; gap: 7px; transition: color 240ms; }
+      .steps b {
+        width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+        font: 600 10px/1 "Segoe UI Variable Text", "Segoe UI", sans-serif; font-variant-numeric: tabular-nums;
+        border: 1px solid var(--line); color: var(--ink-soft); transition: background 240ms, color 240ms, border-color 240ms;
+      }
+      .steps li.now { color: var(--ink); }
+      .steps li.now b { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+      .steps li.past b { background: transparent; border-color: var(--accent); color: var(--accent); }
+
+      .view { display: none; flex-direction: column; min-height: 0; padding: 22px 40px 0; }
+      .view.on { display: flex; animation: enter 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+      @keyframes enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+      h1 {
+        margin: 0 0 10px; font: 600 30px/1.12 "Sitka Display", "Sitka Heading", Georgia, serif;
+        letter-spacing: -0.015em; color: var(--ink); max-width: 17em; text-wrap: balance;
+      }
+      p { margin: 0; color: var(--ink-soft); max-width: 48ch; }
+      .grow { flex: 1; }
+
+      /* The sheet: label | value | action, separated by hairlines. */
+      .sheet { margin: 20px 0 0; border-top: 1px solid var(--line); }
+      .row {
+        display: grid; grid-template-columns: 104px 1fr auto; align-items: center; gap: 12px;
+        min-height: 42px; border-bottom: 1px solid var(--line);
+      }
+      .row dt { font-size: 12px; color: var(--ink-soft); }
+      .row dd { margin: 0; min-width: 0; color: var(--ink); font-size: 13px; }
+      .row .path {
+        display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        direction: rtl; text-align: left; font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px;
+      }
+      .row .muted { color: var(--ink-soft); }
+      .tick { display: flex; align-items: center; gap: 8px; min-width: 0; }
+      .tick > span { min-width: 0; }
+      .tick .path { flex: 1; }
+      .tick svg { width: 14px; height: 14px; stroke: var(--accent); stroke-width: 2.2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+
+      /* Segmented control (installer language, app language) */
+      .seg { display: inline-flex; padding: 2px; border-radius: 7px; background: var(--field); gap: 2px; }
+      .seg button {
+        height: 26px; padding: 0 12px; border: 0; border-radius: 5px; background: transparent;
+        color: var(--ink-soft); font-size: 12px; font-weight: 500; transition: background 140ms, color 140ms, box-shadow 140ms;
+      }
+      .seg button:hover { color: var(--ink); }
+      .seg button[aria-checked="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+      /* Installer language: top left of the clay panel, in its colors. */
+      .panel .lang { position: absolute; top: 14px; left: 16px; z-index: 2; background: rgba(42, 20, 10, 0.28); }
+      .panel .lang button { height: 22px; padding: 0 9px; font-size: 11px; letter-spacing: 0.02em; color: rgba(255, 242, 229, 0.7); }
+      .panel .lang button:hover { color: var(--cream); }
+      .panel .lang button[aria-checked="true"] { background: rgba(255, 242, 229, 0.92); color: var(--clay); box-shadow: none; }
+
+      /* Get started: one choice, the app opens there */
+      .choices { margin: 18px 0 0; border-top: 1px solid var(--line); }
+      .choice {
+        width: 100%; display: grid; grid-template-columns: 30px 1fr 18px; gap: 14px; align-items: center;
+        padding: 10px 4px; border: 0; border-bottom: 1px solid var(--line); background: transparent;
+        text-align: left; color: var(--ink); transition: background 140ms;
+      }
+      .choice:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+      .choice .ico svg { width: 24px; height: 24px; }
+      .choice strong { display: block; font-size: 14px; font-weight: 600; }
+      .choice small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.45; color: var(--ink-soft); }
+      .choice .radio { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--ink-soft); display: grid; place-items: center; transition: border-color 140ms; }
+      .choice .radio::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); transform: scale(0); transition: transform 160ms cubic-bezier(0.3, 0.7, 0.3, 1.4); }
+      .choice[aria-checked="true"] .radio { border-color: var(--accent); }
+      .choice[aria-checked="true"] .radio::after { transform: scale(1); }
+
+      /* Windows 11 style switch */
+      .switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; }
+      .switch input { appearance: none; margin: 0; width: 38px; height: 20px; border-radius: 10px; border: 1px solid var(--ink-soft); position: relative; transition: background 160ms, border-color 160ms; cursor: pointer; }
+      .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--ink-soft); transition: transform 180ms cubic-bezier(0.3, 0.7, 0.3, 1.3), background 160ms; }
+      .switch input:checked { background: var(--accent); border-color: var(--accent); }
+      .switch input:checked::after { transform: translateX(18px); background: var(--accent-ink); }
+
+      /* Footer: what this is on the left, the action on the right. */
+      .foot {
+        display: flex; align-items: center; gap: 10px; margin: 0 -40px; padding: 16px 40px 20px;
+        border-top: 1px solid var(--line);
+      }
+      .foot .note { flex: 1; font-size: 12px; color: var(--ink-soft); }
+      button { font: inherit; cursor: pointer; }
+      .btn {
+        height: 36px; padding: 0 18px; border-radius: 7px; border: 0; font-weight: 600; font-size: 13px;
+        transition: background 140ms, transform 80ms, box-shadow 140ms;
+      }
+      .btn:active { transform: translateY(1px); }
+      .btn.primary { background: var(--accent); color: var(--accent-ink); min-width: 132px; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+      .btn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, #000); }
+      .btn.quiet { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+      .btn.quiet:hover { background: var(--field); }
+      .btn.small { height: 28px; padding: 0 10px; font-weight: 500; font-size: 12px; background: transparent; color: var(--accent); }
+      .btn.small:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+      .btn.small:disabled { color: var(--ink-soft); pointer-events: none; opacity: 0.6; }
+      :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+      .notice {
+        display: none; margin-top: 16px; padding: 10px 12px; border-radius: 7px;
+        background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--ink);
+        align-items: center; gap: 12px; font-size: 13px;
+      }
+      .notice.on { display: flex; }
+      .notice span { flex: 1; }
+      .notice.error { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+
+      /* Progress */
+      /* Feature carousel (install view) */
+      .tour { position: relative; flex: 1; min-height: 0; margin: 4px 0 0; }
+      .slide {
+        position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 12px;
+        opacity: 0; transform: translateY(14px); pointer-events: none;
+        transition: opacity 380ms ease, transform 560ms cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      .slide.on { opacity: 1; transform: none; transition-delay: 120ms; }
+      .slide.off { opacity: 0; transform: translateY(-12px); transition-duration: 260ms, 320ms; transition-delay: 0ms; }
+      /* Icons as in the app: the stroke alone, no tile behind. */
+      .ico { color: var(--accent); line-height: 0; }
+      .ico svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+      .slide h2 {
+        margin: 0; font: 600 24px/1.25 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+        letter-spacing: -0.01em; color: var(--ink);
+      }
+      .slide p { font-size: 15px; line-height: 1.55; max-width: 44ch; }
+      .dots { display: flex; gap: 6px; margin: 12px 0 18px; }
+      .dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--line); transition: width 300ms ease, background 300ms ease; }
+      .dots i.on { width: 18px; background: var(--accent); }
+
+      /* Icon animations: the app's own lucide-animated motions, replayed when a slide appears. */
+      .draw { stroke-dasharray: 1; stroke-dashoffset: 1; }
+      .slide.on .draw { animation: draw 700ms cubic-bezier(0.4, 0, 0.2, 1) calc(260ms + var(--d, 0ms)) forwards; }
+      @keyframes draw { to { stroke-dashoffset: 0; } }
+      .slide.on .pop { transform-box: fill-box; transform-origin: center; animation: pop 620ms cubic-bezier(0.2, 0.9, 0.25, 1.3) 220ms both; }
+      @keyframes pop { from { transform: scale(0.5); opacity: 0; } to { transform: none; opacity: 1; } }
+      .slide.on .twinkle { animation: twinkle 1400ms ease 500ms both; }
+      @keyframes twinkle { 0%, 100% { opacity: 1; } 30% { opacity: 0; } 60% { opacity: 1; } 80% { opacity: 0.3; } }
+      .slide.on .needle { transform-box: view-box; transform-origin: 12px 14px; animation: needle 1100ms cubic-bezier(0.2, 0.9, 0.25, 1.2) 260ms both; }
+      @keyframes needle { from { transform: rotate(-135deg); } to { transform: none; } }
+      .slide.on .wiggle { transform-box: fill-box; transform-origin: 20% 80%; animation: wiggle 900ms ease 300ms both; }
+      @keyframes wiggle { 0%, 100% { transform: none; } 25% { transform: rotate(-8deg) translate(-0.5px, 1px); } 60% { transform: rotate(6deg) translate(1px, -0.5px); } }
+      .slide.on .drop { animation: drop 900ms cubic-bezier(0.3, 0.7, 0.3, 1) 260ms both; }
+      @keyframes drop { 0% { transform: translateY(-5px); opacity: 0; } 60% { transform: translateY(1.5px); opacity: 1; } 100% { transform: none; } }
+      .slide.on .shackle { transform-box: view-box; transform-origin: 12px 11px; animation: shackle 800ms cubic-bezier(0.3, 0.7, 0.3, 1.4) 300ms both; }
+      @keyframes shackle { from { transform: translateY(-3px); } to { transform: none; } }
+
+      .meter { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+      .step { font-size: 13px; color: var(--ink-soft); }
+      .percent { font: 600 20px/1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--ink); }
+      .percent small { font-size: 13px; font-weight: 500; margin-left: 2px; color: var(--ink-soft); }
+      .track { margin-top: 10px; height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; }
+      .track i { display: block; height: 100%; width: 100%; border-radius: 4px; background: var(--accent); transform-origin: 0 50%; transform: scaleX(0); }
+
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation: none !important; transition: none !important; }
+      }
+    </style>
+  </head>
+  <body class="intro">
+    <aside class="panel">
+      <div class="ascii" id="ascii"></div>
+      <div class="seg lang" id="ui-lang" role="radiogroup" data-i18n-label="switchLanguage"></div>
+      <div class="k" aria-hidden="true">
+        <div class="ghost">{{MARK}}</div>
+        <div class="fill" id="fill">{{MARK}}</div>
+      </div>
+      <div class="version" id="version"></div>
+    </aside>
+
+    <main class="side">
+      <div class="drag" id="drag"></div>
+      <div class="top">
+        <ol class="steps" id="steps" aria-hidden="true">
+          <li data-step="welcome"><b>1</b><span data-i18n="stepWelcome"></span></li>
+          <li data-step="progress"><b>2</b><span data-i18n="stepInstall"></span></li>
+          <li data-step="done"><b>3</b><span data-i18n="stepStart"></span></li>
+        </ol>
+      </div>
+      <div class="win">
+        <button type="button" id="min" tabindex="-1" data-i18n-title="minimize"><svg viewBox="0 0 10 10"><path d="M0 5.5h10" /></svg></button>
+        <button type="button" class="close" id="close" tabindex="-1" data-i18n-title="close"><svg viewBox="0 0 10 10"><path d="M0.5 0.5l9 9M9.5 0.5l-9 9" /></svg></button>
+      </div>
+
+      <!-- Welcome / update -->
+      <section class="view on" id="v-welcome">
+        <h1 id="w-title"></h1>
+        <p id="w-lead"></p>
+
+        <dl class="sheet">
+          <div class="row">
+            <dt data-i18n="rowFolder"></dt>
+            <dd><span class="path" id="dir" dir="ltr"></span></dd>
+            <button type="button" class="btn small" id="browse" data-i18n="change"></button>
+          </div>
+          <div class="row">
+            <dt data-i18n="rowShortcuts"></dt>
+            <dd><label class="switch"><input type="checkbox" id="desktop" checked /><span id="desktop-label"></span></label></dd>
+            <span></span>
+          </div>
+          <div class="row">
+            <dt data-i18n="rowAppLanguage"></dt>
+            <dd><div class="seg" id="app-lang" role="radiogroup" data-i18n-label="rowAppLanguage"></div></dd>
+            <span></span>
+          </div>
+          <div class="row">
+            <dt data-i18n="rowSpace"></dt>
+            <dd id="meta"></dd>
+            <span></span>
+          </div>
+        </dl>
+
+        <div class="notice" id="running">
+          <span data-i18n="running"></span>
+          <button type="button" class="btn small" id="close-app" data-i18n="closeApp"></button>
+        </div>
+        <div class="notice error" id="w-error"><span id="w-error-text"></span></div>
+
+        <div class="grow"></div>
+        <div class="foot">
+          <span class="note" data-i18n="license"></span>
+          <button type="button" class="btn primary" id="install"></button>
+        </div>
+      </section>
+
+      <!-- Installing -->
+      <section class="view" id="v-progress">
+        <h1 id="p-title"></h1>
+        <!-- What Kompyle can do, one slide at a time while the files are copied. -->
+        <div class="tour" id="tour" aria-live="off"></div>
+        <div class="dots" id="dots" aria-hidden="true"></div>
+        <div class="foot" style="display:block">
+          <div class="meter">
+            <span class="step" id="step" aria-live="polite"></span>
+            <span class="percent"><span id="pct">0</span><small>%</small></span>
+          </div>
+          <div class="track"><i id="bar"></i></div>
+        </div>
+      </section>
+
+      <!-- Get started: the app opens where the user chose -->
+      <section class="view" id="v-done">
+        <h1 data-i18n="startTitle"></h1>
+        <p data-i18n="startLead"></p>
+        <div class="choices" id="starts" role="radiogroup" data-i18n-label="startLead"></div>
+        <div class="grow"></div>
+        <div class="foot">
+          <span class="note" data-i18n="startNote"></span>
+          <button type="button" class="btn quiet" id="finish" data-i18n="finish"></button>
+          <button type="button" class="btn primary" id="launch" data-i18n="open"></button>
+        </div>
+      </section>
+
+      <!-- Error -->
+      <section class="view" id="v-error">
+        <h1 data-i18n="errorTitle"></h1>
+        <p id="e-text"></p>
+        <div class="grow"></div>
+        <div class="foot">
+          <span class="note"></span>
+          <button type="button" class="btn quiet" id="classic" data-i18n="classic"></button>
+          <button type="button" class="btn primary" id="retry" data-i18n="retry"></button>
+        </div>
+      </section>
+    </main>
+
+    <script>{{GRADIENT_ASCII}}</script>
+    <script>
+      // ── Texts: desktop/locales/<lang>.json › setup (inlined at build time) ──
+      const LOCALES = {{LOCALES}};
+      const LANGS = Object.keys(LOCALES);
+      const DEFAULT_LANG = LANGS.includes("en") ? "en" : LANGS[0];
+      let lang = DEFAULT_LANG;
+      const T = () => LOCALES[lang].setup;
+      /** Looks up a text and fills its {placeholders}. */
+      function t(key, vars) {
+        const text = T()[key] ?? LOCALES[DEFAULT_LANG].setup[key] ?? key;
+        return vars ? text.replace(/\{(\w+)\}/g, (m, name) => (name in vars ? String(vars[name]) : m)) : text;
+      }
+      /** Sizes in the reader's language (MB/GB, Mo/Go…). */
+      function formatBytes(bytes) {
+        const gb = bytes / 1073741824;
+        const [value, unit] = gb >= 1 ? [gb, "gigabyte"] : [bytes / 1048576, "megabyte"];
+        return new Intl.NumberFormat(lang, { style: "unit", unit, maximumFractionDigits: value >= 10 ? 0 : 1 }).format(value);
+      }
+
+      const $ = (id) => document.getElementById(id);
+      const host = window.chrome && window.chrome.webview;
+      const send = (type, data) => host && host.postMessage(JSON.stringify({ type, ...data }));
+
+      // ── Icons: redrawn from the app's lucide set (animated ones replay on show) ──
+      const ICONS = {
+        sparkles: `<svg viewBox="0 0 24 24"><path class="pop" d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><g class="twinkle"><path d="M20 3v4"/><path d="M22 5h-4"/></g><g class="twinkle" style="animation-delay:800ms"><path d="M4 17v2"/><path d="M5 18H3"/></g></svg>`,
+        scan: `<svg viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path class="draw" pathLength="1" d="M7 8h8"/><path class="draw" pathLength="1" style="--d:180ms" d="M7 12h10"/><path class="draw" pathLength="1" style="--d:360ms" d="M7 16h6"/></svg>`,
+        shield: `<svg viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path class="draw" pathLength="1" style="--d:120ms" d="m9 12 2 2 4-4"/></svg>`,
+        gauge: `<svg viewBox="0 0 24 24"><path d="M3.34 19a10 10 0 1 1 17.32 0"/><path class="needle" d="m12 14 4-4"/></svg>`,
+        pen: `<svg viewBox="0 0 24 24"><path d="m18 5-2.414-2.414A2 2 0 0 0 14.172 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2"/><path class="wiggle" d="M21.378 12.626a1 1 0 0 0-3.004-3.004l-4.01 4.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/><path d="M8 18h1"/></svg>`,
+        letter: `<svg viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path class="draw" pathLength="1" d="M10 9H8"/><path class="draw" pathLength="1" style="--d:160ms" d="M16 13H8"/><path class="draw" pathLength="1" style="--d:320ms" d="M16 17H8"/></svg>`,
+        languages: `<svg viewBox="0 0 24 24"><path class="draw" pathLength="1" d="m5 8 6 6"/><path class="draw" pathLength="1" style="--d:100ms" d="m4 14 6-6 3-3"/><path class="draw" pathLength="1" style="--d:200ms" d="M2 5h12"/><path class="draw" pathLength="1" style="--d:250ms" d="M7 2h1"/><path class="draw" pathLength="1" style="--d:380ms" d="m22 22-5-10-5 10"/><path class="draw" pathLength="1" style="--d:520ms" d="M14 18h6"/></svg>`,
+        download: `<svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><g class="drop"><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></g></svg>`,
+        lock: `<svg viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path class="shackle" d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
+        upload: `<svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>`,
+        key: `<svg viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></svg>`,
+        file: `<svg viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>`,
+      };
+
+      /** Where the app can open after install, and its languages: desktop/launch-options.json. */
+      const LAUNCH = {{LAUNCH_OPTIONS}};
+      const STARTS = LAUNCH.starts.map((o) => [o.id, o.icon]);
+
+      let state = { mode: "install", appLang: null, appLangTouched: false, start: STARTS[0][0], init: null };
+
+      // ── Segmented controls (installer language, app language) ──
+      function renderSeg(el, value, onPick, codes) {
+        el.innerHTML = codes.map((code) => `<button type="button" role="radio" data-lang="${code}"></button>`).join("");
+        [...el.children].forEach((b) => {
+          // Language names come from the locale files; a language without one shows its code.
+          b.textContent = el.id === "ui-lang" ? b.dataset.lang.toUpperCase() : (LOCALES[b.dataset.lang]?.setup.languageName ?? b.dataset.lang.toUpperCase());
+          b.setAttribute("aria-checked", String(b.dataset.lang === value));
+          b.onclick = () => onPick(b.dataset.lang);
+        });
+      }
+
+      function setLanguage(code) {
+        lang = code;
+        document.documentElement.lang = code;
+        // The app follows the installer language (when it has it), until chosen apart.
+        if (!state.appLangTouched && LAUNCH.appLanguages.includes(code)) state.appLang = code;
+        render();
+      }
+
+      // ── Feature carousel ──
+      const SLIDE_MS = 4200;
+      let slideIndex = -1, slideTimer = 0, slidePaused = false;
+
+      function buildTour() {
+        const list = T().slides;
+        $("tour").innerHTML = list.map(([icon]) => `<div class="slide"><div class="ico">${ICONS[icon] || ""}</div><h2></h2><p></p></div>`).join("");
+        // Texts are set as text (never parsed as HTML).
+        [...$("tour").children].forEach((el, i) => {
+          el.querySelector("h2").textContent = list[i][1];
+          el.querySelector("p").textContent = list[i][2];
+        });
+        $("dots").innerHTML = list.map(() => "<i></i>").join("");
+        if (slideIndex >= 0) { const at = slideIndex; slideIndex = -1; goToSlide(at); }
+      }
+
+      function goToSlide(i) {
+        const slides = [...$("tour").children];
+        const dots = [...$("dots").children];
+        if (!slides.length) return;
+        const next = (i + slides.length) % slides.length;
+        slides.forEach((el, n) => {
+          el.classList.toggle("off", n === slideIndex && n !== next);
+          el.classList.toggle("on", n === next);
+        });
+        dots.forEach((d, n) => d.classList.toggle("on", n === next));
+        slideIndex = next;
+      }
+
+      function startTour() {
+        stopTour();
+        slideIndex = -1;
+        goToSlide(0);
+        slideTimer = setInterval(() => { if (!slidePaused) goToSlide(slideIndex + 1); }, SLIDE_MS);
+      }
+      function stopTour() { clearInterval(slideTimer); slideTimer = 0; }
+
+      $("tour").addEventListener("mouseenter", () => (slidePaused = true));
+      $("tour").addEventListener("mouseleave", () => (slidePaused = false));
+
+      // ── Get started choices ──
+      function buildStarts() {
+        $("starts").innerHTML = STARTS.map(([id, icon]) =>
+          `<button type="button" class="choice" role="radio" data-start="${id}"><span class="ico">${ICONS[icon]}</span><span><strong></strong><small></small></span><span class="radio"></span></button>`
+        ).join("");
+        [...$("starts").children].forEach((b) => {
+          const [title, text] = T().starts[b.dataset.start];
+          b.querySelector("strong").textContent = title;
+          b.querySelector("small").textContent = text;
+          b.setAttribute("aria-checked", String(b.dataset.start === state.start));
+          b.onclick = () => { state.start = b.dataset.start; buildStarts(); };
+        });
+      }
+
+      // ── Views ──
+      function show(view) {
+        document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.id === "v-" + view));
+        $("close").disabled = view === "progress";
+        // The installer language can change until the files are being copied.
+        $("ui-lang").style.visibility = view === "welcome" ? "visible" : "hidden";
+        const order = ["welcome", "progress", "done"];
+        const at = order.indexOf(view === "error" ? "progress" : view);
+        document.querySelectorAll("#steps li").forEach((li, i) => {
+          li.classList.toggle("now", i === at);
+          li.classList.toggle("past", i < at);
+        });
+      }
+
+      /** Writes every text of the current language. */
+      function render() {
+        document.querySelectorAll("[data-i18n]").forEach((el) => (el.textContent = t(el.dataset.i18n)));
+        document.querySelectorAll("[data-i18n-title]").forEach((el) => (el.title = t(el.dataset.i18nTitle)));
+        document.querySelectorAll("[data-i18n-label]").forEach((el) => el.setAttribute("aria-label", t(el.dataset.i18nLabel)));
+        renderSeg($("ui-lang"), lang, setLanguage, LANGS);
+        renderSeg($("app-lang"), state.appLang, (code) => { state.appLang = code; state.appLangTouched = true; render(); }, LAUNCH.appLanguages);
+        $("desktop-label").textContent = $("desktop").checked ? t("startAndDesktop") : t("startOnly");
+        buildTour();
+        buildStarts();
+        const m = state.init;
+        if (!m) return;
+        const titles = {
+          install: [t("installTitle"), t("installLead"), t("install")],
+          update: [t("updateTitle"), t("updateLead", { from: m.installed, to: m.version }), t("update")],
+          reinstall: [t("reinstallTitle"), t("reinstallLead"), t("reinstall")],
+        }[state.mode];
+        [$("w-title").textContent, $("w-lead").textContent, $("install").textContent] = titles;
+        $("p-title").textContent = state.mode === "install" ? t("installing") : t("updating");
+        $("meta").textContent = m.freeBytes
+          ? t("spaceRequiredFree", { size: formatBytes(m.sizeBytes), free: formatBytes(m.freeBytes) })
+          : t("spaceRequired", { size: formatBytes(m.sizeBytes) });
+        document.querySelector("#v-welcome .note").textContent = m.machine ? t("licenseMachine") : t("license");
+        if (state.step) $("step").textContent = t(state.step);
+        if (state.error) $("e-text").textContent = errorText(state.error);
+        if (state.invalid) $("w-error-text").textContent = invalidText(state.invalid);
+      }
+
+      const errorText = (e) =>
+        e.code === "elevation" ? t("errorElevation")
+        : e.code === "exit" ? t("errorExit", { code: e.exitCode })
+        : t("errorUnexpected", { detail: e.detail || "" });
+      const invalidText = (e) => (e.reason === "space" ? t("noSpace", { size: formatBytes(e.sizeBytes) }) : t("badDir"));
+
+      // ── Progress: the host sends targets, the page eases toward them ──
+      let target = 0, shown = 0, raf = 0;
+      function tick() {
+        shown += (target - shown) * 0.12;
+        if (Math.abs(target - shown) < 0.0005) shown = target;
+        $("pct").textContent = Math.floor(shown * 100);
+        $("bar").style.transform = `scaleX(${shown})`;
+        document.body.style.setProperty("--p", shown);
+        setGlow(shown);
+        raf = shown === target ? 0 : requestAnimationFrame(tick);
+      }
+      function setProgress(v) { target = Math.max(target, Math.min(1, v)); if (!raf) raf = requestAnimationFrame(tick); }
+
+      // ── Light behind the K (GradientASCII): it rises with the progress ──
+      let glowFx = null, glowShown = -1;
+      function startGlow() {
+        if (glowFx || !window.GradientASCII) return;
+        glowFx = window.GradientASCII($("ascii"), {
+          colors: ["#a84a29", "#c25c37", "#dd8059", "#f0a17f"],
+          shape: "rise",
+          characters: " .:-=+*xX#",
+          cellSize: 13,
+          density: 0.5,
+          glyphOpacity: 0.75,
+          gradientOpacity: 0.45,
+          glow: 0.2,
+          flicker: 0.25,
+          softness: 0.6,
+          scale: 0.85,
+          flow: 0.6,
+          speed: 0.7,
+          grain: 0.05,
+          clickEffect: "wave",
+          fontFamily: '"Cascadia Mono", Consolas, ui-monospace, monospace',
+        });
+        requestAnimationFrame(() => $("ascii").classList.add("on"));
+      }
+      function setGlow(p) {
+        if (!glowFx) return;
+        const q = Math.round(p * 50) / 50; // at most 50 updates over the install
+        if (q === glowShown) return;
+        glowShown = q;
+        glowFx.set({
+          scale: 0.85 + q * 0.5,
+          gradientOpacity: 0.45 + q * 0.1,
+          glyphOpacity: 0.75 + q * 0.25,
+          density: 0.5 + q * 0.45,
+          glow: 0.2 + q * 0.4,
+          speed: 0.7 + q * 0.5,
+        });
+      }
+
+      function onInit(m) {
+        state.init = m;
+        state.mode = m.installed ? (m.installed !== m.version ? "update" : "reinstall") : "install";
+        state.appLang = state.appLang || (LAUNCH.appLanguages.includes(lang) ? lang : LAUNCH.appLanguages[0]);
+        document.documentElement.classList.toggle("dark", !!m.dark);
+        $("version").textContent = "Kompyle " + m.version;
+        $("dir").textContent = m.dir;
+        $("browse").disabled = !!m.installed; // an existing installation stays where it is
+        render();
+        show("welcome");
+        setTimeout(() => document.body.classList.remove("intro"), 1200);
+        startGlow();
+      }
+
+      function startInstall() {
+        state.invalid = null;
+        state.error = null;
+        $("w-error").classList.remove("on");
+        target = 0; shown = 0; document.body.style.setProperty("--p", 0);
+        $("pct").textContent = "0"; $("bar").style.transform = "scaleX(0)";
+        state.step = "prepare";
+        $("step").textContent = t("prepare");
+        show("progress");
+        startTour();
+        send("install", { desktop: $("desktop").checked, appLanguage: state.appLang });
+      }
+
+      if (host) {
+        host.addEventListener("message", (e) => {
+          const m = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
+          switch (m.type) {
+            case "init": onInit(m); break;
+            case "dir": $("dir").textContent = m.dir; break;
+            case "meta": state.init = { ...state.init, ...m }; render(); break;
+            case "running": show("welcome"); $("running").classList.add("on"); break;
+            case "closedApp": $("running").classList.remove("on"); break;
+            case "invalid":
+              show("welcome");
+              state.invalid = m;
+              $("w-error-text").textContent = invalidText(m);
+              $("w-error").classList.add("on");
+              break;
+            case "progress":
+              setProgress(m.value);
+              state.step = m.step;
+              $("step").textContent = t(m.step);
+              break;
+            case "done":
+              setProgress(1);
+              setTimeout(() => { stopTour(); document.body.classList.add("done"); show("done"); }, 450);
+              break;
+            case "error":
+              stopTour();
+              state.error = m;
+              $("e-text").textContent = errorText(m);
+              show("error");
+              break;
+          }
+        });
+      }
+
+      $("desktop").addEventListener("change", () => {
+        $("desktop-label").textContent = $("desktop").checked ? t("startAndDesktop") : t("startOnly");
+      });
+      $("drag").addEventListener("mousedown", (e) => { if (e.button === 0) send("drag"); });
+      document.querySelector(".panel").addEventListener("mousedown", (e) => { if (e.button === 0) send("drag"); });
+      $("min").onclick = () => send("minimize");
+      $("close").onclick = () => send("close");
+      $("browse").onclick = () => send("browse");
+      $("close-app").onclick = () => send("closeApp");
+      $("install").onclick = startInstall;
+      $("retry").onclick = startInstall;
+      $("classic").onclick = () => send("classic");
+      $("launch").onclick = () => send("launch", { start: state.start });
+      $("finish").onclick = () => send("close");
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("close").disabled) send("close"); });
+      document.addEventListener("contextmenu", (e) => e.preventDefault());
+
+      // No focus ring when the window opens: WebView2 focuses the first control
+      // by itself. Until the user presses a key or clicks, that focus is removed.
+      let userActed = false;
+      const acted = () => (userActed = true);
+      document.addEventListener("keydown", acted, true);
+      document.addEventListener("pointerdown", acted, true);
+      document.addEventListener("focusin", (e) => { if (!userActed && e.target.blur) e.target.blur(); });
+
+      // Preview without the installer host: open the file in a browser with
+      // ?lang=fr&dark&installed=0.4.2&view=progress|done|error
+      if (!host) {
+        const q = new URLSearchParams(location.search);
+        if (LANGS.includes(q.get("lang"))) lang = q.get("lang");
+        onInit({ dark: q.has("dark"), version: "0.5.0", dir: "C:\\Users\\Jane\\AppData\\Local\\Programs\\Kompyle", sizeBytes: 430000000, freeBytes: 195000000000, installed: q.get("installed"), machine: q.has("machine") });
+        const v = q.get("view");
+        if (v === "progress") { show("progress"); startTour(); setProgress(0.46); state.step = "copy"; $("step").textContent = t("copy"); }
+        if (v === "done") { setProgress(1); document.body.classList.add("done"); show("done"); }
+        if (v === "error") { state.error = { code: "exit", exitCode: 2 }; $("e-text").textContent = errorText(state.error); show("error"); }
+      } else {
+        send("ready");
+      }
+    </script>
+  </body>
+</html>

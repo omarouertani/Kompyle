@@ -1,6 +1,6 @@
 {
   "name": "kompyle-app",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "private": true,
   "license": "MIT",
   "scripts": {
@@ -18,13 +18,17 @@
     "import:check": "tsx scripts/check-cv-import.ts",
     "ai:fallback-check": "tsx scripts/check-ai-fallback.ts",
     "release:check": "node scripts/check-release.mjs",
-    "facts:check": "tsx scripts/check-fact-guard.ts"
+    "facts:check": "tsx scripts/check-fact-guard.ts",
+    "desktop:dev": "npm --prefix desktop start",
+    "desktop:dist": "npm run build && npm --prefix desktop run dist",
+    "logo:generate": "node scripts/generate-logo.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
+    "@electric-sql/pglite": "^0.6.1",
     "@phosphor-icons/react": "^2.1.10",
     "@pranavraut033/ats-checker": "2.0.0",
     "@radix-ui/react-alert-dialog": "^1.1.16",
