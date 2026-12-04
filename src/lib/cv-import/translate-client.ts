@@ -1,6 +1,7 @@
 import type { AIProvider, CVLang } from "@/types/cv";
 import type { ImportedCV } from "./schema";
 import { aiBackups } from "@/lib/ai-fallback";
+import { ApiError, fetchJson, toApiError } from "@/lib/api-error";
 
 interface TranslateDeps {
   provider: AIProvider;
@@ -8,25 +9,35 @@ interface TranslateDeps {
   apiKey: string | undefined;
 }
 
-/** Demande la version `target` d'un CV importé (/api/translate-cv). Renvoie null
- *  en cas d'échec : l'import reste utilisable dans sa langue d'origine. */
+export type TranslationResult = { ok: true; cv: ImportedCV } | { ok: false; error: ApiError };
+
+const isTranslation = (v: unknown): v is { cv: ImportedCV } => {
+  const cv = (v as { cv?: ImportedCV } | null)?.cv;
+  return !!cv && typeof cv === "object" && !!cv.personalInfo && Array.isArray(cv.experiences);
+};
+
+/** Demande la version `target` d'un CV importé (/api/translate-cv). Un échec
+ *  est renvoyé (normalisé) : l'import reste utilisable dans sa langue d'origine
+ *  et seule la traduction peut être relancée. */
 export async function requestCVTranslation(
   cv: ImportedCV,
   target: CVLang,
   { provider, model, apiKey }: TranslateDeps
-): Promise<ImportedCV | null> {
-  if (!apiKey?.trim()) return null;
+): Promise<TranslationResult> {
+  if (!apiKey?.trim()) return { ok: false, error: new ApiError("missing_key", { provider }) };
   try {
-    const res = await fetch("/api/translate-cv", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ cv, target, provider, model, apiKey, backups: aiBackups(provider) }),
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { cv?: ImportedCV };
-    return data.cv ? { ...data.cv, language: target } : null;
-  } catch {
-    return null;
+    const data = await fetchJson(
+      "/api/translate-cv",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cv, target, provider, model, apiKey, backups: aiBackups(provider) }),
+      },
+      isTranslation,
+    );
+    return { ok: true, cv: { ...data.cv, language: target } };
+  } catch (err) {
+    return { ok: false, error: toApiError(err) };
   }
 }
 

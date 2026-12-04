@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import React, { useState } from "react";
 import type { CVData, LayoutPage } from "@/types/cv";
 import {
@@ -208,15 +209,14 @@ function FirstEntryForm({
           <datalist id="kompyle-language-suggestions">
             {languageSuggestions(lang).map((n) => <option key={n} value={n} />)}
           </datalist>
-          <select
-            value={level}
-            onChange={(e) => setLevel(e.target.value as LanguageLevel)}
-            aria-label={tu("entry_level")}
-            title={tu("entry_level")}
-            className={cn(field, "w-[132px]")}
-          >
-            {LANGUAGE_LEVELS.map((l) => <option key={l} value={l}>{doc.language_levels[l]}</option>)}
-          </select>
+          <Select value={level} onValueChange={(v) => v && setLevel(v as LanguageLevel)}>
+            <SelectTrigger size="sm" aria-label={tu("entry_level")} title={tu("entry_level")} className="h-7 w-[132px] text-xs">
+              <SelectValue>{doc.language_levels[level]}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {LANGUAGE_LEVELS.map((l) => <SelectItem key={l} value={l} className="text-xs">{doc.language_levels[l]}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </div>
       ) : (
         <input

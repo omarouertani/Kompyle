@@ -23,6 +23,62 @@
   },
   "releases": [
     {
+      "version": "0.6.0",
+      "date": "2026-12-03",
+      "type": "feature",
+      "summary": {
+        "fr": "Kompyle est repensé pour le bureau : le document occupe la fenêtre, l’Assistant s’ouvre dans un panneau latéral, l’ATS, l’import et les paramètres s’affichent dans la fenêtre, et chaque action IA indique son état réel. L’installeur Windows est aussi repensé : installation en un clic, mises à jour qui conservent vos réglages et messages clairs en cas de problème. L’Assistant agit désormais sur le document ouvert, peut modifier une seule section avec un avant/après, montre exactement ce qui a été envoyé et calcule l’expérience au mois près à partir de vos dates. Vos modifications sont mieux protégées : une sauvegarde échouée reste signalée avec « Réessayer la sauvegarde », la fermeture attend l’enregistrement, et chaque erreur (IA, import, export, ATS) explique sa cause et propose l’action utile.",
+        "en": "Kompyle is redesigned for the desktop: the document fills the window, the Assistant opens in a side dock, ATS, import and Settings show inside the window, and every AI action reports its real state. The Windows installer is redesigned too: one-click install, updates that keep your settings and clear recovery messages. The Assistant now acts on the open document, can edit a single section with a before/after review, shows exactly what was sent, and counts experience to the month from your dates. Your edits are better protected: a failed save stays visible with Retry save, closing waits for your edits to be saved, and every error (AI, import, export, ATS) explains its cause and offers the useful next step."
+      },
+      "features": [
+        {
+          "id": "compact-workspace", "target": "assistant-toggle",
+          "title": { "fr": "Un espace adapté aux petites fenêtres", "en": "A workspace for smaller windows" },
+          "body": { "fr": "Dans une fenêtre étroite, l’Assistant occupe tout l’espace sous la barre de titre. Fermez-le pour retrouver votre document. Les curseurs blancs reprennent le contour du thème et distinguent la saisie, la sélection et le redimensionnement.", "en": "In a narrow window, the Assistant fills the workspace beneath the title bar. Close it to return to your document. White cursors use the theme’s outline color and distinguish text editing, selection and resizing." }
+        },
+        {
+          "id": "assistant-dock", "target": "assistant-toggle",
+          "title": { "fr": "L’Assistant à la demande", "en": "The Assistant, on demand" },
+          "body": { "fr": "Le document prend toute la place. Ouvrez l’<b>Assistant</b> dans la barre de titre (ou <b>Ctrl+</b>) pour adapter le CV ou écrire la lettre ; votre conversation est conservée quand vous le fermez.", "en": "The document gets the whole window. Open the <b>Assistant</b> from the title bar (or <b>Ctrl+</b>) to adapt the CV or write the letter; your conversation is kept when you close it." }
+        },
+        {
+          "id": "ats-in-view", "target": "ats-tab",
+          "title": { "fr": "L’analyse ATS dans sa vue", "en": "ATS check in its own view" },
+          "body": { "fr": "Collez l’offre et lancez l’audit <b>directement dans la vue ATS</b>, avec le rapport à côté. Sans clé API, l’analyse reste locale ; le modèle se choisit dans <b>Options IA</b>. Pendant un nouvel audit, le résultat précédent reste affiché, signalé comme tel.", "en": "Paste the job posting and run the audit <b>right in the ATS view</b>, with the report beside it. Without an API key the analysis stays local; the model is under <b>AI options</b>. During a new audit, the previous result stays on screen, labelled." }
+        },
+        {
+          "id": "import-view", "target": "profiles",
+          "title": { "fr": "Import pas à pas", "en": "Step-by-step import" },
+          "body": { "fr": "<b>Importer un CV</b> (menu CV) s’ouvre dans la fenêtre : choisissez un fichier ou collez le texte, voyez ce qui a été lu, puis analyse, vérification et <b>Appliquer</b>.", "en": "<b>Import a CV</b> (CV menu) opens in the window: choose a file or paste the text, see what was read, then analysis, review and <b>Apply</b>." }
+        },
+        {
+          "id": "operation-status",
+          "title": { "fr": "Un état clair pour chaque action IA", "en": "A clear state for every AI action" },
+          "body": { "fr": "Une action IA affiche son état réel à côté du document : en cours, terminée, échouée ou annulée. Si vous modifiez le document entre-temps, le résultat attend votre accord.", "en": "An AI action shows its real state next to the document: running, done, failed or cancelled. If you edit the document meanwhile, the result waits for your go-ahead." }
+        },
+        {
+          "id": "assistant-targets", "target": "composer",
+          "title": { "fr": "L’Assistant suit le document ouvert", "en": "The Assistant follows the open document" },
+          "body": { "fr": "Le bouton dit ce qui va se passer : <b>Adapter ce CV</b>, <b>Rédiger la lettre</b>, <b>Analyser ce CV</b>… selon l’onglet ouvert. <b>Ctrl+Entrée</b> envoie, <b>Entrée</b> va à la ligne.", "en": "The button says what will happen: <b>Adapt this CV</b>, <b>Draft letter</b>, <b>Analyze this CV</b>… depending on the open tab. <b>Ctrl+Enter</b> sends, <b>Enter</b> adds a new line." }
+        },
+        {
+          "id": "section-edit", "target": "assistant-context",
+          "title": { "fr": "Modifier une seule section", "en": "Edit one section" },
+          "body": { "fr": "Choisissez <b>Modifier une section</b> puis la portée (résumé, compétences, une expérience, un paragraphe de la lettre…). Seule cette partie change, et vous voyez <b>Avant / Après</b> avant d’<b>Appliquer</b>. Aucune offre n’est nécessaire.", "en": "Choose <b>Edit a section</b>, then the scope (summary, skills, one experience, a letter paragraph…). Only that part changes, and you see <b>Before / After</b> before you <b>Apply</b>. No job posting needed." }
+        },
+        {
+          "id": "what-was-sent",
+          "title": { "fr": "Ce qui a été envoyé, en clair", "en": "Exactly what was sent" },
+          "body": { "fr": "Chaque demande garde la consigne, l’offre et le contenu envoyés, ainsi que le modèle qui a vraiment répondu. Les chiffres, compétences et durées non justifiés par votre CV sont retirés et signalés.", "en": "Every request keeps the instruction, job posting and content that were sent, and the model that actually answered. Figures, skills and durations your CV does not support are removed and reported." }
+        },
+        {
+          "id": "experience-months",
+          "title": { "fr": "Une expérience calculée au mois près", "en": "Experience counted to the month" },
+          "body": { "fr": "La durée d’expérience est calculée à partir de vos dates, au mois près, sans compter deux fois les chevauchements. Si des dates sont imprécises, Kompyle l’indique au lieu d’arrondir, et l’ATS compare chaque exigence en mois.", "en": "Your experience is computed from your dates, to the month, without counting overlaps twice. When dates are imprecise Kompyle says so instead of rounding, and the ATS compares each requirement in months." }
+        }
+      ]
+    },
+    {
       "version": "0.5.1",
       "date": "2026-12-02",
       "type": "fix",
@@ -62,8 +118,8 @@
           "target": "profiles",
           "title": { "fr": "Changer de CV", "en": "Switch CV" },
           "body": {
-            "fr": "Le CV actif est affiché en haut : cliquez pour <b>passer à un autre CV</b> ou en <b>importer</b> un.<br>Le panneau de gauche est réservé à l'IA.",
-            "en": "The active CV is shown at the top: click to <b>switch to another CV</b> or <b>import</b> one.<br>The left panel is now dedicated to AI."
+            "fr": "Le CV actif est affiché en haut. Cliquez sur son nom pour <b>passer à un autre CV</b> ou en <b>importer</b> un.",
+            "en": "The active CV is shown at the top. Click its name to <b>switch to another CV</b> or <b>import</b> one."
           }
         },
         {

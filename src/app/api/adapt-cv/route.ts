@@ -3,11 +3,19 @@ import type { AdaptCVRequest, AdaptCVResponse, CVData } from "@/types/cv";
 import { z } from "zod";
 import { resumeSchema, formatZodIssues } from "@/schemas/resumeSchema";
 import { extractAndValidate } from "@/utils/ai-helpers";
-import { callWithFallback, AllProvidersFailedError, providerForModel, readBackups } from "@/lib/ai-orchestrator";
+import { callWithFallback, providerForModel, readBackups } from "@/lib/ai-orchestrator";
 import { checkRateLimit } from "@/lib/rate-limiter";
+import { aiFailureResponse, apiError, internalErrorResponse, rateLimitedResponse, readJsonBody } from "@/lib/api-response";
 import { SECTION_LABELS_EN } from "@/lib/cv-layout";
-import { describeExperienceForPrompt } from "@/lib/cv-analysis";
-import { enforceExperienceYears, experienceYearsPolicy, experienceYearsPromptRule } from "@/lib/experience-years";
+import {
+  enforceExperienceEvidence,
+  experienceAllowedNumbers,
+  experienceGuardContext,
+  experiencePromptBlock,
+  experienceSummaryDTO,
+} from "@/lib/experience-evidence";
+import { evidenceMapPromptBlock } from "@/lib/evidence-map";
+import { instructionNumbers, modelTrace } from "@/lib/ai-route";
 import { cvForAiPrompt } from "@/lib/cv-payload";
 import { detectJobLanguage } from "@/lib/detect-language";
 import { carrySkillLevels } from "@/lib/skill-levels";
@@ -38,14 +46,15 @@ const SYSTEM_PROMPT = `You are a senior technical recruiter and ATS (Applicant T
 
 ## Absolute truth rules (the code checks them and reverts any violation)
 - NUMBERS: never write a figure (%, amount, count, duration, team size, users…) that is not already in the CV. Reuse the CV's own figures as they are. If a bullet has no figure, keep it qualitative — do NOT add one.
-- YEARS OF EXPERIENCE: only the number given in the user prompt. Never derive it from the posting.
+- EXPERIENCE DURATION: only what EXPERIENCE EVIDENCE allows, in the wording it gives. Never derive it from the posting, never round up, never use the span between the first and the last job. Career length is not experience with a given skill.
+- PREFERENCES: the candidate's optional instruction sets emphasis, length or tone. It is NOT a source of facts.
 - SKILLS / TOOLS: never add a technology, certification, language, domain or responsibility the CV does not show. Rewording to the posting's term is fine when it is the SAME thing ("Node" → "Node.js", "web services" → "REST API"). If the posting asks for something the CV lacks, leave the gap — do not fill it.
 - Scope: never upgrade a role (no "led", "managed", "architected", "owned" unless the CV says so; an intern did not "lead").
 - Titles, companies, dates, schools, degrees: unchanged (copied back by the code anyway).
 
 ## How to adapt (what you SHOULD do)
 - personalInfo.role: the posting's job title when it truthfully describes the candidate's level and field; otherwise the closest truthful title.
-- personalInfo.summary: 3-4 lines. Open with the role + the exact years of experience + the 2-3 strengths that match the posting most. Use the posting's words. No clichés ("passionate", "dynamic", "results-driven").
+- personalInfo.summary: 3-4 lines. Open with the role + the allowed experience duration (if any) + the 2-3 strengths that match the posting most (strongest DIRECT evidence first). Use the posting's words. No clichés ("passionate", "dynamic", "results-driven").
 - personalInfo.techLine: the CV's technologies, the ones the posting asks for first.
 - experiences[].bullets[]: same count, same order. Rewrite each one to: strong action verb + what was done + context/tools + result. Include the result ONLY if the CV states it. Lead with the posting's angle (e.g. backend for a backend role) while keeping the real work. 12-22 words.
 - skills[].items: the CV's skills, reordered by relevance to the posting, renamed to the posting's exact spelling when identical. You may add an implied keyword only when an existing entry strictly entails it (Spring Boot → Maven; JUnit → Unit testing; Git → Version control; React → HTML5, CSS3). Never drop a real skill.
@@ -113,57 +122,47 @@ export async function POST(request: NextRequest) {
     const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
     const rateCheck = checkRateLimit(ip);
     if (!rateCheck.allowed) {
-      return Response.json(
-        { error: "Too many requests. Please try again later." },
-        { status: 429, headers: { "Retry-After": String(Math.ceil((rateCheck.retryAfterMs ?? 60000) / 1000)) } }
-      );
+      return rateLimitedResponse(rateCheck.retryAfterMs);
     }
 
-    const body = (await request.json()) as AdaptCVRequest;
+    const body = await readJsonBody<AdaptCVRequest>(request);
+    if (!body) return apiError("invalid_request", 400);
     const { jobDescription, cvData, model, apiKey } = body;
+    const instruction = typeof body.instruction === "string" ? body.instruction.trim().slice(0, 2000) : "";
     const provider = body.provider ?? providerForModel(model ?? "");
     // Autres clés gratuites de l'utilisateur, si le secours est activé (opt-in).
     const backups = readBackups(body);
 
     if (!jobDescription || typeof jobDescription !== "string" || jobDescription.trim().length < 20) {
-      return Response.json(
-        { error: "The job description must contain at least 20 characters." },
-        { status: 400 }
-      );
+      return apiError("invalid_request", 400);
     }
 
     const inputValidation = resumeSchema.safeParse(cvData);
     if (!inputValidation.success) {
-      return Response.json(
-        {
-          error: "The CV data is invalid or incomplete.",
-          details: formatZodIssues(inputValidation.error).join(" · "),
-        },
-        { status: 400 }
-      );
+      return apiError("invalid_request", 400, { details: formatZodIssues(inputValidation.error) });
     }
 
     // Layout (piloté par l'utilisateur) ET photo (image volumineuse) retirés avant
     // l'envoi à l'IA : économie de tokens, et la photo est ré-imposée à la sortie.
     const cvForAi = cvForAiPrompt(cvData);
 
-    // Durées d'expérience calculées en TS et imposées à l'IA (anti-hallucination).
-    // Le nombre d'années ÉCRIT dans le CV prime sur le calcul depuis les dates.
-    const yearsPolicy = experienceYearsPolicy(cvData);
-    const experienceBlock = `${describeExperienceForPrompt(
-      cvData.experiences,
-      yearsPolicy.source === "stated" ? yearsPolicy.years : undefined
-    )}
-${experienceYearsPromptRule(yearsPolicy)}`;
+    // Durées d'expérience calculées en TS (mois, intervalles fusionnés) et imposées à l'IA.
+    const ctx = experienceGuardContext(cvData);
+    const experienceBlock = experiencePromptBlock(ctx.evidence);
+    const evidenceMap = evidenceMapPromptBlock(cvData, jobDescription);
 
     // Build the user prompt
     const userPrompt = `## TARGET JOB POSTING:
 ${jobDescription}
 
-## CANDIDATE'S ACTUAL EXPERIENCE LIMITS (DO NOT INVENT):
 ${experienceBlock}
-- If the job requires more years, DO NOT lie. Highlight intensity, fast learning, and high-impact projects instead.
+- If the job requires more experience, DO NOT lie. Highlight the most relevant real work instead.
 
+${evidenceMap}
+${instruction ? `
+## CANDIDATE'S PREFERENCE (emphasis only — not a source of facts):
+${instruction}
+` : ""}
 ## CURRENT CV (JSON):
 ${JSON.stringify(cvForAi)}
 
@@ -179,24 +178,7 @@ ${JSON.stringify(cvForAi)}
     try {
       result = await callWithFallback(SYSTEM_PROMPT, userPrompt, { provider, model, apiKey, backups });
     } catch (err) {
-      console.error("All AI models failed (adapt-cv).");
-      if (err instanceof AllProvidersFailedError) {
-        return Response.json(
-          {
-            error: "All AI models failed.",
-            details: err.failures.map((f) => `${f.model}: ${f.reason}`),
-            failures: err.failures,
-          },
-          { status: 502 }
-        );
-      }
-      return Response.json(
-        {
-          error: "All AI models failed. Check your API key and configuration.",
-          details: err instanceof Error ? err.message : "Unknown error",
-        },
-        { status: 502 }
-      );
+      return aiFailureResponse(err, "adapt-cv");
     }
 
     const { text: rawResponse, model: usedModel } = result;
@@ -221,13 +203,7 @@ ${JSON.stringify(cvForAi)}
     }
 
     if (!validation.success) {
-      return Response.json(
-        {
-          error: "The adapted CV structure is invalid.",
-          details: validation.issues,
-        },
-        { status: 502 }
-      );
+      return apiError("invalid_output", 502, { details: validation.issues });
     }
 
     // Refus si les longueurs divergent encore après le retry : appliquer les
@@ -235,25 +211,19 @@ ${JSON.stringify(cvForAi)}
     // d'un autre. Mieux vaut échouer proprement que produire un CV mensonger.
     if (lengthIssues.length > 0) {
       console.error("Adapted CV changed array lengths — rejecting to avoid field misalignment.", lengthIssues);
-      return Response.json(
-        {
-          error: "The AI altered the CV structure (added or removed items). Please try again.",
-          details: lengthIssues,
-        },
-        { status: 502 }
-      );
+      return apiError("invalid_output", 502, { details: lengthIssues });
     }
 
     // Schema-validated data (unknown keys stripped). `const` is fine: the
     // immutable-field re-imposition below mutates properties, not the binding.
     const adaptedCV: CVData = validation.data;
 
-    // Garde-fou : l'IA ne change jamais le nombre d'années d'expérience.
-    const yearFixes = enforceExperienceYears(adaptedCV, yearsPolicy);
-    if (yearFixes.length > 0) console.warn("[adapt-cv] invented years of experience corrected:", yearFixes);
+    // Garde-fou : durées d'expérience non étayées par les dates → corrigées ou retirées.
+    const durations = enforceExperienceEvidence(adaptedCV, cvData, ctx);
+    if (durations.length > 0) console.warn("[adapt-cv] unsupported experience durations corrected:", durations.length);
     // Garde-fou : chiffres inventés → texte d'origine ; compétences sans appui dans le CV → retirées.
-    const factFixes = guardAdaptedCV(adaptedCV, cvData, [yearsPolicy.years]);
-    if (factFixes.length > 0) console.warn("[adapt-cv] unsupported facts reverted:", factFixes);
+    const factFixes = guardAdaptedCV(adaptedCV, cvData, [...experienceAllowedNumbers(ctx.evidence), ...instructionNumbers(instruction)]);
+    if (factFixes.length > 0) console.warn("[adapt-cv] unsupported facts reverted:", factFixes.length);
 
     // Preserve immutable fields from the original CV
     adaptedCV.personalInfo.name = cvData.personalInfo.name;
@@ -346,19 +316,17 @@ ${JSON.stringify(cvForAi)}
 
     const response: AdaptCVResponse = {
       adaptedCV,
-      provider,
-      model: usedModel,
+      guard: {
+        figures: factFixes.filter((f) => f.includes("figure")).length,
+        skills: factFixes.filter((f) => f.includes("skill")).length,
+        durations,
+      },
+      experience: experienceSummaryDTO(ctx.evidence),
+      ...modelTrace({ provider, model }, result),
     };
 
     return Response.json(response);
   } catch (error) {
-    console.error("Unexpected error in /api/adapt-cv:", error);
-    return Response.json(
-      {
-        error: "An unexpected error occurred.",
-        details: error instanceof Error ? error.message : "Unknown error",
-      },
-      { status: 500 }
-    );
+    return internalErrorResponse(error, "adapt-cv");
   }
 }

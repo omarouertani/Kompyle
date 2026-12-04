@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import { A4_WIDTH_PX } from "../cv-canvas-primitives";
+import { A4_WIDTH_PX, availablePageWidth } from "../cv-canvas-primitives";
 import { ZOOM_MIN, ZOOM_MAX } from "./CanvasToolbar";
 
 interface UseCanvasZoomArgs {
@@ -35,7 +35,7 @@ export function useCanvasZoom({ scrollContainerRef, onScaleChange: reportScale, 
     setZoom((currentZoom) => {
       const baseScale = currentZoom > 0 ? finalScaleRef.current / currentZoom : 1;
       if (!baseScale) return 1;
-      const desired = (el.clientWidth - 48) / pageWidthPx;
+      const desired = availablePageWidth(el) / pageWidthPx;
       return Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, desired / baseScale));
     });
   }, [scrollContainerRef, pageWidthPx]);

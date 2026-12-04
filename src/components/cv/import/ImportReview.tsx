@@ -3,15 +3,12 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { AlertTriangle, Briefcase, Check, GraduationCap, Languages, Layers, RotateCcw, User, Wrench, FolderGit2 } from "@/components/icons";
-import { AlertDialogFooter } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/motion";
 import { cn } from "@/lib/utils";
-import { PRIMARY_OUTLINE } from "@/lib/ui-styles";
 import { getModelName } from "@/lib/ai-models";
 import { PROVIDER_META } from "@/hooks/use-ai-provider-config";
 import type { ImportCVResponse, ImportedCV } from "@/lib/cv-import/schema";
-import type { ImportTarget } from "./CVImportDialog";
+import type { ImportTarget } from "./CVImportView";
 
 interface ImportReviewProps {
   result: ImportCVResponse;
@@ -35,7 +32,7 @@ export function ImportReview({ result, canCreateProfile, applying, onRestart, on
   return (
     <div className="flex flex-col gap-3">
       {/* Identité */}
-      <div className="flex items-start gap-3 rounded-xl border border-border/70 bg-card px-3.5 py-3 shadow-xs">
+      <div className="flex items-start gap-3 rounded-lg border border-divider bg-panel px-3.5 py-3">
         <User size={18} strokeWidth={1.75} className="mt-0.5 shrink-0 text-primary" />
         <div className="min-w-0">
           <p className="text-sm font-semibold">{pi.name || <span className="text-muted-foreground">{t("missing")}</span>}</p>
@@ -70,7 +67,7 @@ export function ImportReview({ result, canCreateProfile, applying, onRestart, on
 
       {/* Ce qui manque */}
       {warnings.length > 0 && (
-        <div className="rounded-xl border border-warning/30 bg-card px-3.5 py-2.5 text-xs text-warning">
+        <div className="rounded-lg border border-warning/30 bg-panel px-3.5 py-2.5 text-xs text-warning">
           <p className="mb-1 flex items-center gap-1.5 font-semibold">
             <AlertTriangle size={13} />
             {t("warnings_title")}
@@ -92,29 +89,28 @@ export function ImportReview({ result, canCreateProfile, applying, onRestart, on
                 value={profileName}
                 onChange={(e) => setProfileName(e.target.value)}
                 placeholder={t("profile_name_placeholder")}
-                className="mt-2 h-8 w-full rounded-lg border border-border bg-card px-2.5 text-xs focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-ring/30"
+                className="mt-2 h-8 w-full rounded-md border border-input bg-elevated px-2.5 text-xs focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-ring/30"
               />
             )}
           </TargetOption>
         )}
       </fieldset>
 
-      <AlertDialogFooter>
+      <div className="flex justify-end gap-2">
         <Button variant="ghost" size="sm" className="h-8 rounded-lg text-xs text-muted-foreground" onClick={onRestart} disabled={applying}>
           <RotateCcw size={13} />
           {t("restart")}
         </Button>
         <Button
-          variant="outline"
           size="sm"
-          className={cn("h-8 rounded-lg text-xs", PRIMARY_OUTLINE)}
+          className="h-8 text-xs"
           onClick={() => onApply(cv, mode === "new" ? { mode: "new", profileName: profileName.trim() } : { mode: "replace" })}
           disabled={applying || (mode === "new" && !profileName.trim())}
         >
-          {applying ? <Spinner size={13} /> : <Check size={13} />}
+          <Check size={13} />
           {t("apply")}
         </Button>
-      </AlertDialogFooter>
+      </div>
     </div>
   );
 }
@@ -123,7 +119,7 @@ function Section({ icon, label, count, items }: { icon: React.ReactNode; label: 
   const t = useTranslations("CVImport");
   const shown = items.slice(0, 3);
   return (
-    <div className={cn("rounded-xl border px-3 py-2.5", count === 0 ? "border-dashed border-border text-muted-foreground" : "border-border/70 bg-card shadow-xs")}>
+    <div className={cn("rounded-lg border px-3 py-2.5", count === 0 ? "border-dashed border-border text-muted-foreground" : "border-border/70 bg-panel")}>
       <p className="flex items-center gap-1.5 text-xs font-semibold">
         <span className={count ? "text-primary" : ""}>{icon}</span>
         {label}
@@ -143,7 +139,7 @@ function Section({ icon, label, count, items }: { icon: React.ReactNode; label: 
 
 function TargetOption({ checked, onSelect, title, hint, children }: { checked: boolean; onSelect: () => void; title: string; hint: string; children?: React.ReactNode }) {
   return (
-    <label className={cn("cursor-pointer rounded-xl border px-3.5 py-2.5 transition-colors", checked ? "border-primary/50 bg-primary/[0.06] ring-1 ring-inset ring-primary/20" : "border-border/70 bg-card hover:border-primary/30")}>
+    <label className={cn("cursor-pointer rounded-lg border px-3.5 py-2.5 transition-colors", checked ? "border-primary/50 bg-selected" : "border-divider bg-panel hover:border-primary/30")}>
       <span className="flex items-start gap-2">
         <input type="radio" checked={checked} onChange={onSelect} className="mt-0.5 accent-[var(--primary)]" />
         <span className="flex-1">

@@ -1,6 +1,7 @@
 import type { ATSReport } from "@/types/cv";
 import type { HybridATSAnalysis, HybridRecommendation, HybridRequirement } from "./types";
 import type { AdaptationConstraints } from "./adaptation-guard";
+import { formatMonthsEn } from "@/lib/experience-evidence";
 
 /**
  * Turns a finished hybrid ATS analysis into the instruction sent to the
@@ -115,10 +116,16 @@ export function buildAdaptationInstruction({ analysis, report, userInstructions 
 
   const exp = analysis.experience;
   if (exp) {
+    const documented =
+      exp.evidence === "none"
+        ? "no usable dated roles (unknown, not zero): do not state a total duration"
+        : exp.evidence === "exact"
+          ? `EXACTLY ${exp.months} months (${formatMonthsEn(exp.months)}) of dated professional experience`
+          : `at least ${exp.months} months (${formatMonthsEn(exp.months)}), at most ${exp.upperMonths} months — some dates are imprecise`;
     out.push(
-      `## Years of experience\nThe candidate has EXACTLY ${exp.candidateYears} years of experience` +
-        (exp.requiredYears ? ` (the posting asks for ${exp.requiredYears}+)` : "") +
-        ". Never change this number; highlight the most relevant roles instead.",
+      `## Experience duration (computed from the CV dates as of ${exp.asOf}, in months)\nThe candidate has ${documented}` +
+        (exp.requiredMonths ? ` (the posting asks for ${exp.requiredMonths / 12}+ years = ${exp.requiredMonths} months)` : "") +
+        ". Never round up, never write more, never derive it from the posting; highlight the most relevant roles instead.",
     );
   }
 

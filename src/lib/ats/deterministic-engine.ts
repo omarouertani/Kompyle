@@ -2,8 +2,7 @@ import { analyzeResume, defaultKeywordRegistry, type KeywordCategory } from "@pr
 import { z } from "zod";
 import type { CVData } from "@/types/cv";
 import { stripHtml } from "@/utils/strip-html";
-import { experienceYearsPolicy } from "@/lib/experience-years";
-import { parseDurationMonths } from "@/lib/cv-analysis";
+import { currentAsOf, experienceEvidence, positionEvidence, scopedMonths } from "@/lib/experience-evidence";
 import { HYBRID_SCORING } from "./config";
 import {
   classifyJdLines,
@@ -11,7 +10,7 @@ import {
   extractCertificationRequirements,
   extractEducationRequirement,
   extractLanguageRequirements,
-  extractYearsRequirement,
+  extractYearsRequirements,
   languageLevel,
   LANGUAGE_NAMES,
   locateInPosting,
@@ -26,6 +25,8 @@ import type {
   CvEvidence,
   DeterministicAnalysis,
   DeterministicRequirement,
+  ExperienceComparison,
+  ExperienceInfo,
   ReadabilityCheck,
   ReadabilityReport,
   RequirementCategory,
@@ -195,37 +196,67 @@ export function requirementWeight(importance: RequirementImportance, category: R
 
 // ─── Specific requirements ────────────────────────────────────────────────
 
-function experienceRequirement(cv: CVData, lines: JdLine[]): { req: DeterministicRequirement | null; info: DeterministicAnalysis["experience"] } {
-  const policy = experienceYearsPolicy(cv);
-  const wanted = extractYearsRequirement(lines);
-  const info = { requiredYears: wanted?.years ?? null, candidateYears: policy.years, source: policy.source };
-  if (!wanted) return { req: null, info };
+/**
+ * Experience-duration requirements, each assessed separately and in MONTHS
+ * against the dated CV evidence (src/lib/experience-evidence.ts). Overall
+ * career length never stands in for skill- or domain-specific experience.
+ */
+function experienceRequirements(cv: CVData, lines: JdLine[], asOf = currentAsOf()): { reqs: DeterministicRequirement[]; info: ExperienceInfo } {
+  const ev = experienceEvidence(cv, asOf);
+  const wanted = extractYearsRequirements(lines);
+  const overall = wanted.find((w) => !w.subject) ?? null;
+  const info: ExperienceInfo = {
+    requiredYears: overall?.years ?? null,
+    candidateYears: Math.floor(ev.months / 12),
+    source: ev.preferred?.source === "stated" ? "stated" : "computed",
+    requiredMonths: overall ? overall.years * 12 : null,
+    months: ev.months,
+    upperMonths: ev.upperMonths,
+    evidence: ev.status,
+    asOf: ev.asOf,
+  };
 
-  const evidence: CvEvidence[] = (cv.experiences ?? [])
-    .filter((e) => parseDurationMonths(e.date) !== null)
-    .slice(0, 2)
-    .map((e) => ({
+  const reqs = wanted.map((w): DeterministicRequirement => {
+    const required = w.years * 12;
+    const scoped = w.subject ? scopedMonths(cv, w.subject, asOf) : null;
+    const positions = scoped ? scoped.positions : ev.positions.filter((p) => p.status !== "unusable");
+    const documented = scoped ? scoped.months : ev.months;
+    // The candidate's own (non-contradicted) total claim may cover an overall requirement, but never proves it.
+    const claimed = !w.subject ? Math.max(0, ...ev.stated.filter((c) => c.state !== "contradicted").map((c) => c.months)) : 0;
+    // A role whose text does not name the skill does not prove it was NOT used:
+    // the career's plausible length bounds a skill requirement (insufficient evidence, not a mismatch).
+    const upper = Math.max(ev.upperMonths, claimed);
+    const state: ExperienceComparison =
+      positions.length === 0 && claimed === 0 ? "no_evidence"
+        : documented >= required ? "met"
+          : upper >= required ? "uncertain"
+            : "short";
+    const status: DeterministicRequirement["status"] =
+      state === "met" ? "matched"
+        : state === "uncertain" ? "partial"
+          : state === "short" && documented >= required * HYBRID_SCORING.experiencePartialRatio ? "partial"
+            : "missing";
+    const cvEvidence: CvEvidence[] = positions.slice(0, 3).map((p) => ({
       section: "experience",
-      location: `experiences (${stripHtml(e.title ?? "").trim() || "role"})`,
-      excerpt: [stripHtml(e.title ?? "").trim(), stripHtml(e.org ?? "").trim(), stripHtml(e.date ?? "").trim()].filter(Boolean).join(" — "),
+      location: `experiences (${p.title || "role"})`,
+      excerpt: [p.title, p.org, p.date].filter(Boolean).join(" — "),
     }));
-  const status = policy.years >= wanted.years ? "matched" : policy.years >= wanted.years * HYBRID_SCORING.experiencePartialRatio ? "partial" : "missing";
-  return {
-    info,
-    req: {
-      id: "experience-years",
-      name: `${wanted.years}+`,
+    return {
+      id: w.subject ? `experience-years-${compact(w.subject)}` : "experience-years",
+      name: w.subject ? `${w.years}+ · ${w.subject}` : `${w.years}+`,
       category: "experience",
-      importance: wanted.importance,
-      weight: requirementWeight(wanted.importance, "experience"),
+      importance: w.importance,
+      weight: requirementWeight(w.importance, "experience"),
       status,
       matchType: "computed",
-      cvEvidence: status === "missing" && policy.years === 0 ? [] : evidence,
-      jdEvidence: wanted.evidence,
+      cvEvidence,
+      jdEvidence: w.evidence,
       source: "jd",
-      years: { required: wanted.years, candidate: policy.years },
-    },
-  };
+      years: { required: w.years, candidate: Math.floor(documented / 12) },
+      months: { required, documented, upper, state, subject: w.subject },
+    };
+  });
+  return { reqs, info };
 }
 
 function educationRequirement(cv: CVData, segments: CvSegment[], lines: JdLine[]): DeterministicRequirement | null {
@@ -315,7 +346,7 @@ export function readabilityReport(cv: CVData, packageParseability: number | null
     { id: "has_skills", passed: (cv.skills ?? []).some((g) => stripHtml(g.items ?? "").trim()) },
     { id: "has_education", passed: (cv.education ?? []).length > 0 },
     { id: "contact_email", passed: /\S+@\S+\.\S+/.test(cv.personalInfo?.email ?? "") },
-    { id: "dated_experiences", passed: experiences.length > 0 && experiences.every((e) => parseDurationMonths(e.date) !== null) },
+    { id: "dated_experiences", passed: experiences.length > 0 && experiences.every((e, i) => positionEvidence(e, i, currentAsOf()).status !== "unusable") },
     { id: "quantified_bullets", passed: bullets.length > 0 && quantified / bullets.length >= 0.3 },
     { id: "bullet_length", passed: bullets.every((b) => b.length <= 350) },
   ];
@@ -382,8 +413,8 @@ export function runDeterministicAnalysis(cv: CVData, jobDescription: string): De
   requirements.length = 0;
   requirements.push(...termReqs);
 
-  const { req: expReq, info: experience } = experienceRequirement(cv, lines);
-  if (expReq) requirements.push(expReq);
+  const { reqs: expReqs, info: experience } = experienceRequirements(cv, lines);
+  requirements.push(...expReqs);
   const eduReq = educationRequirement(cv, segments, lines);
   if (eduReq) requirements.push(eduReq);
   requirements.push(...languageRequirements(cv, segments, lines));

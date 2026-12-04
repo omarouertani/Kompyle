@@ -17,6 +17,12 @@ export interface DesktopDownload {
   filename: string;
 }
 
+/** An export that did not reach the disk: closed "Save as" dialog, or writing failed. */
+export interface DesktopDownloadFailure {
+  filename: string;
+  state: "cancelled" | "interrupted";
+}
+
 export interface DesktopBridge {
   platform: string;
   getInfo(): Promise<DesktopInfo>;
@@ -26,6 +32,12 @@ export interface DesktopBridge {
   showInFolder(path: string): Promise<boolean>;
   /** Called when an export (PDF, Word…) has been saved; returns an unsubscribe. */
   onDownloadDone(callback: (download: DesktopDownload) => void): () => void;
+  /** Called when an export was cancelled or interrupted (older shells lack it). */
+  onDownloadFailed?(callback: (download: DesktopDownloadFailure) => void): () => void;
+  /** Tells the window whether edits are waiting to be saved (older shells lack it). */
+  setUnsaved?(value: boolean): void;
+  /** Before closing with unsaved edits: `callback` saves them and resolves true once confirmed. */
+  onSaveRequest?(callback: () => Promise<boolean>): () => void;
 }
 
 declare global {

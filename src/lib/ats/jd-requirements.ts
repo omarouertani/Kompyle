@@ -135,6 +135,47 @@ export function extractYearsRequirement(lines: JdLine[]): YearsRequirement | nul
   return best;
 }
 
+export interface ScopedYearsRequirement extends YearsRequirement {
+  /** What the duration is about ("React and TypeScript"); null = overall career experience. */
+  subject: string | null;
+}
+
+const SUBJECT_AFTER_YEARS = ure(
+  /^\s*(?:of\s+|d['’]\s*|de\s+)?(?:(?:professional|relevant|hands[- ]on|proven|commercial|professionnelles?)\s+)?(?:experience|exp[ée]riences?)?\s*(?:(?:minimum|professionnelles?|at least|au moins|confirm[ée]e?)\s+)?(?:in|with|using|on|en|avec|sur|dans|of|de|d['’])\s*([^,.;:()\n]+)/iu,
+);
+const GENERIC_SUBJECT = ure(/\b(similar|related|equivalent|relevant|comparable|the (?:field|industry|role)|a (?:similar|related) (?:role|position)|poste similaire|fonction similaire|domaine|secteur|un poste)\b/iu);
+const OVERALL_PREFIX = /^(?:(?:professional|relevant|work|professionnelles?)\s+)?(?:experience|exp[ée]riences?)s?\s*/iu;
+const OVERALL_SUBJECT = /^(?:overall|total|in total|au total|globale?s?|minimum|professional|professionnelles?|work)?$/iu;
+const SUBJECT_STOP =ure(/\s+(?:is|are|required|preferred|minimum|requis\w*|souhait\w*|exig\w*|obligatoire|est|sont)\b.*$/iu);
+
+/**
+ * Every distinct experience-duration requirement: the overall one (strongest
+ * mention) and one per subject ("3+ years with Kubernetes"). Each is assessed
+ * separately: career length is not experience with a given skill.
+ */
+export function extractYearsRequirements(lines: JdLine[]): ScopedYearsRequirement[] {
+  const out: ScopedYearsRequirement[] = [];
+  for (const line of lines) {
+    if (!EXPERIENCE_CUE.test(line.text)) continue;
+    for (const m of line.text.matchAll(YEARS_RE)) {
+      const years = Number(m[1]);
+      if (!Number.isFinite(years) || years <= 0 || years > 30) continue;
+      const after = line.text.slice((m.index ?? 0) + m[0].length);
+      let subject: string | null =
+        after.match(SUBJECT_AFTER_YEARS)?.[1]?.replace(SUBJECT_STOP, "").replace(OVERALL_PREFIX, "").trim() ?? null;
+      if (subject && (OVERALL_SUBJECT.test(subject) || GENERIC_SUBJECT.test(subject) || subject.length > 48 || subject.length < 2)) subject = null;
+      const key = subject ? normalizeText(subject) : "";
+      const existing = out.find((r) => (r.subject ? normalizeText(r.subject) : "") === key);
+      const candidate = { years, importance: line.importance, evidence: line.text, subject };
+      if (!existing) out.push(candidate);
+      else if (RANK[line.importance] > RANK[existing.importance] || (line.importance === existing.importance && years > existing.years)) {
+        Object.assign(existing, candidate);
+      }
+    }
+  }
+  return out;
+}
+
 // ─── Education ────────────────────────────────────────────────────────────
 
 /** Degree level, roughly aligned on years after secondary school (bac+N). */

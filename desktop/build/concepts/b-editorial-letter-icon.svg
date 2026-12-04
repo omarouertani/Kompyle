@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <rect id="tile" width="256" height="256" rx="56" fill="#984326"/>
+  <g id="mark" fill="#FFF2E5" transform="translate(49.72 50.50) scale(1.55)">
+    <path id="k-1" d="M2 0 L43 0 Q46 0 46 4 Q46 6 43 6 Q34 7 34 12 L34 87 Q34 92 43 93 Q47 94 47 97 Q47 100 44 100 L2 100 Q0 100 0 96 Q0 94 3 93 Q13 92 13 87 L13 13 Q13 8 3 6 Q0 6 0 3 Q0 0 2 0 Z"/>
+    <path id="k-2" d="M32 48 L70 11 Q73 8 69 7 L63 6 Q60 6 60 3 Q60 0 63 0 L97 0 L92 8 Q87 8 82 13 L55 40 Q68 45 83 75 Q94 92 99 93 Q101 94 101 97 Q101 100 99 100 L77 100 Q72 100 68 95 Q63 89 52 69 Q43 52 32 54 Z"/>
+  </g>
+</svg>

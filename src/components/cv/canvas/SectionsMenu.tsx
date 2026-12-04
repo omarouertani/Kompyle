@@ -37,13 +37,13 @@ export function SectionsMenu({ data, onChange }: { data: CVData; onChange: (data
     <div className="relative shrink-0" ref={ref}>
       <button ref={buttonRef} type="button" onClick={toggle} className={toolbarPill(open)} title={tu("sections")} aria-expanded={open}>
         <LayoutPanelLeft size={10} />
-        <span className="hidden sm:inline">{tu("sections")}</span>
+        <span className="toolbar-pill-label">{tu("sections")}</span>
       </button>
       {open && pos && createPortal(
         <div
           ref={panelRef}
           style={{ top: pos.top, left: pos.left, width: PANEL_W }}
-          className="fixed z-50 flex max-h-[70vh] cursor-default flex-col overflow-y-auto rounded-2xl border border-border/70 bg-popover/95 p-3 shadow-2xl shadow-black/20 ring-1 ring-black/5 backdrop-blur-xl select-text"
+          className="fixed z-50 flex max-h-[70vh] cursor-default flex-col overflow-y-auto popover-surface p-3 select-text"
           onMouseDown={(e) => e.stopPropagation()}
         >
           <LayoutManager data={data} onChange={onChange} />

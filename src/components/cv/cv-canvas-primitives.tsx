@@ -50,7 +50,12 @@ interface CVPageScaleWrapperProps {
   minContentHeightPx?: number;
 }
 
-/** Scales an A4 page to fit its container; reports combined scale for drag math. */
+/** Visible width after scrollbars and workspace padding. */
+export function availablePageWidth(container: HTMLElement) {
+  const style = getComputedStyle(container);
+  return Math.max(1, container.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
+}
+
 export function CVPageScaleWrapper({
   children,
   zoom = 1,
@@ -74,8 +79,8 @@ export function CVPageScaleWrapper({
     if (!el?.parentElement) return;
 
     const parent = el.parentElement;
-    // Largeur disponible : le scroll container a un p-4 (16px de chaque côté).
-    const parentWidth = Math.max(200, parent.clientWidth - 32);
+    // Measure the scrollport inside its responsive gutters.
+    const parentWidth = availablePageWidth(parent);
     // On ajuste UNIQUEMENT sur la largeur, exactement comme le viewer PDF de
     // l'iframe : ce qui dépasse en hauteur défile en scroll vertical natif.
     // Ajuster aussi sur la hauteur rapetissait la page par rapport au PDF
@@ -104,13 +109,13 @@ export function CVPageScaleWrapper({
   return (
     <div
       ref={containerRef}
-      className="flex justify-center items-start py-2 shrink-0 w-full"
+      className="flex items-start py-2 shrink-0 w-full"
       style={{ height: `${pageHeightPx * finalScale + 24}px` }}
     >
       <div
         data-page-index={pageIndex}
         data-tour={pageIndex === 0 ? "cv-page" : undefined}
-        className="shadow-2xl border border-border/60 bg-white text-zinc-900 shrink-0 cv-a4-page relative mx-auto overflow-hidden"
+        className="cv-page-shadow bg-white text-zinc-900 shrink-0 cv-a4-page relative mx-auto overflow-hidden"
         style={{
           width: `${PAGE_WIDTH_PX * finalScale}px`,
           height: `${pageHeightPx * finalScale}px`,

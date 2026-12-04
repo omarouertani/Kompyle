@@ -1,41 +1,48 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { RefineCoverLetterRequest, RefineCoverLetterResponse } from "@/types/cv";
+import type { CoverLetterData, CVData, RefineCoverLetterRequest, RefineCoverLetterResponse } from "@/types/cv";
 import { z } from "zod";
 import { coverLetterSchema } from "@/schemas/coverLetterSchema";
-import { extractAndValidate } from "@/utils/ai-helpers";
-import { callWithFallback, AllProvidersFailedError, providerForModel, readBackups } from "@/lib/ai-orchestrator";
+import { resumeSchema } from "@/schemas/resumeSchema";
+import { providerForModel, readBackups } from "@/lib/ai-orchestrator";
 import { checkRateLimit } from "@/lib/rate-limiter";
+import { apiError, internalErrorResponse, rateLimitedResponse, readJsonBody } from "@/lib/api-response";
+import { stripHtml } from "@/utils/strip-html";
+import { guardCoverLetter } from "@/lib/fact-guard";
+import {
+  enforceExperienceEvidenceInLetter,
+  experienceAllowedNumbers,
+  experienceGuardContext,
+  experiencePromptBlock,
+  experienceSummaryDTO,
+  type ClaimFix,
+} from "@/lib/experience-evidence";
+import { evidenceMapPromptBlock } from "@/lib/evidence-map";
+import { cvGroundingText, letterPatchSchema, letterScopeSchema, letterScopeText, mergeLetterPatch, type LetterScope } from "@/lib/ai-scope";
+import { aiFailureResponse, callForJson, instructionNumbers, modelTrace } from "@/lib/ai-route";
 
-let COVER_LETTER_SCHEMA_JSON = "";
-try {
-  COVER_LETTER_SCHEMA_JSON = JSON.stringify(z.toJSONSchema(coverLetterSchema));
-} catch {
-  COVER_LETTER_SCHEMA_JSON = "";
-}
+const SYSTEM_PROMPT = `You are an elite cover-letter editor. You edit ONE part of a candidate's cover letter following ONE instruction. The candidate's CV is the only source of facts about the candidate.
 
-const SYSTEM_PROMPT = `You are an elite professional cover-letter editor. The user already has a cover letter (provided as JSON) and gives you ONE editing instruction. Your job: apply EXACTLY that instruction — nothing more, nothing less.
+## Truth (the code checks it: a sentence with an unsupported figure or duration is removed)
+- Use only facts from the CV, or facts the user states explicitly in the instruction. An instruction about emphasis or tone is not a new fact. An earlier draft of the letter is not proof of anything.
+- Never add seniority, metrics, leadership, team size, years with a technology, certifications or employer facts the CV does not show. Keep the candidate's real level of ownership.
+- If the user asks to quantify impact and the CV has no figure, reuse an existing one or ask ONE focused question (see output contract).
+- Posting requirements are not candidate facts: never claim a MISSING or UNKNOWN requirement.
 
-## Rules (CRITICAL)
-1. Modify ONLY what the instruction targets. Every other field MUST be copied character-for-character from the input letter.
-2. Never invent facts, company names, contact names, or achievements. New factual content stated in the instruction itself counts as user-provided truth.
-3. Keep the language of the letter unless the instruction asks to change it.
-4. Keep the letter natural and human: short sentences, first person, concrete facts, no clichés ("passionné", "dynamique", "results-driven"). Never add a figure the letter or the instruction does not already contain.
-5. If the instruction is ambiguous, choose the most conservative interpretation (smallest change).
+## Editing rules
+- Change only the part you are given. Keep the letter's voice, language, vouvoiement and the user's own edits outside the instruction's target.
+- Prefer one or two specific, supported examples over a list of skills. Short sentences, first person, no clichés ("passionné", "dynamique", "results-driven", "leverage").
+- No salutation or sign-off inside paragraphs.
 
 ## Output contract
-- Return ONLY one raw JSON object — no markdown fences, no comments, no prose before or after.
-- It MUST validate against this exact JSON schema:
+- Return ONLY one raw JSON object with exactly the requested keys. No markdown, no prose.
+- If (and only if) a missing fact is required, return {"question": "<one short, focused question, in the letter's language>"} instead.`;
 
-${COVER_LETTER_SCHEMA_JSON}`;
+const questionSchema = z.object({ question: z.string().min(5) });
 
-function buildCorrectionPrompt(originalUserPrompt: string, issues: string[]): string {
-  return `${originalUserPrompt}
-
-## Your previous answer was REJECTED
-It failed strict schema validation with these errors:
-${issues.map((issue) => `- ${issue}`).join("\n")}
-
-Return ONLY a corrected raw JSON object that fixes these errors and fully respects the schema and all rules above. No markdown, no commentary.`;
+function shapeFor(scope: LetterScope): string {
+  if (scope.kind === "subject") return `{"subject": "<the new subject line>"}`;
+  if (scope.kind === "paragraph") return `{"paragraph": "<the new paragraph>"}`;
+  return `{"subject": "<subject>", "paragraphs": ["<paragraph 1>", "..."]}`;
 }
 
 export async function POST(req: NextRequest) {
@@ -43,111 +50,111 @@ export async function POST(req: NextRequest) {
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
     const rateCheck = checkRateLimit(ip);
     if (!rateCheck.allowed) {
-      return NextResponse.json(
-        { error: "Too many requests. Please try again later." },
-        { status: 429, headers: { "Retry-After": String(Math.ceil((rateCheck.retryAfterMs ?? 60000) / 1000)) } }
-      );
+      return rateLimitedResponse(rateCheck.retryAfterMs);
     }
 
-    const body = (await req.json()) as RefineCoverLetterRequest;
+    const body = await readJsonBody<RefineCoverLetterRequest>(req);
+    if (!body) return apiError("invalid_request", 400);
     const { instruction, coverLetter, jobDescription, model, apiKey } = body;
     const provider = body.provider ?? providerForModel(model ?? "");
-    // Autres clés gratuites de l'utilisateur, si le secours est activé (opt-in).
     const backups = readBackups(body);
 
     if (!instruction || typeof instruction !== "string" || instruction.trim().length < 3) {
-      return NextResponse.json(
-        { error: "The instruction must contain at least 3 characters." },
-        { status: 400 }
-      );
+      return apiError("invalid_request", 400);
     }
-
-    const inputValidation = coverLetterSchema.safeParse(coverLetter);
-    if (!inputValidation.success) {
-      return NextResponse.json(
-        { error: "The cover letter data is invalid or incomplete." },
-        { status: 400 }
-      );
+    const letterParse = coverLetterSchema.safeParse(coverLetter);
+    if (!letterParse.success) {
+      return apiError("invalid_request", 400);
     }
+    const scopeParse = letterScopeSchema.optional().safeParse(body.scope);
+    if (!scopeParse.success) return apiError("invalid_request", 400);
+    const scope: LetterScope = scopeParse.data ?? { kind: "letter" };
+    if (scope.kind === "paragraph" && scope.index >= coverLetter.paragraphs.length) {
+      return apiError("conflict", 409);
+    }
+    // The selected CV grounds the letter (optional for older clients).
+    const cvParse = body.cvData ? resumeSchema.safeParse(body.cvData) : null;
+    const cvData: CVData | null = cvParse?.success ? (body.cvData as CVData) : null;
 
-    const jobContext = jobDescription?.trim()
-      ? `## Original target job posting (context only — keep the letter aligned with it):
+    const ctx = cvData ? experienceGuardContext(cvData) : null;
+    const job = jobDescription?.trim() ?? "";
+    const letterForAi: Omit<CoverLetterData, "signature" | "template"> = { ...coverLetter };
+    delete (letterForAi as Partial<CoverLetterData>).signature;
+    delete (letterForAi as Partial<CoverLetterData>).template;
 
-${jobDescription.trim()}
+    const target =
+      scope.kind === "subject" ? "the SUBJECT line"
+        : scope.kind === "paragraph" ? `PARAGRAPH ${scope.index + 1} (only this one)`
+          : "the subject and the body paragraphs";
+    const userPrompt = `${job ? `## Target job posting (context — its requirements are NOT candidate facts):\n${job}\n\n` : ""}${cvData ? `## Candidate CV (the only source of candidate facts):\n${cvGroundingText(cvData)}\n\n${experiencePromptBlock(ctx!.evidence)}\n\n${job ? `${evidenceMapPromptBlock(cvData, job)}\n\n` : ""}` : ""}## Current letter (JSON, for context):
+${JSON.stringify({ subject: letterForAi.subject, paragraphs: letterForAi.paragraphs })}
 
-`
-      : "";
+## Part to edit: ${target}
+${letterScopeText(coverLetter, scope)}
 
-    const userPrompt = `${jobContext}## Current cover letter (JSON):
-
-${JSON.stringify(coverLetter, null, 2)}
-
-## User instruction to apply:
-
+## Candidate's instruction:
 ${instruction.trim()}
 
-Apply this instruction surgically and return only the modified JSON.`;
+Return ${shapeFor(scope)} (or {"question": "..."}).`;
 
     let result;
     try {
-      result = await callWithFallback(SYSTEM_PROMPT, userPrompt, { provider, model, apiKey, backups });
+      result = await callForJson(SYSTEM_PROMPT, userPrompt, z.union([questionSchema, letterPatchSchema(scope)]), { provider, model, apiKey, backups });
     } catch (err) {
-      if (err instanceof AllProvidersFailedError) {
-        return NextResponse.json(
-          {
-            error: "All AI models failed.",
-            details: err.failures.map((f) => `${f.model}: ${f.reason}`),
-            failures: err.failures,
-          },
-          { status: 502 }
-        );
-      }
-      return NextResponse.json(
-        {
-          error: "All AI models failed. Check your API key and configuration.",
-          details: err instanceof Error ? err.message : "Unknown error",
-        },
-        { status: 502 }
-      );
+      return aiFailureResponse(err, "refine-cover-letter");
+    }
+    if (!result.ok) {
+      return apiError("invalid_output", 502, { details: result.issues });
+    }
+    const data = result.data as Record<string, unknown>;
+    const trace = modelTrace({ provider, model }, result.call);
+    const experience = ctx ? experienceSummaryDTO(ctx.evidence) : null;
+    if (typeof data.question === "string" && Object.keys(data).length === 1) {
+      const response: RefineCoverLetterResponse = {
+        coverLetter, scope, question: data.question, changes: [], guard: { figures: 0, skills: 0, durations: [] }, experience, ...trace,
+      };
+      return NextResponse.json(response);
     }
 
-    const { text: rawResponse, model: usedModel } = result;
+    // Only the scoped text changes: recipient, date, salutation, sign-off, signature, template are kept.
+    const merged = mergeLetterPatch(coverLetter, scope, data);
+    if (!merged) return apiError("invalid_output", 502);
 
-    let validation = extractAndValidate(rawResponse, coverLetterSchema);
-
-    if (!validation.success) {
-      console.warn("Refined cover letter failed validation, retrying with self-correction...", validation.issues);
-      try {
-        const correctionPrompt = buildCorrectionPrompt(userPrompt, validation.issues);
-        const retryResult = await callWithFallback(SYSTEM_PROMPT, correctionPrompt, { provider, model: usedModel, apiKey, backups });
-        validation = extractAndValidate(retryResult.text, coverLetterSchema);
-      } catch (retryError) {
-        console.error("Self-correction retry failed:", retryError);
-      }
+    // Guards run on the edited part only (the rest is the user's own text).
+    const edited = { subject: merged.subject, paragraphs: scope.kind === "paragraph" ? [merged.paragraphs[scope.index]] : merged.paragraphs };
+    let durations: ClaimFix[] = [];
+    if (ctx) durations = enforceExperienceEvidenceInLetter(edited, ctx);
+    // Figures: the CV, the posting, the instruction and the text being edited (already guarded) are the sources.
+    const sources: CVData = cvData ?? ({ personalInfo: { summary: "", role: "", techLine: "" }, experiences: [], projects: [], skills: [], education: [], spokenLanguages: [] } as unknown as CVData);
+    const guarded = { ...merged, paragraphs: edited.paragraphs } as CoverLetterData;
+    const factFixes = guardCoverLetter(guarded, sources, [job, stripHtml(letterScopeText(coverLetter, scope))].join("\n"), [
+      ...(ctx ? experienceAllowedNumbers(ctx.evidence) : []),
+      ...instructionNumbers(instruction),
+    ]);
+    let finalLetter: CoverLetterData;
+    if (scope.kind === "paragraph") {
+      const text = guarded.paragraphs[0] ?? "";
+      finalLetter = text
+        ? { ...coverLetter, paragraphs: coverLetter.paragraphs.map((p, i) => (i === scope.index ? text : p)) }
+        : coverLetter; // everything was unsupported: keep the user's paragraph
+    } else if (scope.kind === "subject") {
+      finalLetter = { ...coverLetter, subject: edited.subject };
+    } else {
+      finalLetter = { ...coverLetter, subject: edited.subject, paragraphs: guarded.paragraphs.length ? guarded.paragraphs : coverLetter.paragraphs };
     }
 
-    if (!validation.success) {
-      return NextResponse.json(
-        { error: "The refined cover letter structure is invalid.", details: validation.issues },
-        { status: 502 }
-      );
-    }
-
+    const before = letterScopeText(coverLetter, scope);
+    const after = letterScopeText(finalLetter, scope);
     const response: RefineCoverLetterResponse = {
-      coverLetter: validation.data,
-      provider,
-      model: usedModel,
+      coverLetter: finalLetter,
+      scope,
+      changes: before === after ? [] : [{ before, after }],
+      guard: { figures: factFixes.length, skills: 0, durations },
+      experience,
+      ...trace,
     };
-
     return NextResponse.json(response);
   } catch (error) {
-    console.error("Unexpected error in /api/refine-cover-letter:", error);
-    return NextResponse.json(
-      {
-        error: "An unexpected error occurred.",
-        details: error instanceof Error ? error.message : "Unknown error",
-      },
-      { status: 500 }
-    );
+    return internalErrorResponse(error, "refine-cover-letter");
   }
 }

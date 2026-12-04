@@ -1,6 +1,5 @@
 "use client";
 
-import { useCountUp } from "@/components/ui/motion";
 import { cssVarForScore } from "./ats-utils";
 
 interface ATSScoreChartProps {
@@ -11,13 +10,12 @@ interface ATSScoreChartProps {
 }
 
 /**
- * Jauge radiale du score global (SVG natif). Le nombre monte vers sa valeur via
- * `useCountUp` et l'arc le suit ; avec `prefers-reduced-motion`, tout est posé
- * directement à la valeur finale.
+ * Radial gauge of the overall score (native SVG), drawn at its final value:
+ * no count-up, the number is the result.
  */
 export function ATSScoreChart({ score, size = 168 }: ATSScoreChartProps) {
   const clamped = Math.max(0, Math.min(100, Math.round(score)));
-  const value = useCountUp(clamped);
+  const value = clamped;
   const color = cssVarForScore(clamped);
 
   const strokeWidth = 10;

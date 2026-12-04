@@ -160,7 +160,12 @@ async function main() {
     assert.equal(find(detEn, "Docker")?.importance, "critical");
     assert.equal(find(detEn, "German")?.status, "missing");
     assert.equal(find(detEn, "English")?.status, "matched");
-    assert.equal(detEn.requirements.find((r) => r.id === "experience-years")?.status, "matched");
+    // "5+ years with React and TypeScript" is skill-specific: only roles naming React count as
+    // evidence; the sample's year-only dates cannot prove 60 months → insufficient evidence, not a mismatch.
+    const reactYears = detEn.requirements.find((r) => r.months?.subject === "React and TypeScript");
+    assert.equal(reactYears?.status, "partial");
+    assert.equal(reactYears?.months?.state, "uncertain");
+    assert.equal(detEn.requirements.find((r) => r.id === "experience-years"), undefined, "no overall requirement in this posting");
     assert.equal(detEn.requirements.find((r) => r.id === "education-degree")?.status, "matched");
     for (const r of detEn.requirements) assert.ok(r.jdEvidence, `${r.name} has posting evidence`);
     assertEvidenceIsVerbatim(detEn, CV);
@@ -180,20 +185,23 @@ async function main() {
   });
   await test("French posting: years gap partial, Bac+5 vs Master, AWS certification", () => {
     const fr = runDeterministicAnalysis(mockCV("sillage", "fr"), JD_FR);
-    const exp = fr.requirements.find((r) => r.id === "experience-years");
+    const exp = fr.requirements.find((r) => r.category === "experience");
     assert.equal(exp?.status, "partial");
-    assert.deepEqual(exp?.years, { required: 7, candidate: 5 });
+    assert.equal(exp?.months?.required, 84);
+    assert.equal(exp?.months?.state, "uncertain");
     assert.equal(fr.requirements.find((r) => r.id === "education-degree")?.status, "matched");
     assert.equal(fr.requirements.find((r) => r.category === "certification")?.status, "matched");
     assert.equal(find(fr, "Anglais")?.status, "matched");
     assert.equal(fr.requirements.some((r) => /bac/i.test(r.name) && r.category === "keyword"), false);
   });
   await test("experience far below the requirement is missing; lower degree is partial", () => {
-    const jd = "Lead engineer\nRequirements:\n- 12+ years of experience in React\n- Master's degree required";
+    const jd = "Lead engineer\nRequirements:\n- 12+ years of experience in React\n- 3 years of experience overall\n- Master's degree required";
     const cv = clone(CV);
     cv.education = [{ ...cv.education[1] }]; // Bachelor only
     const a = runDeterministicAnalysis(cv, jd);
-    assert.equal(a.requirements.find((r) => r.id === "experience-years")?.status, "missing");
+    assert.equal(a.requirements.find((r) => r.months?.subject === "React")?.status, "missing");
+    assert.equal(a.requirements.find((r) => r.months?.subject === "React")?.months?.state, "short");
+    assert.equal(a.requirements.find((r) => r.id === "experience-years")?.status, "matched", "overall career assessed separately");
     assert.equal(a.requirements.find((r) => r.id === "education-degree")?.status, "partial");
   });
   await test("language levels and degree fields must be supported by the same CV entry", () => {
@@ -370,7 +378,7 @@ async function main() {
     assert.ok(doNotAdd.includes("Terraform"));
     assert.ok(doNotAdd.includes("German"));
     assert.ok(!doNotAdd.includes("\"React\""));
-    assert.ok(text.includes(`EXACTLY ${detEn.experience.candidateYears} years`));
+    assert.ok(text.includes(`at least ${detEn.experience.months} months`), "experience stated in months, as a lower bound");
     assert.ok(text.includes("Reword the summary around SaaS scale."), "AI recommendation forwarded");
     assert.ok(text.includes("Summary: Mention Kubernetes."), "AI section feedback forwarded");
     assert.ok(!text.includes("ADDITIONAL USER INSTRUCTIONS"));
@@ -529,7 +537,7 @@ async function main() {
     const { json } = await call(refinePOST, "/api/refine-cv", { instruction, cvData: CV, jobDescription: JD_EN, provider: "groq", model, apiKey: "test-key" });
     const refined = (json as { refinedCV: CVData }).refinedCV;
     assert.ok(!refined.personalInfo.summary.includes("9 years"));
-    assert.ok(refined.personalInfo.summary.includes(`${detEn.experience.candidateYears} years`));
+    assert.ok(refined.personalInfo.summary.includes("5 years"), "the candidate's own, date-consistent claim");
   });
 
   // Ensures the evaluated-term helper refuses terms absent from the posting.

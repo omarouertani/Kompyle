@@ -5,9 +5,10 @@ import { resumeSchema, formatZodIssues } from "@/schemas/resumeSchema";
 import { atsReportSchema } from "@/schemas/atsSchema";
 import { extractAndValidate } from "@/utils/ai-helpers";
 import { callWithFallback, AllProvidersFailedError, providerForModel, readBackups } from "@/lib/ai-orchestrator";
+import { apiError, internalErrorResponse, rateLimitedResponse } from "@/lib/api-response";
+import { failureDetails, primaryFailure, safeFailures, type ApiErrorCode } from "@/lib/api-error";
 import { checkRateLimit } from "@/lib/rate-limiter";
-import { describeExperienceForPrompt } from "@/lib/cv-analysis";
-import { experienceYearsPolicy } from "@/lib/experience-years";
+import { experienceEvidence, experiencePromptBlock } from "@/lib/experience-evidence";
 import { cvForAiPrompt, buildAtsKeywordSurface } from "@/lib/cv-payload";
 import { reconcileAtsKeywords, reconcileAtsScores } from "@/lib/ats-keyword-verifier";
 import { runDeterministicAnalysis } from "@/lib/ats/deterministic-engine";
@@ -131,11 +132,7 @@ async function runAiAudit(
 
   // Durées d'expérience calculées en TS et IMPOSÉES à l'IA (anti-hallucination) :
   // total + détail par poste, pour comparer l'expérience réelle aux exigences de l'offre.
-  const yearsPolicy = experienceYearsPolicy(cvData);
-  const experienceBlock = describeExperienceForPrompt(
-    cvData.experiences,
-    yearsPolicy.source === "stated" ? yearsPolicy.years : undefined
-  );
+  const experienceBlock = experiencePromptBlock(experienceEvidence(cvData));
 
   // Surface de mots-clés à plat : remonte skills.items, projects.stack et techLine
   // hors des tableaux imbriqués pour contrer le "Lost in the Middle".
@@ -146,7 +143,7 @@ ${jobDescription}
 
 ## CANDIDATE'S ACTUAL EXPERIENCE (computed, DO NOT recalculate):
 ${experienceBlock}
-- When scoring "experience" and writing recommendations, use ONLY these computed durations — never infer years yourself. Compare them against any seniority/years requirement in the posting.
+- When scoring "experience" and writing recommendations, use ONLY these computed durations — never infer years yourself. Compare them in MONTHS against each distinct years requirement of the posting (overall career vs. a specific skill/domain are different requirements). Imprecise dates mean "insufficient evidence", not a mismatch.
 
 ## FLATTENED KEYWORD SURFACE (skills & tech stacks, un-nested for easy scanning):
 ${keywordSurface}
@@ -167,22 +164,20 @@ ${JSON.stringify(cvForAi, null, 2)}
   try {
     result = await callWithFallback(SYSTEM_PROMPT, userPrompt, { provider, model, apiKey, backups, temperature: ATS_TEMPERATURE });
   } catch (err) {
-    console.error("All AI models failed (ATS check).");
-    if (err instanceof AllProvidersFailedError) {
-      return {
-        ok: false,
-        error: {
-          error: "All AI models failed.",
-          details: err.failures.map((f) => `${f.model}: ${f.reason}`),
-          failures: err.failures,
-        },
-      };
-    }
+    const failures = err instanceof AllProvidersFailedError ? safeFailures(err.failures) : [];
+    const primary = primaryFailure(failures);
+    console.error("[ats-check] AI engine failed:", failures.map((f) => `${f.provider ?? "?"}/${f.reason}`).join(", ") || "no provider answer");
+    const code: ApiErrorCode = primary?.reason ?? "ai_failed";
     return {
       ok: false,
       error: {
-        error: "All AI models failed. Check your API key and configuration.",
-        details: err instanceof Error ? err.message : "Unknown error",
+        error: code,
+        code,
+        ...(primary?.provider ? { provider: primary.provider } : {}),
+        ...(primary?.model ? { model: primary.model } : {}),
+        ...(primary?.reason === "rate_limit" && primary.retryAfterSeconds !== undefined ? { retryAfterSeconds: primary.retryAfterSeconds } : {}),
+        failures,
+        details: failureDetails(failures),
       },
     };
   }
@@ -203,7 +198,7 @@ ${JSON.stringify(cvForAi, null, 2)}
   }
 
   if (!validation.success) {
-    return { ok: false, error: { error: "The ATS report structure is invalid.", details: validation.issues } };
+    return { ok: false, error: { error: "invalid_output", code: "invalid_output", details: validation.issues } };
   }
 
   // Garde-fou déterministe : on filtre les faux positifs (mots-clés "matchés"
@@ -248,17 +243,14 @@ export async function POST(request: NextRequest) {
     const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
     const rateCheck = checkRateLimit(ip);
     if (!rateCheck.allowed) {
-      return Response.json(
-        { error: "Too many requests. Please try again later." },
-        { status: 429, headers: { "Retry-After": String(Math.ceil((rateCheck.retryAfterMs ?? 60000) / 1000)) } }
-      );
+      return rateLimitedResponse(rateCheck.retryAfterMs);
     }
 
     let body: ATSCheckRequest;
     try {
       body = (await request.json()) as ATSCheckRequest;
     } catch {
-      return Response.json({ error: "The request body must be valid JSON." }, { status: 400 });
+      return apiError("invalid_request", 400);
     }
     const { jobDescription, cvData, model, apiKey } = body ?? ({} as ATSCheckRequest);
     const provider = body.provider ?? providerForModel(model ?? "");
@@ -266,21 +258,12 @@ export async function POST(request: NextRequest) {
     const backups = readBackups(body);
 
     if (!jobDescription || typeof jobDescription !== "string" || jobDescription.trim().length < 20) {
-      return Response.json(
-        { error: "The job description must contain at least 20 characters." },
-        { status: 400 }
-      );
+      return apiError("invalid_request", 400);
     }
 
     const inputValidation = resumeSchema.safeParse(cvData);
     if (!inputValidation.success) {
-      return Response.json(
-        {
-          error: "The CV data is invalid or incomplete.",
-          details: formatZodIssues(inputValidation.error).join(" · "),
-        },
-        { status: 400 }
-      );
+      return apiError("invalid_request", 400, { details: formatZodIssues(inputValidation.error) });
     }
 
     // Engine A — deterministic, synchronous, no network. Never blocks the AI engine.
@@ -289,8 +272,8 @@ export async function POST(request: NextRequest) {
     try {
       deterministic = runDeterministicAnalysis(cvData, jobDescription);
     } catch (err) {
-      console.error("Deterministic ATS engine failed:", err);
-      deterministicStatus = { status: "failed", reason: err instanceof Error ? err.message : "exception" };
+      console.error("[ats-check] deterministic engine failed:", err instanceof Error ? err.name : typeof err);
+      deterministicStatus = { status: "failed", reason: "exception" };
     }
 
     // Engine B — the existing AI audit (skipped when the user has no key).
@@ -300,12 +283,20 @@ export async function POST(request: NextRequest) {
       ? { status: "skipped", reason: apiKey?.trim() ? "requested" : "missing_key" }
       : ai?.ok
         ? { status: "ok" }
-        : { status: "failed", reason: ai?.error.failures?.[0]?.reason ?? "ai_failed" };
+        : { status: "failed", reason: (ai && !ai.ok ? ai.error.code : undefined) ?? "ai_failed" };
 
-    // Both engines down: same error contract as before (502 + provider details).
+    // Both engines down: the normalized error of the AI engine (or a generic one).
     if (!deterministic && !(ai?.ok)) {
-      const error = ai && !ai.ok ? ai.error : { error: "The ATS analysis failed." };
-      return Response.json(error, { status: 502 });
+      const e = ai && !ai.ok ? ai.error : null;
+      if (!e) return apiError("internal", 500);
+      const code = e.code ?? "ai_failed";
+      return apiError(code, code === "rate_limit" ? 429 : code === "auth" ? 401 : code === "quota" ? 402 : code === "missing_key" ? 400 : 502, {
+        provider: e.provider,
+        model: e.model,
+        retryAfterSeconds: e.retryAfterSeconds,
+        failures: e.failures,
+        details: Array.isArray(e.details) ? e.details : undefined,
+      });
     }
 
     const report = ai?.ok ? ai.report : null;
@@ -329,13 +320,6 @@ export async function POST(request: NextRequest) {
 
     return Response.json(response);
   } catch (error) {
-    console.error("Unexpected error in /api/ats-check:", error);
-    return Response.json(
-      {
-        error: "An unexpected error occurred.",
-        details: error instanceof Error ? error.message : "Unknown error",
-      },
-      { status: 500 }
-    );
+    return internalErrorResponse(error, "ats-check");
   }
 }

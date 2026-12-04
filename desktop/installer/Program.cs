@@ -58,11 +58,21 @@ namespace KompyleSetup
                 // No WebView2 runtime (rare on Windows 10, never on 11): classic installer.
                 return RunClassic(work);
             }
+            bool fallback;
+            string reason;
+            int code;
             using (var form = new SetupForm(work))
             {
                 Application.Run(form);
-                return form.ExitCode;
+                fallback = form.FallbackToClassic;
+                reason = form.StartupError;
+                code = form.ExitCode;
             }
+            if (!fallback) return code;
+            // Startup recovery: WebView2 could not show the setup page. Nothing was
+            // installed yet, so the classic installer is the only path that runs.
+            Trace.WriteLine("Kompyle Setup: custom window unavailable (" + reason + "), using the classic installer.");
+            return RunClassic(work);
         }
 
         /// <summary>Runs the embedded NSIS installer with its own (classic) interface.</summary>

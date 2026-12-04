@@ -6,6 +6,7 @@ import { ArrowUpCircle, Check, Copy, ExternalLink } from "@/components/icons";
 import { useDismiss } from "@/hooks/use-dismiss";
 import { pickLocale } from "@/lib/release";
 import { cn } from "@/lib/utils";
+import { copyText } from "@/lib/clipboard";
 import type { UpdateCheckResponse } from "@/app/api/update-check/route";
 
 /** Résultat gardé pour la session : une seule requête par onglet. */
@@ -30,6 +31,7 @@ export function UpdateNotice() {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<keyof typeof COMMANDS>("docker");
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(open, () => setOpen(false), ref);
 
@@ -51,6 +53,8 @@ export function UpdateNotice() {
         const data = (await res.json()) as UpdateCheckResponse;
         if (cancelled) return;
         setInfo(data);
+        // Only a confirmed answer is kept: a failed check is retried next load.
+        if (data.enabled && !data.checked) return;
         try {
           sessionStorage.setItem(SESSION_KEY, JSON.stringify(data));
         } catch {
@@ -69,13 +73,11 @@ export function UpdateNotice() {
 
   const hasFeatures = info.releases.some((r) => r.type === "feature");
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(COMMANDS[mode]);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // presse-papiers refusé : la commande reste sélectionnable à la main
-    }
+    // Clipboard refused: say so; the command stays selectable by hand.
+    const ok = await copyText(COMMANDS[mode]);
+    setCopied(ok);
+    setCopyFailed(!ok);
+    if (ok) window.setTimeout(() => setCopied(false), 1800);
   };
 
   return (
@@ -183,6 +185,9 @@ export function UpdateNotice() {
                 {copied ? t("copied") : t("copy")}
               </button>
             </div>
+            {copyFailed && (
+              <p role="status" className="text-[11px] leading-snug text-destructive">{t("copy_failed")}</p>
+            )}
             <p className="text-[11px] leading-snug text-muted-foreground">{t("data_kept")}</p>
           </div>
           )}

@@ -14,6 +14,8 @@ import { APP_VERSION, RELEASE_MANIFEST, compareVersions, isReleaseManifest, rele
 
 export interface UpdateCheckResponse {
   enabled: boolean;
+  /** The published manifest was read: "no update" is then confirmed, not assumed. */
+  checked: boolean;
   current: string;
   latest: string;
   updateAvailable: boolean;
@@ -26,6 +28,8 @@ export interface UpdateCheckResponse {
 
 /** Résultat mis en cache : GitHub n'est interrogé qu'une fois toutes les 6 h. */
 const CACHE_MS = 6 * 60 * 60 * 1000;
+/** A failed check is retried sooner. */
+const FAILED_CACHE_MS = 5 * 60 * 1000;
 let cache: { at: number; releases: Release[] | null } | null = null;
 
 function manifestUrl(): string {
@@ -36,7 +40,7 @@ function manifestUrl(): string {
 }
 
 async function fetchRemoteReleases(): Promise<Release[] | null> {
-  if (cache && Date.now() - cache.at < CACHE_MS) return cache.releases;
+  if (cache && Date.now() - cache.at < (cache.releases ? CACHE_MS : FAILED_CACHE_MS)) return cache.releases;
   let releases: Release[] | null = null;
   try {
     const res = await fetch(manifestUrl(), { signal: AbortSignal.timeout(5000), cache: "no-store" });
@@ -54,6 +58,7 @@ async function fetchRemoteReleases(): Promise<Release[] | null> {
 export async function GET() {
   const base: UpdateCheckResponse = {
     enabled: process.env.KOMPYLE_UPDATE_CHECK !== "false",
+    checked: false,
     current: APP_VERSION,
     latest: APP_VERSION,
     updateAvailable: false,
@@ -64,9 +69,10 @@ export async function GET() {
   if (!base.enabled) return Response.json(base);
 
   const remote = await fetchRemoteReleases();
-  if (!remote?.length) return Response.json(base);
+  if (!remote) return Response.json(base);
+  if (!remote.length) return Response.json({ ...base, checked: true });
 
   const newer = releasesAfter(remote, APP_VERSION);
   const latest = remote.reduce((max, r) => (compareVersions(r.version, max) > 0 ? r.version : max), APP_VERSION);
-  return Response.json({ ...base, latest, updateAvailable: newer.length > 0, releases: newer } satisfies UpdateCheckResponse);
+  return Response.json({ ...base, checked: true, latest, updateAvailable: newer.length > 0, releases: newer } satisfies UpdateCheckResponse);
 }

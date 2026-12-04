@@ -36,7 +36,7 @@ export function SegmentedControl<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={cn(fullWidth ? "flex w-full" : "inline-flex", "h-8 shrink-0 items-center gap-0.5 rounded-lg border border-border bg-card p-0.5 shadow-xs", className)}
+      className={cn(fullWidth ? "flex w-full" : "inline-flex", "h-8 shrink-0 items-center gap-0.5 rounded-lg border border-divider bg-transparent p-0.5", className)}
     >
       {options.map((opt) => {
         const active = opt.value === value;
@@ -50,13 +50,13 @@ export function SegmentedControl<T extends string>({
             title={opt.title}
             onClick={() => onChange(opt.value)}
             className={cn(
-              "inline-flex h-full min-w-0 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors",
+              "inline-flex h-full min-w-0 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors",
               fullWidth && "flex-1",
               "disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted-foreground",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               active
-                ? "bg-primary/10 text-primary ring-1 ring-inset ring-primary/20"
-                : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                ? "bg-selected text-foreground"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
           >
             {opt.icon}

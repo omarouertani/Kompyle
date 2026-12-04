@@ -2,6 +2,24 @@ import { layoutForTemplate } from "@/lib/cv-layout";
 import { DEFAULT_TEMPLATE } from "@/lib/cv-templates";
 import { NextRequest, NextResponse } from "next/server";
 import pool from "@/lib/db";
+import { apiError, readJsonBody } from "@/lib/api-response";
+
+/**
+ * Profile library. Every failure answers a normalized error (`api-error.ts`):
+ * a database that cannot be read is `storage_unavailable` (503), never an
+ * empty list — the client must not mistake it for a confirmed empty library.
+ */
+
+const isUniqueViolation = (err: unknown) => (err as { code?: unknown } | null)?.code === "23505";
+
+function storageFailure(err: unknown, route: string): Response {
+  if (isUniqueViolation(err)) return apiError("conflict", 409);
+  console.error(`[${route}] database error:`, (err as { code?: unknown } | null)?.code ?? (err instanceof Error ? err.name : typeof err));
+  return apiError("storage_unavailable", 503);
+}
+
+const withLayout = (cv: Record<string, unknown>, template: string) =>
+  JSON.stringify(cv.layout ? cv : { ...cv, layout: layoutForTemplate(template) });
 
 export async function GET(req: NextRequest) {
   const locale = req.nextUrl.searchParams.get("locale");
@@ -26,17 +44,58 @@ export async function GET(req: NextRequest) {
 
   query += " ORDER BY name, locale";
 
-  const { rows } = await pool.query(query, params);
-  return NextResponse.json(rows);
+  try {
+    const { rows } = await pool.query(query, params);
+    return NextResponse.json(rows);
+  } catch (err) {
+    return storageFailure(err, "cv-profiles GET");
+  }
 }
 
-export async function POST(req: NextRequest) {
-  const body = await req.json();
-  const { slug, name, locale, template, cv_data, cover_letter, original_cv, is_adaptation, parent_id } = body;
+interface VersionInput {
+  locale?: unknown;
+  cv_data?: unknown;
+}
 
-  if (!slug || !name || !cv_data) {
-    return NextResponse.json({ error: "slug, name, and cv_data are required" }, { status: 400 });
+/**
+ * Creates one row, or — with `versions` — every language of a main profile in
+ * ONE statement (atomic: all languages are created, or none). A slug already
+ * used in one of these languages answers 409 `conflict` (no duplicate profile).
+ */
+export async function POST(req: NextRequest) {
+  const body = await readJsonBody<Record<string, unknown>>(req);
+  if (!body) return apiError("invalid_request", 400);
+  const { slug, name, locale, template, cv_data, cover_letter, original_cv, is_adaptation, parent_id, versions } = body;
+  const tpl = typeof template === "string" && template ? template : DEFAULT_TEMPLATE;
+
+  if (typeof slug !== "string" || !slug || typeof name !== "string" || !name) {
+    return apiError("invalid_request", 400);
   }
+
+  if (Array.isArray(versions)) {
+    const list = (versions as VersionInput[]).filter(
+      (v) => v && typeof v.locale === "string" && v.cv_data && typeof v.cv_data === "object",
+    );
+    if (list.length === 0 || list.length !== versions.length || list.length > 4) return apiError("invalid_request", 400);
+    const params: unknown[] = [slug, name, tpl];
+    const values = list.map((v) => {
+      params.push(v.locale, withLayout(v.cv_data as Record<string, unknown>, tpl));
+      return `($1, $2, $${params.length - 1}, $3, $${params.length}, false, null)`;
+    });
+    try {
+      const { rows } = await pool.query(
+        `INSERT INTO cv_profiles (slug, name, locale, template, cv_data, is_adaptation, parent_id)
+         VALUES ${values.join(", ")}
+         RETURNING *`,
+        params,
+      );
+      return NextResponse.json(rows, { status: 201 });
+    } catch (err) {
+      return storageFailure(err, "cv-profiles POST");
+    }
+  }
+
+  if (!cv_data || typeof cv_data !== "object") return apiError("invalid_request", 400);
 
   try {
     const { rows } = await pool.query(
@@ -46,19 +105,49 @@ export async function POST(req: NextRequest) {
       [
         slug,
         name,
-        locale || "fr",
-        template || DEFAULT_TEMPLATE,
-        JSON.stringify(cv_data.layout ? cv_data : { ...cv_data, layout: layoutForTemplate(template || DEFAULT_TEMPLATE) }),
+        typeof locale === "string" && locale ? locale : "fr",
+        tpl,
+        withLayout(cv_data as Record<string, unknown>, tpl),
         cover_letter ? JSON.stringify(cover_letter) : null,
         original_cv ? JSON.stringify(original_cv) : null,
-        is_adaptation || false,
-        parent_id || null,
+        is_adaptation === true,
+        typeof parent_id === "string" && parent_id ? parent_id : null,
       ]
     );
 
     return NextResponse.json(rows[0], { status: 201 });
   } catch (err) {
-    console.error("[cv-profiles POST] error:", err);
-    return NextResponse.json({ error: "Could not save the profile to the database." }, { status: 500 });
+    return storageFailure(err, "cv-profiles POST");
+  }
+}
+
+/** Renames every language of a main profile in one statement (atomic). */
+export async function PATCH(req: NextRequest) {
+  const body = await readJsonBody<{ slug?: unknown; name?: unknown }>(req);
+  const slug = typeof body?.slug === "string" ? body.slug : "";
+  const name = typeof body?.name === "string" ? body.name.trim() : "";
+  if (!slug || !name) return apiError("invalid_request", 400);
+  try {
+    const { rows } = await pool.query(
+      "UPDATE cv_profiles SET name = $2, updated_at = now() WHERE slug = $1 AND is_adaptation = false RETURNING id",
+      [slug, name],
+    );
+    if (rows.length === 0) return apiError("not_found", 404);
+    return NextResponse.json({ updated: rows.length });
+  } catch (err) {
+    return storageFailure(err, "cv-profiles PATCH");
+  }
+}
+
+/** Deletes every language of a main profile in one statement (atomic). */
+export async function DELETE(req: NextRequest) {
+  const slug = req.nextUrl.searchParams.get("slug");
+  if (!slug) return apiError("invalid_request", 400);
+  try {
+    const { rowCount } = await pool.query("DELETE FROM cv_profiles WHERE slug = $1 AND is_adaptation = false", [slug]);
+    if (rowCount === 0) return apiError("not_found", 404);
+    return NextResponse.json({ deleted: rowCount });
+  } catch (err) {
+    return storageFailure(err, "cv-profiles DELETE");
   }
 }

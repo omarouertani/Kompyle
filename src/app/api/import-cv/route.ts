@@ -1,8 +1,9 @@
 import { NextRequest } from "next/server";
 import type { AIProvider } from "@/types/cv";
 import { extractAndValidate } from "@/utils/ai-helpers";
-import { callWithFallback, AllProvidersFailedError, providerForModel, readBackups } from "@/lib/ai-orchestrator";
+import { callWithFallback, providerForModel, readBackups } from "@/lib/ai-orchestrator";
 import { checkRateLimit } from "@/lib/rate-limiter";
+import { aiFailureResponse, apiError, internalErrorResponse, rateLimitedResponse } from "@/lib/api-response";
 import { isKnownProvider } from "@/lib/ai-models";
 import {
   importedCvSchema,
@@ -119,15 +120,14 @@ ${issues.map((i) => `- ${i}`).join("\n")}
 Return ONLY one corrected raw JSON object with exactly the required shape. No markdown, no commentary.`;
 }
 
-const errorResponse = (status: number, code: ImportErrorCode, extra: Record<string, unknown> = {}, headers?: HeadersInit) =>
-  Response.json({ error: code, code, ...extra }, { status, headers });
+const errorResponse = (status: number, code: ImportErrorCode) => apiError(code, status);
 
 export async function POST(request: NextRequest) {
   try {
     const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
     const rateCheck = checkRateLimit(ip);
     if (!rateCheck.allowed) {
-      return errorResponse(429, "rate_limited", {}, { "Retry-After": String(Math.ceil((rateCheck.retryAfterMs ?? 60000) / 1000)) });
+      return rateLimitedResponse(rateCheck.retryAfterMs);
     }
 
     const declared = Number(request.headers.get("content-length") ?? 0);
@@ -158,12 +158,7 @@ export async function POST(request: NextRequest) {
     try {
       result = await callWithFallback(SYSTEM_PROMPT, userPrompt, { provider, model, apiKey, backups, temperature: 0.1 });
     } catch (err) {
-      if (err instanceof AllProvidersFailedError) {
-        console.error("import-cv: all AI models failed", err.failures.map((f) => f.reason));
-        return errorResponse(502, "ai_failed", { failures: err.failures });
-      }
-      console.error("import-cv: AI call failed");
-      return errorResponse(502, "ai_failed");
+      return aiFailureResponse(err, "import-cv");
     }
 
     let usedModel = result.model;
@@ -232,8 +227,7 @@ export async function POST(request: NextRequest) {
     if (needsCoverageRetry(measureCoverage(text, cv))) warnings.push("partial");
     const response: ImportCVResponse = { cv, warnings, provider: usedProvider, model: usedModel };
     return Response.json(response);
-  } catch {
-    console.error("import-cv: unexpected error");
-    return errorResponse(500, "invalid_request");
+  } catch (error) {
+    return internalErrorResponse(error, "import-cv");
   }
 }

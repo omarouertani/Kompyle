@@ -131,7 +131,7 @@ export function LayersPanel({
     <div
       ref={panelRef}
       data-canvas-toolbar
-      className="absolute right-2 top-14 z-[60] w-60 max-h-[70%] flex flex-col rounded-xl border border-border/70 bg-popover/95 backdrop-blur-xl shadow-xl"
+      className="absolute right-2 top-14 z-[60] w-60 max-h-[70%] flex flex-col popover-surface"
       onMouseDown={(e) => e.stopPropagation()}
     >
       <div className="flex items-center justify-between px-2.5 py-1.5 border-b border-border/60">

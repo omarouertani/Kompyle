@@ -1,9 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { ATSReport } from "@/types/cv";
+import type { ATSEngineError, ATSReport } from "@/types/cv";
 import type { HybridATSAnalysis } from "@/lib/ats/types";
-import { Reveal } from "@/components/ui/motion";
 import { ATSScoreChart } from "./ATSScoreChart";
 import { cssVarForScore, cssVarForStatus, toneForScore } from "./ats-utils";
 import { Dot, Empty, Eyebrow, Panel, PanelHeader } from "./ats-ui";
@@ -14,6 +13,10 @@ interface ATSResultsViewProps {
   report: ATSReport | null;
   /** Hybrid analysis (deterministic engine + AI, reconciled). */
   hybrid: HybridATSAnalysis;
+  /** Why the AI engine failed while the deterministic report is shown. */
+  aiError?: ATSEngineError | null;
+  onRetry?: () => void;
+  onOpenKeys?: () => void;
 }
 
 /**
@@ -24,7 +27,7 @@ interface ATSResultsViewProps {
  *   4. retour section par section (IA)
  * La couleur ne porte que le sens (niveau d'un score, statut) ; pas d'icônes.
  */
-export function ATSResultsView({ report, hybrid }: ATSResultsViewProps) {
+export function ATSResultsView({ report, hybrid, aiError, onRetry, onOpenKeys }: ATSResultsViewProps) {
   const t = useTranslations("ATS");
   const score = hybrid.scores.hybrid ?? report?.overallScore ?? 0;
   const scoreColor = cssVarForScore(score);
@@ -35,10 +38,10 @@ export function ATSResultsView({ report, hybrid }: ATSResultsViewProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <ATSPartialBanner analysis={hybrid} />
+      <ATSPartialBanner analysis={hybrid} aiError={aiError} onRetry={onRetry} onOpenKeys={onOpenKeys} />
 
       {/* 1 · Score hybride, verdict, scores séparés */}
-      <Reveal index={0}>
+      <div>
         <Panel className="flex flex-col gap-6">
           <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center sm:gap-8">
             <ATSScoreChart score={score} />
@@ -56,15 +59,15 @@ export function ATSResultsView({ report, hybrid }: ATSResultsViewProps) {
             <ATSMethodology analysis={hybrid} report={report} />
           </div>
         </Panel>
-      </Reveal>
+      </div>
 
       {/* 2 · Exigences avec preuves */}
-      <Reveal index={1}>
+      <div>
         <ATSRequirementsPanel analysis={hybrid} />
-      </Reveal>
+      </div>
 
       {/* 3 · Recommandations priorisées + points forts (IA) */}
-      <Reveal index={2} className="grid grid-cols-1 gap-4 lg:grid-cols-[3fr_2fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[3fr_2fr]">
         <ATSRecommendationsPanel analysis={hybrid} />
         <Panel>
           <PanelHeader title={t("strengths_title")} meta={t("strengths_subtitle")} />
@@ -81,11 +84,11 @@ export function ATSResultsView({ report, hybrid }: ATSResultsViewProps) {
             </ul>
           )}
         </Panel>
-      </Reveal>
+      </div>
 
       {/* 4 · Sections (IA) */}
       {report && (
-        <Reveal index={3}>
+        <div>
           <Panel>
             <PanelHeader title={t("ai_section_feedback_title")} />
             {report.sectionFeedback.length === 0 ? (
@@ -107,7 +110,7 @@ export function ATSResultsView({ report, hybrid }: ATSResultsViewProps) {
               </ul>
             )}
           </Panel>
-        </Reveal>
+        </div>
       )}
     </div>
   );

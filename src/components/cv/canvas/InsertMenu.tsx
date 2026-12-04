@@ -94,7 +94,7 @@ export function InsertMenu({ onInsert, onPhoto }: { onInsert: InsertHandler; onP
         aria-expanded={open}
       >
         <Plus size={10} />
-        <span className="hidden sm:inline">{t("insert")}</span>
+        <span className="toolbar-pill-label">{t("insert")}</span>
       </button>
       <input
         ref={fileRef}

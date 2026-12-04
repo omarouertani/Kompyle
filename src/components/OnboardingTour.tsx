@@ -27,7 +27,7 @@ const STEPS: { key: string; target?: string; side?: "top" | "bottom" | "left" | 
   { key: "welcome" },
   { key: "api_keys", target: "settings", side: "bottom" },
   { key: "profiles", target: "profiles", side: "bottom" },
-  { key: "composer", target: "composer", side: "right" },
+  { key: "composer", target: "composer", side: "left" },
   { key: "doc_tabs", target: "doc-tabs", side: "bottom" },
   { key: "cv_controls", target: "cv-controls", side: "bottom" },
   { key: "toolbar", target: "canvas-toolbar", side: "bottom" },

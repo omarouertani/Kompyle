@@ -8,7 +8,6 @@ const path = require("path");
 const { logoSvg, markSvg, logoMetrics } = require("./brand.cjs");
 
 const desktop = path.join(__dirname, "..");
-const gradientAscii = fs.readFileSync(path.join(desktop, "ui", "gradient-ascii.js"), "utf-8");
 const { loadLocales } = require("./locales.cjs");
 const launchOptions = fs.readFileSync(path.join(desktop, "launch-options.json"), "utf-8");
 // Installer texts per language: { en: { setup: {...} }, fr: {...} }. "<" is
@@ -33,8 +32,7 @@ for (const [from, to] of outputs) {
     .replaceAll("{{MARK}}", () => markSvg())
     // Code and data last (function replacements: they contain "$" sequences).
     .replaceAll("{{LOCALES}}", () => locales)
-    .replaceAll("{{LAUNCH_OPTIONS}}", () => JSON.stringify(JSON.parse(launchOptions)).replace(/</g, "\\u003c"))
-    .replaceAll("{{GRADIENT_ASCII}}", () => gradientAscii);
+    .replaceAll("{{LAUNCH_OPTIONS}}", () => JSON.stringify(JSON.parse(launchOptions)).replace(/</g, "\\u003c"));
   const dest = path.join(desktop, to);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, html);

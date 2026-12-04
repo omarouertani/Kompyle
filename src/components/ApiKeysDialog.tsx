@@ -25,11 +25,12 @@ import type { AIProvider } from "@/types/cv";
 
 function KeyRow({ provider }: { provider: AIProvider }) {
   const t = useTranslations("ApiKeys");
-  const { keys, setKey } = useApiKeys();
+  const { keys, setKey, sessionOnly } = useApiKeys();
   const [reveal, setReveal] = useState(false);
   const meta = PROVIDER_META[provider];
   const value = keys[provider] ?? "";
-  const saved = !!value;
+  const notStored = !!value && sessionOnly.includes(provider);
+  const saved = !!value && !notStored;
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -43,7 +44,11 @@ function KeyRow({ provider }: { provider: AIProvider }) {
             </span>
           )}
         </span>
-        {saved ? (
+        {notStored ? (
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-warning">
+            <Info size={12} /> {t("session_only")}
+          </span>
+        ) : saved ? (
           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-success">
             <Check size={12} /> {t("saved")}
           </span>
@@ -77,12 +82,13 @@ function KeyRow({ provider }: { provider: AIProvider }) {
             type="button"
             onClick={() => setReveal((r) => !r)}
             className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-            aria-label={reveal ? "Hide" : "Show"}
+            aria-label={reveal ? t("hide_key") : t("show_key")}
           >
             {reveal ? <EyeOff size={15} /> : <Eye size={15} />}
           </button>
         )}
       </div>
+      {notStored && <p role="status" className="text-[11px] leading-relaxed text-warning">{t("session_only_hint")}</p>}
     </div>
   );
 }

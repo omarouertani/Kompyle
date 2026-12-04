@@ -26,11 +26,12 @@ import { isCollectionTemplate } from "@/lib/cv-templates";
 import { bakeFreeElementPositions } from "@/lib/free-elements";
 import type { LayerColumn } from "./canvas/LayersPanel";
 import { Lock } from "@/components/icons";
+import { CANVAS_SELECTION_EVENT } from "@/lib/ai-scope";
 import { stripHtml } from "@/utils/strip-html";
 import { SELECTION_COLOR, selectionTint, PageDimsContext, PT_TO_PX } from "./cv-canvas-primitives";
 import { getPageDims } from "@/lib/page-size";
 import { type BlockTheme } from "./canvas/BlockContent";
-import { CanvasToolbar, type CanvasBackground } from "./canvas/CanvasToolbar";
+import { CanvasToolbar } from "./canvas/CanvasToolbar";
 import { CanvasFormatProvider } from "./canvas/use-canvas-format";
 import { FONT_FAMILIES } from "./canvas/ThemePanel";
 import { ContextMenu } from "./canvas/ContextMenu";
@@ -147,6 +148,7 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
     snapGuides,
     isDragging,
     isResizing,
+    resizeCursor,
     handleScaleChange,
     startDrag,
     startResize,
@@ -159,6 +161,11 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
   // Formatage au niveau bloc (sur la donnée, un seul onChange) : sélectionner un
   // bloc = styliser tout son texte. SET pour couleur/police, bascule pour gras…
   const { applyStyles, toggleCommand, clearFormat } = useSelectionFormat({ data, onChange });
+
+  // The assistant preselects its edit scope from the canvas selection (the user can change it).
+  useEffect(() => {
+    if (selectedIds.length) window.dispatchEvent(new CustomEvent(CANVAS_SELECTION_EVENT, { detail: selectedIds }));
+  }, [selectedIds]);
   const canFormatSelection = selectedIds.some((id) => id !== "photo" && (!isFreeElementId(id) || layout.freeElements?.find((f) => f.id === id)?.kind === "text"));
   // Pont vers les barres d'outils : foreColor / hiliteColor = SET couleur ;
   // removeFormat = tout effacer ; le reste = bascule.
@@ -188,7 +195,6 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
 
   // Quadrillage affiché PAR DÉFAUT ; le bouton de la barre d'outils le retire
   // (cycle grid → neutral → dots → grid).
-  const [canvasBg, setCanvasBg] = useState<CanvasBackground>("neutral");
 
   // Auto-réparation : un layout corrompu (section référencée 2× après un
   // déplacement) provoque des clés dupliquées et des blocs empilés. On dé-duplique.
@@ -560,14 +566,12 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
         activePageIndex={activePageIndex}
         zoom={zoom}
         theme={theme}
-        canvasBg={canvasBg}
         onThemeChange={updateTheme}
         onSelectPage={setActivePageIndex}
         onAddPage={addPage}
         onZoomChange={setZoom}
         onZoomFit={fitToScreen}
         onRealign={realign}
-        onCanvasBgChange={setCanvasBg}
         onReflow={realignPreservingAfterRender}
         selectedIds={selectedIds}
         textTools={selectedIds.length === 0 || selectedIds.some((id) => !isFreeElementId(id) || layout.freeElements?.find((f) => f.id === id)?.kind === "text")}
@@ -626,14 +630,17 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
 
       <div
         ref={scrollContainerRef}
-        className="flex-1 overflow-auto px-4 py-6 sm:px-8 sm:py-8 flex flex-col gap-8 min-h-0 w-full scrollbar-thin bg-muted/40"
+        data-gesture={resizeCursor || isDragging || marqueeRect || isSpaceHeld || isPanningActive ? true : undefined}
+        className="flex-1 overflow-auto px-4 py-6 sm:px-8 sm:py-8 flex flex-col gap-8 min-h-0 w-full scrollbar-thin bg-workspace"
         style={{
-          ...(canvasBg === "dots"
-            ? { backgroundImage: `radial-gradient(circle, ${selectionTint(22)} 1px, transparent 1px)`, backgroundSize: "18px 18px" }
-            : canvasBg === "grid"
-              ? { backgroundImage: `linear-gradient(${selectionTint(10)} 1px, transparent 1px), linear-gradient(90deg, ${selectionTint(10)} 1px, transparent 1px)`, backgroundSize: "24px 24px" }
-              : {}),
-          cursor: isPanningActive ? "grabbing" : isSpaceHeld ? "grab" : undefined,
+          // Squared background, always on (no setting).
+          backgroundImage: `linear-gradient(${selectionTint(10)} 1px, transparent 1px), linear-gradient(90deg, ${selectionTint(10)} 1px, transparent 1px)`,
+          backgroundSize: "24px 24px",
+          cursor: resizeCursor ?? (isDragging ? "var(--cursor-move, move)"
+            : isPanningActive ? "var(--cursor-grabbing, grabbing)"
+            : isSpaceHeld ? "var(--cursor-grab, grab)"
+            : marqueeRect ? "var(--cursor-select, crosshair)" : undefined),
+
         }}
         onMouseDownCapture={handlePanCapture}
         onContextMenu={openCanvasMenu}

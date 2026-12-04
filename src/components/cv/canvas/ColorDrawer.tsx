@@ -121,7 +121,7 @@ export function ColorDrawer({ open, value, recent, brand = [], onPick, onClose, 
     <div
       ref={panelRef}
       data-canvas-toolbar
-      className="absolute left-3 top-[60px] z-40 w-[340px] max-h-[calc(100%-72px)] flex flex-col rounded-2xl border border-border/70 bg-popover/95 backdrop-blur-xl shadow-2xl shadow-black/20 ring-1 ring-black/5 overflow-hidden motion-pop"
+      className="absolute left-3 top-[60px] z-40 w-[340px] max-h-[calc(100%-72px)] flex flex-col popover-surface overflow-hidden"
       onMouseDown={(e) => e.stopPropagation()}
     >
       {/* Header */}
@@ -160,7 +160,7 @@ export function ColorDrawer({ open, value, recent, brand = [], onPick, onClose, 
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("color_search_placeholder")}
-            className="w-full h-9 pl-8 pr-3 rounded-full border border-border bg-muted/40 hover:bg-muted/60 focus:bg-card focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/40 transition-all text-xs"
+            className="w-full h-9 pl-8 pr-3 rounded-md border border-input bg-elevated focus:bg-elevated focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/40 transition-all text-xs"
           />
         </div>
       </div>

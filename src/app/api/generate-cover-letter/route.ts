@@ -1,15 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { GenerateCoverLetterRequest } from "@/types/cv";
+import type { GenerateCoverLetterRequest, GenerateCoverLetterResponse } from "@/types/cv";
 import { z } from "zod";
 import { resumeSchema, formatZodIssues } from "@/schemas/resumeSchema";
 import { coverLetterSchema } from "@/schemas/coverLetterSchema";
 import { extractAndValidate } from "@/utils/ai-helpers";
-import { enforceExperienceYearsInLetter, experienceYearsPolicy, experienceYearsPromptRule } from "@/lib/experience-years";
-import { callWithFallback, AllProvidersFailedError, providerForModel, readBackups } from "@/lib/ai-orchestrator";
+import {
+  enforceExperienceEvidenceInLetter,
+  experienceAllowedNumbers,
+  experienceGuardContext,
+  experiencePromptBlock,
+  experienceSummaryDTO,
+} from "@/lib/experience-evidence";
+import { evidenceMapPromptBlock } from "@/lib/evidence-map";
+import { instructionNumbers, modelTrace } from "@/lib/ai-route";
+import { callWithFallback, providerForModel, readBackups } from "@/lib/ai-orchestrator";
 import { checkRateLimit } from "@/lib/rate-limiter";
+import { aiFailureResponse, apiError, internalErrorResponse, rateLimitedResponse, readJsonBody } from "@/lib/api-response";
 import { cvForAiPrompt } from "@/lib/cv-payload";
 import { guardCoverLetter } from "@/lib/fact-guard";
-import { describeExperienceForPrompt } from "@/lib/cv-analysis";
 
 let COVER_LETTER_SCHEMA_JSON = "";
 try {
@@ -22,7 +30,8 @@ const SYSTEM_PROMPT = `You write cover letters the way a thoughtful candidate wo
 
 ## Truth first (the code checks it: a sentence with an invented figure is deleted)
 1. Use ONLY facts from the CV: roles, companies, projects, tools, results, studies. Never invent an experience, a skill, a diploma, a figure or an anecdote.
-2. Figures: only the CV's own figures (or the posting's, when you speak about the company). Years of experience: exactly the number given below, nothing else.
+2. Figures: only the CV's own figures (or the posting's, when you speak about the company). Experience duration: only what EXPERIENCE EVIDENCE allows, never rounded up. Career length is not experience with a given skill.
+2b. Keep the candidate's real level of ownership (contributed ≠ led). Never add seniority, team size, certifications or employer facts. The candidate's optional preference sets emphasis or tone; it is not a source of facts.
 3. Never claim a requirement the CV does not prove. If the posting asks for something missing, do not pretend: show the closest real experience or the speed of learning shown in the CV, briefly and honestly.
 4. recipientCompany, recipientName, recipientAddress: ONLY if written in the posting, otherwise "" (never "Hiring Manager", "L'entreprise", "The company").
 
@@ -63,34 +72,24 @@ export async function POST(req: NextRequest) {
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
     const rateCheck = checkRateLimit(ip);
     if (!rateCheck.allowed) {
-      return NextResponse.json(
-        { error: "Too many requests. Please try again later." },
-        { status: 429, headers: { "Retry-After": String(Math.ceil((rateCheck.retryAfterMs ?? 60000) / 1000)) } }
-      );
+      return rateLimitedResponse(rateCheck.retryAfterMs);
     }
 
-    const body = (await req.json()) as GenerateCoverLetterRequest;
+    const body = await readJsonBody<GenerateCoverLetterRequest>(req);
+    if (!body) return apiError("invalid_request", 400);
     const { jobDescription, cvData, model, apiKey } = body;
+    const instruction = typeof body.instruction === "string" ? body.instruction.trim().slice(0, 2000) : "";
     const provider = body.provider ?? providerForModel(model ?? "");
     // Autres clés gratuites de l'utilisateur, si le secours est activé (opt-in).
     const backups = readBackups(body);
 
     if (!jobDescription || typeof jobDescription !== "string" || jobDescription.trim().length < 20) {
-      return NextResponse.json(
-        { error: "The job description must contain at least 20 characters." },
-        { status: 400 }
-      );
+      return apiError("invalid_request", 400);
     }
 
     const inputValidation = resumeSchema.safeParse(cvData);
     if (!inputValidation.success) {
-      return NextResponse.json(
-        {
-          error: "The CV data is invalid or incomplete.",
-          details: formatZodIssues(inputValidation.error).join(" · "),
-        },
-        { status: 400 }
-      );
+      return apiError("invalid_request", 400, { details: formatZodIssues(inputValidation.error) });
     }
 
     // Layout + photo retirés avant l'envoi à l'IA (inutiles, gonflent le contexte).
@@ -101,7 +100,7 @@ export async function POST(req: NextRequest) {
     const todayFr = today.toLocaleDateString("fr-FR", { year: "numeric", month: "long", day: "numeric" });
     const todayEn = today.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
 
-    const promptPolicy = experienceYearsPolicy(cvData);
+    const ctx = experienceGuardContext(cvData);
     const userPrompt = `Today's date — French format: ${todayFr} · English format: ${todayEn}
 
 === JOB POSTING ===
@@ -110,33 +109,21 @@ ${jobDescription}
 === CANDIDATE'S CV (JSON) ===
 ${JSON.stringify(cvForAi)}
 
-=== FIXED FACTS (career timeline computed from the CV) ===
-${describeExperienceForPrompt(cvData.experiences, promptPolicy.source === "stated" ? promptPolicy.years : undefined)}
-${experienceYearsPromptRule(promptPolicy)}
+=== FIXED FACTS ===
+${experiencePromptBlock(ctx.evidence)}
 
-Before writing, identify silently: (1) what this company/team does and needs according to the posting, (2) the 2 CV facts that best answer those needs, (3) the thread of the candidate’s path. Then write the letter in the language of the job posting. Return only the JSON object.`;
+${evidenceMapPromptBlock(cvData, jobDescription)}
+${instruction ? `
+=== CANDIDATE'S PREFERENCE (emphasis/tone only — not a source of facts) ===
+${instruction}
+` : ""}
+Before writing, identify silently: (1) what this company/team does and needs according to the posting (mandatory first), (2) the ONE or TWO CV facts with DIRECT evidence that best answer those needs — specific examples beat a list of skills, (3) the thread of the candidate’s path. Then write the letter in the language of the job posting. Return only the JSON object.`;
 
     let result;
     try {
       result = await callWithFallback(SYSTEM_PROMPT, userPrompt, { provider, model, apiKey, backups });
     } catch (err) {
-      if (err instanceof AllProvidersFailedError) {
-        return NextResponse.json(
-          {
-            error: "All AI models failed.",
-            details: err.failures.map((f) => `${f.model}: ${f.reason}`),
-            failures: err.failures,
-          },
-          { status: 502 }
-        );
-      }
-      return NextResponse.json(
-        {
-          error: "All AI models failed. Check your API key and configuration.",
-          details: err instanceof Error ? err.message : "Unknown error",
-        },
-        { status: 502 }
-      );
+      return aiFailureResponse(err, "generate-cover-letter");
     }
 
     const { text: rawResponse, model: usedModel } = result;
@@ -156,32 +143,23 @@ Before writing, identify silently: (1) what this company/team does and needs acc
     }
 
     if (!validation.success) {
-      return NextResponse.json(
-        { error: "The generated cover letter structure is invalid.", details: validation.issues },
-        { status: 502 }
-      );
+      return apiError("invalid_output", 502, { details: validation.issues });
     }
 
-    const yearsPolicy = experienceYearsPolicy(cvData);
-    const yearFixes = enforceExperienceYearsInLetter(validation.data, yearsPolicy);
-    if (yearFixes.length > 0) console.warn("[cover-letter] invented years of experience corrected:", yearFixes);
+    const durations = enforceExperienceEvidenceInLetter(validation.data, ctx);
+    if (durations.length > 0) console.warn("[cover-letter] unsupported experience durations corrected:", durations.length);
     // Garde-fou : une phrase avec un chiffre absent du CV et de l’offre est retirée.
-    const factFixes = guardCoverLetter(validation.data, cvData, jobDescription, [yearsPolicy.years]);
-    if (factFixes.length > 0) console.warn("[cover-letter] unsupported facts removed:", factFixes);
+    const factFixes = guardCoverLetter(validation.data, cvData, jobDescription, [...experienceAllowedNumbers(ctx.evidence), ...instructionNumbers(instruction)]);
+    if (factFixes.length > 0) console.warn("[cover-letter] unsupported facts removed:", factFixes.length);
 
-    return NextResponse.json({
+    const response: GenerateCoverLetterResponse = {
       coverLetter: validation.data,
-      provider,
-      model: usedModel,
-    });
+      guard: { figures: factFixes.length, skills: 0, durations },
+      experience: experienceSummaryDTO(ctx.evidence),
+      ...modelTrace({ provider, model }, result),
+    };
+    return NextResponse.json(response);
   } catch (error) {
-    console.error("Cover Letter Generation Error:", error);
-    return NextResponse.json(
-      {
-        error: "Échec de la génération de la lettre de motivation.",
-        details: error instanceof Error ? error.message : String(error),
-      },
-      { status: 500 }
-    );
+    return internalErrorResponse(error, "generate-cover-letter");
   }
 }

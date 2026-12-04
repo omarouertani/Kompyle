@@ -12,6 +12,8 @@ const STORAGE_KEY = "kompyle.apiKeys";
 export type ApiKeys = Partial<Record<AIProvider, string>>;
 
 let snapshot: ApiKeys = {};
+/** Providers whose key could not be written to storage: kept for this session only. */
+let sessionOnly: readonly AIProvider[] = [];
 let initialized = false;
 const listeners = new Set<() => void>();
 
@@ -57,19 +59,39 @@ export function getServerSnapshot(): ApiKeys {
   return EMPTY;
 }
 
-/** Définit (ou efface si vide) la clé d'un provider et persiste. */
-export function writeKey(provider: AIProvider, key: string) {
+/** Keys that work now but will be lost when the app restarts (storage refused). */
+export function getSessionOnlySnapshot(): readonly AIProvider[] {
+  return sessionOnly;
+}
+const NO_PROVIDERS: readonly AIProvider[] = [];
+export function getSessionOnlyServerSnapshot(): readonly AIProvider[] {
+  return NO_PROVIDERS;
+}
+
+/**
+ * Définit (ou efface si vide) la clé d'un provider et persiste. Returns false
+ * when storage refused the write: the key then works for this session only,
+ * and the provider is listed by `getSessionOnlySnapshot`.
+ */
+export function writeKey(provider: AIProvider, key: string): boolean {
   const trimmed = key.trim();
   const next: ApiKeys = { ...snapshot };
   if (trimmed) next[provider] = trimmed;
   else delete next[provider];
   snapshot = next;
+  let persisted = true;
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {
-    // quota plein / mode privé : perte acceptée au prochain reload
+    // Storage full or disabled (private mode): the key works until restart.
+    persisted = false;
   }
+  const others = sessionOnly.filter((p) => p !== provider);
+  // A failed write leaves every unsaved key session-only; a successful one
+  // wrote the whole set, so all of them are now persisted.
+  sessionOnly = persisted ? [] : trimmed ? [...others, provider] : others;
   for (const l of listeners) l();
+  return persisted;
 }
 
 /**

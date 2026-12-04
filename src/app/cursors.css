@@ -1,0 +1,42 @@
+/* Native cursor rendering keeps the hotspot synchronized with the operating system. */
+@media (pointer: fine) and (hover: hover) and (forced-colors: none) {
+  :root {
+    --cursor-default: url("/cursors/default.svg") 3 2, default;
+    --cursor-pointer: url("/cursors/pointer.svg") 7 4, pointer;
+    --cursor-select: url("/cursors/select.svg") 10 10, crosshair;
+    --cursor-text: url("/cursors/text.svg") 10 10, text;
+    --cursor-move: url("/cursors/move.svg") 10 10, move;
+    --cursor-grab: url("/cursors/grab.svg") 10 10, grab;
+    --cursor-grabbing: url("/cursors/grabbing.svg") 10 10, grabbing;
+    --cursor-ew-resize: url("/cursors/ew-resize.svg") 10 10, ew-resize;
+    --cursor-ns-resize: url("/cursors/ns-resize.svg") 10 10, ns-resize;
+    --cursor-nwse-resize: url("/cursors/nwse-resize.svg") 10 10, nwse-resize;
+    --cursor-nesw-resize: url("/cursors/nesw-resize.svg") 10 10, nesw-resize;
+  }
+
+  :root.dark {
+    --cursor-default: url("/cursors/dark/default.svg") 3 2, default;
+    --cursor-pointer: url("/cursors/dark/pointer.svg") 7 4, pointer;
+    --cursor-select: url("/cursors/dark/select.svg") 10 10, crosshair;
+    --cursor-text: url("/cursors/dark/text.svg") 10 10, text;
+    --cursor-move: url("/cursors/dark/move.svg") 10 10, move;
+    --cursor-grab: url("/cursors/dark/grab.svg") 10 10, grab;
+    --cursor-grabbing: url("/cursors/dark/grabbing.svg") 10 10, grabbing;
+    --cursor-ew-resize: url("/cursors/dark/ew-resize.svg") 10 10, ew-resize;
+    --cursor-ns-resize: url("/cursors/dark/ns-resize.svg") 10 10, ns-resize;
+    --cursor-nwse-resize: url("/cursors/dark/nwse-resize.svg") 10 10, nwse-resize;
+    --cursor-nesw-resize: url("/cursors/dark/nesw-resize.svg") 10 10, nesw-resize;
+  }
+
+  html, body, .cursor-default { cursor: var(--cursor-default); }
+  :is(a[href], button, select, summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"], .cursor-pointer) { cursor: var(--cursor-pointer); }
+  :is(textarea, input:not([type]), input:is([type="text"], [type="search"], [type="email"], [type="number"], [type="password"], [type="url"], [type="tel"]), [contenteditable="true"], [contenteditable="plaintext-only"], .cursor-text) { cursor: var(--cursor-text); }
+  .cursor-move { cursor: var(--cursor-move); }
+  .cursor-grab { cursor: var(--cursor-grab); }
+  .cursor-grabbing, .active\:cursor-grabbing:active { cursor: var(--cursor-grabbing); }
+  .cursor-col-resize, .cursor-ew-resize, input[type="range"].slider-premium { cursor: var(--cursor-ew-resize); }
+  :is(:disabled, [aria-disabled="true"], [data-disabled], .cursor-not-allowed) { cursor: not-allowed; }
+}
+
+/* A captured gesture keeps its cursor across text, handles and page content. */
+[data-gesture] * { cursor: inherit !important; }

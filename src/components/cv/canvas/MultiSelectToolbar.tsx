@@ -79,7 +79,7 @@ export function MultiSelectToolbar({ count, hasGroup, onAlign, onGroup, onUngrou
   return (
     <div
       data-canvas-toolbar
-      className="absolute top-16 left-1/2 -translate-x-1/2 z-50 flex items-center gap-0.5 bg-background/95 backdrop-blur-md p-0.5 rounded-lg border border-border/80 shadow-lg"
+      className="absolute top-16 left-1/2 -translate-x-1/2 z-50 flex items-center gap-0.5 popover-surface p-0.5"
       onMouseDown={(e) => e.stopPropagation()}
     >
       <span className="px-1.5 text-[10px] font-semibold text-muted-foreground tabular-nums">{count}</span>

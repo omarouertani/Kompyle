@@ -77,7 +77,7 @@ export function useCanvasInteractions({ data, template, defaultPositions, onChan
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([]);
   const [isDragging, setIsDragging] = useState(false);
-  const [isResizing, setIsResizing] = useState(false);
+  const [resizeCursor, setResizeCursor] = useState<string>();
 
   // Snapshots pour les handlers d'événements (évite les closures périmées)
   const dataRef = useRef(data);
@@ -377,7 +377,7 @@ export function useCanvasInteractions({ data, template, defaultPositions, onChan
       e.preventDefault();
       e.stopPropagation();
       if (currentPos.locked) return;
-      setIsResizing(true);
+      setResizeCursor(getComputedStyle(e.currentTarget).cursor);
       const startMouseX = e.clientX;
       const startMouseY = e.clientY;
 
@@ -495,7 +495,7 @@ export function useCanvasInteractions({ data, template, defaultPositions, onChan
           const content = blockEl.firstElementChild as HTMLElement | null;
           if (content) content.style.zoom = "";
         }
-        setIsResizing(false);
+        setResizeCursor(undefined);
         window.removeEventListener("mousemove", handleMouseMove);
         window.removeEventListener("mouseup", handleMouseUp);
         const ratio = pendingFontScale / startFontScale;
@@ -530,7 +530,7 @@ export function useCanvasInteractions({ data, template, defaultPositions, onChan
   const startSidebarResize = useCallback(
     (e: React.MouseEvent, startWidth: number) => {
       e.preventDefault();
-      setIsResizing(true);
+      setResizeCursor(getComputedStyle(e.currentTarget).cursor);
       const startX = e.clientX;
       let rafId = 0;
       let lastWidth = startWidth;
@@ -553,7 +553,7 @@ export function useCanvasInteractions({ data, template, defaultPositions, onChan
 
       const handleMouseUp = () => {
         if (rafId) cancelAnimationFrame(rafId);
-        setIsResizing(false);
+        setResizeCursor(undefined);
         window.removeEventListener("mousemove", handleMouseMove);
         window.removeEventListener("mouseup", handleMouseUp);
       };
@@ -570,7 +570,8 @@ export function useCanvasInteractions({ data, template, defaultPositions, onChan
     clearSelection,
     snapGuides,
     isDragging,
-    isResizing,
+    isResizing: !!resizeCursor,
+    resizeCursor,
     handleScaleChange,
     startDrag,
     startResize,

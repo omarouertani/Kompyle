@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+import { apiError, rateLimitedResponse } from "@/lib/api-response";
 import type { CVData } from "@/types/cv";
 import { checkRateLimit } from "@/lib/rate-limiter";
 
@@ -23,33 +24,30 @@ export interface RenderRequest {
  * IP (`scope` sépare les compteurs), taille du corps, JSON valide et forme
  * minimale. Renvoie la requête lue, ou la réponse d'erreur à retourner.
  */
-export async function readRenderRequest(req: NextRequest, scope: string): Promise<RenderRequest | NextResponse> {
+export async function readRenderRequest(req: NextRequest, scope: string): Promise<RenderRequest | Response> {
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   const rateCheck = checkRateLimit(`${scope}:${ip}`, { max: RENDER_RATE_LIMIT });
   if (!rateCheck.allowed) {
-    return NextResponse.json(
-      { error: "Too many requests. Please try again later." },
-      { status: 429, headers: { "Retry-After": String(Math.ceil((rateCheck.retryAfterMs ?? 60_000) / 1000)) } },
-    );
+    return rateLimitedResponse(rateCheck.retryAfterMs);
   }
 
   const declared = Number(req.headers.get("content-length") ?? 0);
   if (declared > MAX_RENDER_BODY) {
-    return NextResponse.json({ error: "Payload too large" }, { status: 413 });
+    return apiError("too_large", 413);
   }
   const raw = await req.text();
   if (raw.length > MAX_RENDER_BODY) {
-    return NextResponse.json({ error: "Payload too large" }, { status: 413 });
+    return apiError("too_large", 413);
   }
 
   let body: unknown;
   try {
     body = JSON.parse(raw);
   } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+    return apiError("invalid_request", 400);
   }
   if (!isObject(body) || !isObject(body.data) || !isObject(body.data.personalInfo) || typeof body.template !== "string") {
-    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    return apiError("invalid_request", 400);
   }
   return {
     data: body.data as unknown as CVData,

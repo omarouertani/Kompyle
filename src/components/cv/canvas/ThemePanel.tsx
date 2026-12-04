@@ -332,13 +332,13 @@ export function ThemePanel({ theme, onThemeChange, compact = false }: ThemePanel
         title={t("button_title")}
       >
         <Palette size={10} />
-        <span className="hidden sm:inline">{t("button")}</span>
+        <span className="toolbar-pill-label">{t("button")}</span>
       </button>
 
       {open && (
         <div
           data-toolbar-popover
-          className="absolute left-0 top-8 z-50 w-80 rounded-2xl border border-border/70 bg-popover/95 backdrop-blur-xl shadow-2xl shadow-black/20 ring-1 ring-black/5 p-5 flex flex-col gap-5 cursor-default select-text max-h-[76vh] overflow-y-auto scrollbar-thin"
+          className="absolute left-0 top-8 z-50 w-80 popover-surface p-5 flex flex-col gap-5 cursor-default select-text max-h-[76vh] overflow-y-auto scrollbar-thin"
           onMouseDown={(e) => e.stopPropagation()}
         >
           {/* En-tête */}
