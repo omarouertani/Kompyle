@@ -317,7 +317,7 @@ function buildRecommendations(
       source: "deterministic" as const,
     };
     if (r.category === "experience" && r.years) {
-      out.push({ ...common, kind: "experience_gap", section: "experience", requiresUserInput: false, params: { required: r.years.required, years: r.years.candidate } });
+      out.push({ ...common, kind: "experience_gap", section: "experience", requiresUserInput: false, params: { required: r.years.required, years: r.years.candidate, requiredMonths: r.months?.required ?? r.years.required * 12, months: r.months?.documented ?? r.years.candidate * 12, upperMonths: r.months?.upper ?? 0, state: r.months?.state ?? "short", subject: r.months?.subject ?? "" } });
     } else if (r.category === "education") {
       out.push({ ...common, kind: "education_gap", section: "education", requiresUserInput: true, params: { degree: r.name } });
     } else if (r.category === "language") {

@@ -1,31 +1,23 @@
 "use client";
 
 import React from "react";
-import { Sparkles } from "@/components/icons";
 import { cn } from "@/lib/utils";
+import { IconButton } from "@/components/ui/icon-button";
 
 export type MessageRole = "user" | "assistant";
 
-/** Un tour de conversation (pattern « Message » d'AI Elements). */
+/** One turn of the conversation (shadcn "Message" pattern: bubble for the user, plain text for the assistant). */
 export function Message({ from, className, children }: { from: MessageRole; className?: string; children: React.ReactNode }) {
   return (
-    <div
-      data-from={from}
-      className={cn("group/message flex w-full gap-2.5", from === "user" ? "justify-end" : "justify-start", className)}
-    >
-      {from === "assistant" && (
-        <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary ring-1 ring-primary/15">
-          <Sparkles size={13} />
-        </div>
-      )}
-      <div className={cn("flex min-w-0 flex-col gap-1.5", from === "user" ? "max-w-[85%] items-end" : "max-w-[calc(100%-2.5rem)] items-start")}>
+    <div data-from={from} className={cn("flex w-full", from === "user" ? "justify-end" : "justify-start", className)}>
+      <div className={cn("flex min-w-0 flex-col gap-1", from === "user" ? "max-w-[88%] items-end" : "w-full items-start")}>
         {children}
       </div>
     </div>
   );
 }
 
-/** Corps du message : bulle pour l'utilisateur, texte libre pour l'assistant. */
+/** Message body: a muted bubble for the user, unframed text for the assistant. */
 export function MessageContent({
   from,
   tone = "default",
@@ -40,12 +32,10 @@ export function MessageContent({
   return (
     <div
       className={cn(
-        "text-sm leading-relaxed break-words",
-        from === "user"
-          ? "rounded-2xl rounded-br-md bg-primary px-3.5 py-2 text-primary-foreground shadow-sm"
-          : "rounded-2xl rounded-tl-md border border-border/60 bg-card px-3.5 py-2.5 text-foreground shadow-sm",
-        tone === "error" && "border-destructive/30 bg-destructive/5 text-destructive",
-        className
+        "text-[13px] leading-relaxed break-words text-foreground",
+        from === "user" ? "rounded-2xl rounded-br-md bg-muted px-3 py-2" : "w-full",
+        tone === "error" && "text-destructive",
+        className,
       )}
     >
       {children}
@@ -53,12 +43,29 @@ export function MessageContent({
   );
 }
 
-/** Actions rapides sous une réponse de l'assistant. */
-export function MessageActions({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <div className={cn("flex flex-wrap gap-1.5", className)}>{children}</div>;
+/** Icon actions under a message — always visible, never only on hover. */
+export function MessageFooter({ className, children }: { className?: string; children: React.ReactNode }) {
+  return <div className={cn("-ml-1 flex flex-wrap items-center gap-0.5", className)}>{children}</div>;
 }
 
+/** Kept for existing callers: same as MessageFooter. */
+export const MessageActions = MessageFooter;
+
+/** Icon-only action with a tooltip. */
 export function MessageAction({
+  icon,
+  label,
+  ...props
+}: Omit<React.ComponentProps<typeof IconButton>, "children" | "label"> & { icon: React.ReactNode; label: string }) {
+  return (
+    <IconButton label={label} {...props}>
+      {icon}
+    </IconButton>
+  );
+}
+
+/** Labelled secondary action (e.g. a cross-document shortcut that must say what it does). */
+export function MessageChip({
   icon,
   children,
   className,
@@ -68,8 +75,8 @@ export function MessageAction({
     <button
       type="button"
       className={cn(
-        "flex items-center gap-1.5 rounded-full border border-border/70 bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-primary disabled:pointer-events-none disabled:opacity-50",
-        className
+        "ml-1 flex h-6 items-center gap-1 rounded-full border border-border px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3",
+        className,
       )}
       {...props}
     >

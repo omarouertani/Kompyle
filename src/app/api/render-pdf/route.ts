@@ -4,12 +4,13 @@ import { renderToBuffer, type DocumentProps } from "@react-pdf/renderer";
 import CVTemplateCanadian from "@/components/cv/CVTemplateCanadian";
 import { currentTemplateData } from "@/lib/cv-layout";
 import { readRenderRequest } from "@/lib/render-request";
+import { apiError } from "@/lib/api-response";
 
 const RENDER_TIMEOUT_MS = 30_000;
 
 export async function POST(req: NextRequest) {
   const parsed = await readRenderRequest(req, "pdf");
-  if (parsed instanceof NextResponse) return parsed;
+  if (parsed instanceof Response) return parsed;
   const { data, template, originalData, sideBySide } = parsed;
 
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -50,8 +51,9 @@ export async function POST(req: NextRequest) {
       headers,
     });
   } catch (err) {
-    console.error("[render-pdf] error:", err);
-    return NextResponse.json({ error: "PDF generation failed" }, { status: 500 });
+    const timedOut = err instanceof Error && err.message.startsWith("renderToBuffer timed out");
+    console.error("[render-pdf] failed:", timedOut ? "timeout" : err instanceof Error ? err.name : typeof err);
+    return timedOut ? apiError("timeout", 504) : apiError("render_failed", 500);
   } finally {
     if (timer) clearTimeout(timer);
   }

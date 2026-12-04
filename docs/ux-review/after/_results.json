@@ -1,0 +1,50 @@
+{
+  "results": [
+    [
+      "ok",
+      "ats rerun keeps previous report, then cancel",
+      "previousLabel=true cancelledStatus=1"
+    ],
+    [
+      "ok",
+      "ats failure inline",
+      "retryVisible=true"
+    ],
+    [
+      "ok",
+      "assistant adapt: running, success",
+      "liveRegionsWithText=[\"AI is adapting your CV...\",\"Audit failed\"]"
+    ],
+    [
+      "ok",
+      "assistant cancel and failure",
+      ""
+    ],
+    [
+      "ok",
+      "edit during refine: result held (conflict)",
+      "held=true h2={\"r\":[723.2000122070312,51.60000228881836,56.76250076293945,20],\"text\":\"Assistant\",\"color\":\"rgb(43, 38, 34)\",\"top\":\"H2.text-sm font-semibold text-foreground\",\"dockScroll\":0}"
+    ],
+    [
+      "ok",
+      "settings deep link and focus return",
+      "focusOnOpen=settings-title focusAfterEsc=assistant-toggle"
+    ],
+    [
+      "ok",
+      "reduced motion indicator is static",
+      "animationName=none"
+    ],
+    [
+      "ok",
+      "maximize and title bar",
+      "titlebarRegion=drag"
+    ],
+    [
+      "ok",
+      "real PDF export through the app",
+      "file=%PDF- size=20783"
+    ]
+  ],
+  "guardedRequests": []
+}

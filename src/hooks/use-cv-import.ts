@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import type { AIProvider } from "@/types/cv";
-import type { ProviderFailure } from "@/lib/ai-orchestrator";
+import { ApiError, fetchJson, toApiError } from "@/lib/api-error";
 import { ExtractError, extractCvText, finalizeText, type ImportFileKind } from "@/lib/cv-import/extract-text";
 import type { ImportCVResponse } from "@/lib/cv-import/schema";
 import { aiBackups } from "@/lib/ai-fallback";
@@ -27,10 +27,19 @@ export interface ImportSource {
 }
 
 export interface ImportErrorState {
-  /** Code traduit dans le namespace CVImport (`error_<code>`), ou raison d'échec provider (AIErrors). */
+  /** Where it failed: reading the file here, or the remote analysis. */
+  stage: "read" | "analyze";
+  /** Code traduit dans le namespace CVImport (`error_<code>`), ou code normalisé (`api-error.ts`). */
   code: string;
-  failure?: ProviderFailure;
+  /** Normalized error of the analysis (provider, Retry-After, safe details). */
+  error?: ApiError;
 }
+
+/** A 200 that cannot be reviewed is a failure (never an empty review). */
+const isImportResponse = (v: unknown): v is ImportCVResponse => {
+  const o = v as ImportCVResponse | null;
+  return !!o && typeof o === "object" && !!o.cv && typeof o.cv === "object" && !!o.cv.personalInfo && Array.isArray(o.cv.experiences) && Array.isArray(o.warnings);
+};
 
 interface UseCVImportDeps {
   provider: AIProvider;
@@ -72,7 +81,7 @@ export function useCVImport({ provider, model, apiKey }: UseCVImportDeps) {
     } catch (e) {
       if (token !== readToken.current) return;
       setSource(null);
-      setError({ code: e instanceof ExtractError ? e.code : "read_failed" });
+      setError({ stage: "read", code: e instanceof ExtractError ? e.code : "read_failed" });
       setPhase("choose");
     }
   }, []);
@@ -87,7 +96,7 @@ export function useCVImport({ provider, model, apiKey }: UseCVImportDeps) {
       setPhase("ready");
       return true;
     } catch (e) {
-      setError({ code: e instanceof ExtractError ? e.code : "read_failed" });
+      setError({ stage: "read", code: e instanceof ExtractError ? e.code : "read_failed" });
       return false;
     }
   }, []);
@@ -98,7 +107,7 @@ export function useCVImport({ provider, model, apiKey }: UseCVImportDeps) {
     if (!source) return;
     const use = override ?? { provider, model, apiKey };
     if (!use.apiKey?.trim()) {
-      setError({ code: "missing_key" });
+      setError({ stage: "analyze", code: "missing_key", error: new ApiError("missing_key", { provider: use.provider }) });
       return;
     }
     const controller = new AbortController();
@@ -106,25 +115,25 @@ export function useCVImport({ provider, model, apiKey }: UseCVImportDeps) {
     setError(null);
     setPhase("analyzing");
     try {
-      const res = await fetch("/api/import-cv", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: source.text, provider: use.provider, model: use.model, apiKey: use.apiKey, backups: aiBackups(use.provider) }),
-        signal: controller.signal,
-      });
-      const data = await res.json().catch(() => ({}));
+      const data = await fetchJson<ImportCVResponse>(
+        "/api/import-cv",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: source.text, provider: use.provider, model: use.model, apiKey: use.apiKey, backups: aiBackups(use.provider) }),
+          signal: controller.signal,
+        },
+        isImportResponse,
+      );
       if (controller.signal.aborted) return;
-      if (!res.ok) {
-        const failure: ProviderFailure | undefined = data?.failures?.[0];
-        setError({ code: typeof data?.code === "string" ? data.code : "ai_failed", failure });
-        setPhase("ready");
-        return;
-      }
-      setResult(data as ImportCVResponse);
+      setResult(data);
       setPhase("review");
     } catch (e) {
-      if ((e as { name?: string })?.name === "AbortError") return;
-      setError({ code: "network" });
+      const err = toApiError(e);
+      // Cancelled by the user: the view already says so; the text is kept.
+      if (err.code === "cancelled" || controller.signal.aborted) return;
+      // The chosen file and its extracted text stay: a retry sends them again.
+      setError({ stage: "analyze", code: err.code, error: err });
       setPhase("ready");
     } finally {
       if (abortRef.current === controller) abortRef.current = null;

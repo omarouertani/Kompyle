@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -20,15 +19,21 @@ namespace KompyleSetup
     /// Borderless window hosting ui/setup.html in WebView2.
     ///
     /// Page → host messages (JSON, field "type"):
-    ///   ready, drag, minimize, close, browse, closeApp, install {desktop, appLanguage},
-    ///   launch {start}, classic
+    ///   ready, drag, minimize, close, browse, closeApp, copy {text}, openFolder,
+    ///   install {desktop: bool|null, appLanguage: string|null}  (null = keep what exists),
+    ///   launch {start?}, classic
     /// Host → page messages:
-    ///   init {dark, version, dir, sizeBytes, freeBytes, installed, machine}, dir {dir},
-    ///   meta {sizeBytes, freeBytes}, running, closedApp, invalid {reason, sizeBytes},
-    ///   progress {value, step}, done {desktop}, error {code: exit|elevation|unexpected, exitCode, detail}
+    ///   init {dark, uiLanguage, reducedMotion, version, dir, drive, sizeBytes, freeBytes, installed, machine, desktopShortcut, issue},
+    ///   dir {dir, drive, freeBytes, issue}, running, closedApp {ok}, invalid {reason: space|folder, freeBytes},
+    ///   progress {phase: prepare|elevate|install|finish, value?}  (value only where measured: prepare),
+    ///   done, error {code: exit|elevation|unexpected, exitCode?, detail?}, launchFailed {detail}, visibility {visible}
     ///
     /// The host sends codes and raw values only: every text lives in
     /// desktop/locales/*.json and is chosen by the page (installer language).
+    ///
+    /// If the page cannot be shown (WebView2 fails to start, crashes or never
+    /// reports "ready"), the window closes before anything is installed and
+    /// Program runs the classic installer instead: one installation path at a time.
     /// </summary>
     internal sealed class SetupForm : Form
     {
@@ -36,22 +41,30 @@ namespace KompyleSetup
         private const string AppExe = "Kompyle.exe";
         /// <summary>Window size at 100 % display scale (the page is laid out for it).</summary>
         private const int WindowWidth = 780, WindowHeight = 500;
+        /// <summary>The page must report "ready" within this time, or the classic installer takes over.</summary>
+        private const int ReadyTimeoutMs = 20000;
 
         private readonly string _work;
         private readonly WebView2 _web;
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
         private readonly bool _dark = IsDarkTheme();
+        private readonly Timer _readyTimer = new Timer { Interval = ReadyTimeoutMs };
 
         private readonly string _version;
         private readonly long _sizeBytes;
         private readonly Install _existing = Install.Find();
+        private readonly long _existingBytes;
         private string _dir;
         private bool _allowShow;
+        private bool _ready;
         private bool _installing;
-        private bool _desktopShortcut = true;
+        private bool? _desktopShortcut;
         private string _appLanguage;
 
         public int ExitCode { get; private set; } = 1;
+        /// <summary>The custom window could not start: run the classic installer (nothing was installed).</summary>
+        public bool FallbackToClassic { get; private set; }
+        public string StartupError { get; private set; }
 
         public SetupForm(string work)
         {
@@ -61,6 +74,8 @@ namespace KompyleSetup
             _sizeBytes = Convert.ToInt64(meta["sizeBytes"]);
             _dir = _existing?.Directory ?? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", AppName);
+            // An update removes the old files first: they count as free space.
+            _existingBytes = _existing != null ? DirectorySize(_existing.Directory) : 0;
 
             Text = AppName;
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -68,10 +83,12 @@ namespace KompyleSetup
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             AutoScaleMode = AutoScaleMode.None;
-            BackColor = _dark ? Color.FromArgb(0x26, 0x26, 0x24) : Color.FromArgb(0xfa, 0xf9, 0xf5);
+            BackColor = SystemInformation.HighContrast ? SystemColors.Window
+                : _dark ? Color.FromArgb(0x26, 0x26, 0x24) : Color.FromArgb(0xfa, 0xf9, 0xf5);
 
             _web = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = BackColor };
             Controls.Add(_web);
+            _readyTimer.Tick += (_, __) => StartupFailed("The setup page did not report ready within " + ReadyTimeoutMs / 1000 + " s.");
         }
 
         // ── Window chrome ────────────────────────────────────────────────────
@@ -93,13 +110,18 @@ namespace KompyleSetup
             // .NET Framework's DeviceDpi stays at 96 without app.config: ask Windows.
             var scale = Native.GetDpiForWindow(Handle) / 96f;
             if (scale <= 0) scale = 1;
-            Size = new Size((int)Math.Round(WindowWidth * scale), (int)Math.Round(WindowHeight * scale));
             var area = Screen.FromPoint(Cursor.Position).WorkingArea;
+            // Never larger than the screen: the page then scrolls its content and
+            // keeps the footer (and its primary action) visible.
+            Size = new Size(
+                Math.Min((int)Math.Round(WindowWidth * scale), area.Width),
+                Math.Min((int)Math.Round(WindowHeight * scale), area.Height));
             Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
 
             Native.SetWindowAttribute(Handle, Native.DWMWA_WINDOW_CORNER_PREFERENCE, Native.DWMWCP_ROUND);
             Native.SetWindowAttribute(Handle, Native.DWMWA_USE_IMMERSIVE_DARK_MODE, _dark ? 1 : 0);
             Native.SetWindowAttribute(Handle, Native.DWMWA_BORDER_COLOR, _dark ? 0x00383E3E : 0x00D4D9DA); // COLORREF (BGR)
+            _readyTimer.Start();
             InitWebView();
         }
 
@@ -122,10 +144,23 @@ namespace KompyleSetup
             base.WndProc(ref m);
         }
 
+        // Decorative motion in the page stops while the window is minimized.
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            if (_ready) Post(new { type = "visibility", visible = WindowState != FormWindowState.Minimized });
+        }
+
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             if (_installing && e.CloseReason == CloseReason.UserClosing) e.Cancel = true;
             base.OnFormClosing(e);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _readyTimer.Dispose();
+            base.Dispose(disposing);
         }
 
         // ── WebView2 ─────────────────────────────────────────────────────────
@@ -147,6 +182,8 @@ namespace KompyleSetup
         {
             try
             {
+                if (Environment.GetEnvironmentVariable("KOMPYLE_SETUP_SIMULATE_WEBVIEW_FAILURE") == "1") // testing only
+                    throw new InvalidOperationException("Simulated WebView2 initialization failure");
                 var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(_work, "webview"));
                 await _web.EnsureCoreWebView2Async(env);
                 var core = _web.CoreWebView2;
@@ -166,12 +203,30 @@ namespace KompyleSetup
                 };
                 core.NewWindowRequested += (_, e) => e.Handled = true;
                 core.WebMessageReceived += OnMessage;
+                core.ProcessFailed += (_, e) =>
+                {
+                    if (!_ready) StartupFailed("WebView2 process failed: " + e.ProcessFailedKind);
+                    // Later: reload the page. The install itself runs in this process and
+                    // keeps going; the page catches up with the next progress message.
+                    else BeginInvoke(new Action(() => _web.CoreWebView2?.NavigateToString(Payload.ReadText("setup.html"))));
+                };
                 core.NavigateToString(Payload.ReadText("setup.html"));
             }
             catch (Exception ex)
             {
-                Fail("WebView2: " + ex.Message);
+                StartupFailed("WebView2: " + ex.GetType().Name + ": " + ex.Message);
             }
+        }
+
+        /// <summary>Before the window was ever shown: hand over to the classic installer.</summary>
+        private void StartupFailed(string reason)
+        {
+            if (_ready || FallbackToClassic) return;
+            _readyTimer.Stop();
+            FallbackToClassic = true;
+            StartupError = reason;
+            // Deferred: this can run while the window handle is still being created.
+            BeginInvoke(new Action(Close));
         }
 
         private void Post(object message)
@@ -182,7 +237,14 @@ namespace KompyleSetup
                 BeginInvoke(new Action(() => Post(message)));
                 return;
             }
-            _web.CoreWebView2?.PostWebMessageAsJson(_json.Serialize(message));
+            try
+            {
+                _web.CoreWebView2?.PostWebMessageAsJson(_json.Serialize(message));
+            }
+            catch
+            {
+                // page reloading: it gets the state again on its next message
+            }
         }
 
         private void OnMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -191,20 +253,31 @@ namespace KompyleSetup
             switch ((string)m["type"])
             {
                 case "ready":
+                    var firstTime = !_ready;
+                    _ready = true;
+                    _readyTimer.Stop();
                     Post(new
                     {
                         type = "init",
                         dark = _dark,
+                        uiLanguage = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName,
+                        reducedMotion = !Native.ClientAreaAnimation(),
                         version = _version,
                         dir = _dir,
+                        drive = DriveLabel(_dir),
                         sizeBytes = _sizeBytes,
                         freeBytes = FreeBytes(),
                         installed = _existing?.Version,
                         machine = _existing?.PerMachine == true,
+                        desktopShortcut = DesktopShortcutExists(),
+                        issue = CheckTarget(),
                     });
-                    _allowShow = true;
-                    Show();
-                    Activate();
+                    if (firstTime)
+                    {
+                        _allowShow = true;
+                        Show();
+                        Activate();
+                    }
                     break;
                 case "drag":
                     Native.ReleaseCapture();
@@ -222,8 +295,15 @@ namespace KompyleSetup
                 case "closeApp":
                     CloseRunningApp();
                     break;
+                case "copy":
+                    try { Clipboard.SetText(m.TryGetValue("text", out var text) ? text as string ?? "" : ""); } catch { /* clipboard busy */ }
+                    break;
+                case "openFolder":
+                    try { Process.Start("explorer.exe", "\"" + _dir + "\""); } catch { /* nothing else to offer */ }
+                    break;
                 case "install":
-                    _desktopShortcut = m.TryGetValue("desktop", out var d) && d is bool b && b;
+                    if (_installing) break; // one installation at a time
+                    _desktopShortcut = m.TryGetValue("desktop", out var d) && d is bool b ? b : (bool?)null;
                     _appLanguage = m.TryGetValue("appLanguage", out var l) ? l as string : null;
                     StartInstall();
                     break;
@@ -231,6 +311,7 @@ namespace KompyleSetup
                     Launch(m.TryGetValue("start", out var st) ? st as string : null);
                     break;
                 case "classic":
+                    if (_installing) break;
                     Hide();
                     _allowShow = false;
                     ExitCode = Program.RunClassic(_work);
@@ -239,7 +320,7 @@ namespace KompyleSetup
             }
         }
 
-        // ── Steps ────────────────────────────────────────────────────────────
+        // ── Checks ───────────────────────────────────────────────────────────
 
         /// <summary>Free space on the target drive, in bytes (null when unknown).</summary>
         private long? FreeBytes()
@@ -254,16 +335,63 @@ namespace KompyleSetup
             }
         }
 
+        private static string DriveLabel(string dir)
+        {
+            try { return Path.GetPathRoot(dir)?.TrimEnd('\\'); } catch { return null; }
+        }
+
+        /// <summary>
+        /// What blocks the installation, checked without changing anything on disk:
+        /// "folder" (cannot write there), "space" (not enough room) or null.
+        /// </summary>
+        private string CheckTarget()
+        {
+            if (!FolderWritable(_dir)) return "folder";
+            var free = FreeBytes();
+            if (free.HasValue && free.Value + _existingBytes < _sizeBytes * 1.1) return "space";
+            return null;
+        }
+
+        /// <summary>Writes and deletes a probe file in the folder, or in its nearest existing parent.</summary>
+        private static bool FolderWritable(string dir)
+        {
+            try
+            {
+                if (!Path.IsPathRooted(dir) || dir.StartsWith(@"\\")) return false;
+                var at = Path.GetFullPath(dir);
+                while (!Directory.Exists(at))
+                {
+                    at = Path.GetDirectoryName(at);
+                    if (at == null) return false;
+                }
+                var probe = Path.Combine(at, ".kompyle-setup-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                File.WriteAllText(probe, "");
+                File.Delete(probe);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private string DesktopLink(bool machine) => Path.Combine(
+            Environment.GetFolderPath(machine ? Environment.SpecialFolder.CommonDesktopDirectory : Environment.SpecialFolder.DesktopDirectory),
+            AppName + ".lnk");
+
+        private bool DesktopShortcutExists() =>
+            File.Exists(DesktopLink(false)) || (_existing?.PerMachine == true && File.Exists(DesktopLink(true)));
+
         private void Browse()
         {
+            if (_existing != null) return; // an existing installation stays where it is
             var picked = FolderPicker.Pick(Handle, Path.GetDirectoryName(_dir));
             if (picked == null) return;
             // Like other installers: the app gets its own folder inside the chosen one.
             _dir = string.Equals(Path.GetFileName(picked.TrimEnd('\\')), AppName, StringComparison.OrdinalIgnoreCase)
                 ? picked
                 : Path.Combine(picked, AppName);
-            Post(new { type = "dir", dir = _dir });
-            Post(new { type = "meta", sizeBytes = _sizeBytes, freeBytes = FreeBytes() });
+            Post(new { type = "dir", dir = _dir, drive = DriveLabel(_dir), freeBytes = FreeBytes(), issue = CheckTarget() });
         }
 
         private static Process[] RunningApps() =>
@@ -281,43 +409,18 @@ namespace KompyleSetup
                     {
                         p.CloseMainWindow();
                         if (!p.WaitForExit(3000)) p.Kill();
+                        p.WaitForExit(3000);
                     }
                     catch
                     {
-                        // already gone
+                        // already gone, or not ours to stop
                     }
                 }
             });
-            if (RunningApps().Length == 0) Post(new { type = "closedApp" });
+            Post(new { type = "closedApp", ok = RunningApps().Length == 0 });
         }
 
-        private string CheckTarget()
-        {
-            if (_existing == null)
-            {
-                try
-                {
-                    Directory.CreateDirectory(_dir);
-                    var probe = Path.Combine(_dir, ".kompyle-write-test");
-                    File.WriteAllText(probe, "");
-                    File.Delete(probe);
-                }
-                catch
-                {
-                    return "folder";
-                }
-            }
-            try
-            {
-                var free = new DriveInfo(Path.GetPathRoot(_dir)).AvailableFreeSpace;
-                if (free < _sizeBytes * 1.1) return "space";
-            }
-            catch
-            {
-                // unknown drive: let the installer decide
-            }
-            return null;
-        }
+        // ── Install ──────────────────────────────────────────────────────────
 
         private async void StartInstall()
         {
@@ -329,25 +432,31 @@ namespace KompyleSetup
             var invalid = CheckTarget();
             if (invalid != null)
             {
-                Post(new { type = "invalid", reason = invalid, sizeBytes = _sizeBytes });
+                Post(new { type = "invalid", reason = invalid, freeBytes = FreeBytes() });
                 return;
             }
 
             _installing = true;
             try
             {
-                var code = await Task.Run(() => RunInstaller());
-                _installing = false;
+                var keepDesktop = _desktopShortcut ?? (_existing == null || DesktopShortcutExists());
+                var code = await Task.Run(() => RunInstaller(keepDesktop));
                 if (code == 0)
                 {
-                    ApplyShortcutChoice();
-                    AppPreferences.SetPendingLanguage(_appLanguage);
-                    Post(new { type = "progress", value = 1.0, step = "finishStep" });
-                    Post(new { type = "done", desktop = _desktopShortcut });
+                    Post(new { type = "progress", phase = "finish" });
+                    await Task.Run(() =>
+                    {
+                        if (_desktopShortcut == false) RemoveDesktopShortcut();
+                        // Only an explicit choice: an update never overrides the app's language.
+                        AppPreferences.SetPendingLanguage(_appLanguage);
+                    });
+                    _installing = false;
                     ExitCode = 0;
+                    Post(new { type = "done" });
                 }
                 else
                 {
+                    _installing = false;
                     Post(new { type = "error", code = "exit", exitCode = code });
                 }
             }
@@ -359,81 +468,72 @@ namespace KompyleSetup
             catch (Exception ex)
             {
                 _installing = false;
-                Fail(ex.Message);
+                Post(new { type = "error", code = "unexpected", detail = ex.GetType().FullName + ": " + ex.Message });
             }
         }
 
-        private int RunInstaller()
+        private int RunInstaller(bool desktopShortcut)
         {
-            // 0–6 %: unpack the installer
-            Post(new { type = "progress", value = 0.0, step = "prepare" });
-            var exe = Payload.Extract("payload.exe", _work, "Kompyle-installer.exe",
-                p => Post(new { type = "progress", value = 0.06 * p, step = "prepare" }));
+            // Phase 1, measured: unpack the NSIS installer from this executable.
+            var lastPercent = -1;
+            Post(new { type = "progress", phase = "prepare", value = 0.0 });
+            var exe = Payload.Extract("payload.exe", _work, "Kompyle-installer.exe", p =>
+            {
+                var percent = (int)(p * 100);
+                if (percent == lastPercent) return;
+                lastPercent = percent;
+                Post(new { type = "progress", phase = "prepare", value = p });
+            });
 
             var machine = _existing?.PerMachine == true;
             var info = new ProcessStartInfo(exe)
             {
                 // /D= must be last and unquoted (NSIS rule).
-                Arguments = (machine ? "/S /allusers" : "/S /currentuser") + " /D=" + _dir,
+                Arguments = (machine ? "/S /allusers" : "/S /currentuser")
+                    + (desktopShortcut ? "" : " --no-desktop-shortcut")
+                    + " /D=" + _dir,
                 UseShellExecute = machine,
                 Verb = machine ? "runas" : "",
                 WindowStyle = ProcessWindowStyle.Hidden,
             };
 
-            // 6–97 %: the installer copies the files; progress follows the folder size.
-            var started = DateTime.UtcNow;
-            var initial = DirectorySize(_dir);
-            var minSeen = initial;
-            var growing = initial < _sizeBytes * 0.05; // fresh folder: count from the start
-            double last = 0.06;
-
+            // Phase 2 (machine-wide only): Windows asks for permission. Start
+            // returns once the user has answered (declined: Win32Exception 1223).
+            if (machine) Post(new { type = "progress", phase = "elevate" });
             using (var p = Process.Start(info))
             {
-                while (!p.WaitForExit(250))
-                {
-                    var size = DirectorySize(_dir);
-                    var elapsed = (DateTime.UtcNow - started).TotalSeconds;
-                    if (!growing)
-                    {
-                        // An update first removes the old version: wait for the folder to fill again.
-                        minSeen = Math.Min(minSeen, size);
-                        if (size > minSeen + 2 * 1048576 || elapsed > 8) growing = true;
-                    }
-                    var byFiles = growing ? Math.Min(1.0, (double)size / _sizeBytes) : 0;
-                    var byTime = 1 - Math.Exp(-elapsed / 25); // keeps moving, never reaches the end alone
-                    var value = 0.06 + 0.91 * Math.Max(byFiles, byTime * 0.35);
-                    if (value > last)
-                    {
-                        last = value;
-                        Post(new { type = "progress", value, step = "copy" });
-                    }
-                }
+                // Phase 3, not measurable: NSIS copies the files (the page shows an
+                // indeterminate indicator; folder size is no reliable total).
+                Post(new { type = "progress", phase = "install" });
+                p.WaitForExit();
                 return p.ExitCode;
             }
         }
 
-        private void ApplyShortcutChoice()
+        private void RemoveDesktopShortcut()
         {
-            if (_desktopShortcut) return;
-            var folder = _existing?.PerMachine == true
-                ? Environment.SpecialFolder.CommonDesktopDirectory
-                : Environment.SpecialFolder.DesktopDirectory;
-            try
+            foreach (var machine in new[] { false, true })
             {
-                File.Delete(Path.Combine(Environment.GetFolderPath(folder), AppName + ".lnk"));
-            }
-            catch
-            {
-                // a machine-wide shortcut needs admin rights: keep it
+                try
+                {
+                    File.Delete(DesktopLink(machine));
+                }
+                catch
+                {
+                    // a machine-wide shortcut needs admin rights: keep it
+                }
             }
         }
 
         /// <summary>
-        /// Opens Kompyle. <paramref name="start"/> says where (see desktop/launch-options.json):
-        /// it is passed as --start=&lt;id&gt; and validated again by the app (desktop/main.cjs).
+        /// Opens Kompyle. <paramref name="start"/> is an optional launch intent (see
+        /// desktop/launch-options.json), passed as --start=&lt;id&gt; and validated again
+        /// by the app (desktop/main.cjs). Without it, the app opens its usual workspace.
+        /// If Kompyle does not start, the installer stays open with a recovery action.
         /// </summary>
-        private void Launch(string start)
+        private async void Launch(string start)
         {
+            string failure = null;
             try
             {
                 var info = new ProcessStartInfo(Path.Combine(_dir, AppExe))
@@ -442,16 +542,20 @@ namespace KompyleSetup
                     WorkingDirectory = _dir,
                 };
                 if (AppPreferences.IsToken(start)) info.Arguments = "--start=" + start;
-                Process.Start(info);
+                if (Environment.GetEnvironmentVariable("KOMPYLE_SETUP_SIMULATE_LAUNCH_FAILURE") == "1") // testing only
+                    info.FileName = Path.Combine(_dir, "missing-" + AppExe);
+                var p = Process.Start(info);
+                // A start that fails at once (missing files, blocked) exits with an error code.
+                var exited = p != null && await Task.Run(() => p.WaitForExit(2500));
+                if (exited && p.ExitCode != 0) failure = AppExe + " exited with code " + p.ExitCode;
             }
-            catch
+            catch (Exception ex)
             {
-                // the user can open it from the Start menu
+                failure = ex.GetType().FullName + ": " + ex.Message + Environment.NewLine + Path.Combine(_dir, AppExe);
             }
-            Close();
+            if (failure == null) Close();
+            else Post(new { type = "launchFailed", detail = failure });
         }
-
-        private void Fail(string detail) => Post(new { type = "error", code = "unexpected", detail });
 
         private static long DirectorySize(string dir)
         {
@@ -580,6 +684,17 @@ namespace KompyleSetup
         public static void SetWindowAttribute(IntPtr hwnd, int attr, int value)
         {
             try { DwmSetWindowAttribute(hwnd, attr, ref value, sizeof(int)); } catch { /* older Windows */ }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool SystemParametersInfo(uint action, uint param, ref bool value, uint winIni);
+
+        /// <summary>Windows "Animation effects" setting (off = the user prefers reduced motion).</summary>
+        public static bool ClientAreaAnimation()
+        {
+            var on = true;
+            try { SystemParametersInfo(0x1042 /* SPI_GETCLIENTAREAANIMATION */, 0, ref on, 0); } catch { /* older Windows */ }
+            return on;
         }
 
         [DllImport("user32.dll")]

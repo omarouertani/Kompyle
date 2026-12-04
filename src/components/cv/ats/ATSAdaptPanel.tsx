@@ -2,22 +2,25 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { toast } from "sonner";
 import { Wand2, WandSparkles, CheckCircle2, X } from "@/components/icons";
 import { PRIMARY_OUTLINE } from "@/lib/ui-styles";
 import { Button } from "@/components/ui/button";
+import { OperationStatus, type OperationState } from "@/components/ui/operation-status";
+import { cvRevision } from "@/lib/document-revision";
 import { PromptInput, PromptInputTextarea, PromptInputToolbar, PromptInputAction } from "@/components/ui/prompt-input";
 import { ModelSelect } from "@/components/ai/ModelSelect";
 import { providerForModel, DEFAULT_MODEL } from "@/hooks/use-ai-provider-config";
 import { useApiKeys } from "@/hooks/use-api-keys";
 import type { ATSReport, AIProvider, CVData } from "@/types/cv";
-import type { ProviderFailure } from "@/lib/ai-orchestrator";
+import { ApiError, fetchJson, toApiError } from "@/lib/api-error";
 import { ATSAIError } from "./ATSAIError";
 import { aiBackups } from "@/lib/ai-fallback";
 import type { HybridATSAnalysis } from "@/lib/ats/types";
 import { adaptationConstraints, buildAdaptationInstruction, canReword, isAdaptationGap } from "@/lib/ats/adaptation-context";
 
 interface ATSAdaptPanelProps {
+  /** Opens the AI key settings (missing or rejected key). */
+  onOpenKeys?: () => void;
   cvData: CVData;
   jobDescription: string;
   /** Existing AI audit — null when the AI engine failed or was skipped. */
@@ -34,13 +37,10 @@ interface ATSAdaptPanelProps {
   onAdaptingChange?: (adapting: boolean) => void;
 }
 
-type AdaptStatus = "idle" | "loading" | "success" | "error";
+type AdaptStatus = "idle" | "loading" | "success" | "error" | "cancelled" | "stale" | "conflict";
 
-interface RefineErrorBody {
-  error?: string;
-  details?: string | string[];
-  failures?: ProviderFailure[];
-}
+const isRefineResponse = (v: unknown): v is { refinedCV: CVData } =>
+  !!v && typeof v === "object" && !!(v as { refinedCV?: unknown }).refinedCV && typeof (v as { refinedCV?: unknown }).refinedCV === "object";
 
 /**
  * Bloc d'action « Adapter le CV avec ces recommandations » — affiché APRÈS un
@@ -52,9 +52,9 @@ interface RefineErrorBody {
  * du profile-manager déclenche l'auto-save sur la même ligne DB (pas de nouvelle
  * version créée).
  */
-export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionId, onApplied, onAdaptingChange }: ATSAdaptPanelProps) {
+export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionId, onApplied, onAdaptingChange, onOpenKeys }: ATSAdaptPanelProps) {
   const t = useTranslations("ATS");
-  const tAdapt = useTranslations("AIAdapt");
+  const tOp = useTranslations("Operation");
   const tErr = useTranslations("AIErrors");
   const { keys } = useApiKeys();
   const [model, setModel] = useState<string>(DEFAULT_MODEL);
@@ -63,7 +63,7 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
   const [extra, setExtra] = useState("");
   const [confirmed, setConfirmed] = useState<ReadonlySet<string>>(() => new Set());
   const [status, setStatus] = useState<AdaptStatus>("idle");
-  const [error, setError] = useState<{ msg: string | null; details: string | string[] | null; failures: ProviderFailure[] | null }>({ msg: null, details: null, failures: null });
+  const [error, setError] = useState<ApiError | null>(null);
   // Annulation de l'adaptation ATS en cours.
   const abortRef = useRef<AbortController | null>(null);
   const cancel = useCallback(() => abortRef.current?.abort(), []);
@@ -73,6 +73,13 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
   useEffect(() => {
     versionRef.current = versionId;
   }, [versionId]);
+  // Latest CV content, read when the answer arrives: edits made meanwhile
+  // (in the CV view) are never overwritten silently.
+  const latestRevisionRef = useRef(cvRevision(cvData));
+  useEffect(() => {
+    latestRevisionRef.current = cvRevision(cvData);
+  }, [cvData]);
+  const [held, setHeld] = useState<CVData | null>(null);
 
   const gaps = hybrid.requirements.filter(isAdaptationGap);
   const counts = {
@@ -89,19 +96,19 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
 
   const submit = useCallback(async () => {
     if (!apiKey || !apiKey.trim()) {
-      setError({ msg: tErr("missing_key"), details: null, failures: null });
+      setError(new ApiError("missing_key", { provider }));
       setStatus("error");
-      toast.error(tErr("missing_key"));
       return;
     }
     setStatus("loading");
     onAdaptingChange?.(true);
-    setError({ msg: null, details: null, failures: null });
+    setError(null);
     const startVersion = versionRef.current;
+    const startRevision = latestRevisionRef.current;
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const res = await fetch("/api/refine-cv", {
+      const data = await fetchJson<{ refinedCV: CVData }>("/api/refine-cv", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -115,66 +122,75 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
           backups: aiBackups(provider),
         }),
         signal: controller.signal,
-      });
-      if (!res.ok) {
-        const errData = (await res.json()) as RefineErrorBody;
-        setError({ msg: errData.error ?? null, details: errData.details ?? null, failures: errData.failures ?? null });
-        setStatus("error");
-        onAdaptingChange?.(false);
-        return;
-      }
-      const data = (await res.json()) as { refinedCV: CVData };
+      }, isRefineResponse);
       if (controller.signal.aborted) return;
       // Profil/version changé pendant l'adaptation → on n'applique pas au CV
       // désormais actif (anti-corruption inter-profils).
       if (versionRef.current !== startVersion) {
-        setStatus("idle");
+        setStatus("stale");
         onAdaptingChange?.(false);
-        toast.info(tErr("stale_profile"));
+        return;
+      }
+      onAdaptingChange?.(false);
+      // The CV was edited while the request was in flight: hold the result and
+      // let the user decide.
+      if (latestRevisionRef.current !== startRevision) {
+        setHeld(data.refinedCV);
+        setStatus("conflict");
         return;
       }
       setStatus("success");
       setExtra("");
-      onAdaptingChange?.(false);
-      toast.success(tAdapt("toast_ats_adapt_success"));
       // Applique le CV adapté ET ouvre directement son aperçu (côté parent).
       onApplied(data.refinedCV);
     } catch (err) {
-      const e = err as { message?: string; name?: string };
+      const e = toApiError(err);
       // Annulation utilisateur : on revient à l'état initial, pas d'erreur.
-      if (e?.name === "AbortError") {
-        setStatus("idle");
+      if (e.code === "cancelled") {
+        setStatus("cancelled");
         onAdaptingChange?.(false);
         return;
       }
-      setError({ msg: e.message ?? "Network error", details: null, failures: null });
+      setError(e);
       setStatus("error");
       onAdaptingChange?.(false);
     } finally {
       abortRef.current = null;
     }
-  }, [extra, confirmed, hybrid, report, cvData, jobDescription, provider, model, apiKey, onApplied, onAdaptingChange, tAdapt, tErr]);
+  }, [extra, confirmed, hybrid, report, cvData, jobDescription, provider, model, apiKey, onApplied, onAdaptingChange]);
 
-  if (status === "error") {
+  const applyHeld = () => {
+    if (held) onApplied(held);
+    setHeld(null);
+    setExtra("");
+    setStatus("success");
+  };
+
+  const opState: OperationState | null =
+    status === "loading"
+      ? { phase: "running", label: t("adapt_running") }
+      : status === "cancelled"
+        ? { phase: "cancelled", label: tOp("cancelled"), detail: tOp("cancelled_detail") }
+        : status === "stale"
+          ? { phase: "cancelled", label: tErr("stale_profile") }
+          : status === "conflict"
+            ? { phase: "error", label: tOp("conflict"), detail: tOp("conflict_detail") }
+            : null;
+
+  if (status === "error" && error) {
     return (
-      <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-2">
-        <ATSAIError
-          message={error.msg}
-          details={error.details}
-          failures={error.failures}
-          onRetry={() => { setStatus("idle"); setError({ msg: null, details: null, failures: null }); }}
-        />
+      <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-2">
+        {/* Retry reruns the same adaptation: instructions and confirmed gaps are kept. */}
+        <ATSAIError error={error} onRetry={() => void submit()} onOpenKeys={onOpenKeys} />
       </div>
     );
   }
 
   if (status === "success") {
     return (
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-5">
+      <div role="status" className="flex items-center justify-between gap-3 rounded-lg border border-divider bg-panel p-5">
         <div className="flex items-center gap-3">
-          <div className="size-9 rounded-full flex items-center justify-center" style={{ color: "var(--ats-excellent)", backgroundColor: "color-mix(in oklab, var(--ats-excellent) 12%, transparent)" }}>
-            <CheckCircle2 size={18} />
-          </div>
+          <CheckCircle2 size={18} className="shrink-0" style={{ color: "var(--ats-excellent)" }} />
           <div className="flex flex-col">
             <span className="text-sm font-semibold text-foreground">{t("adapt_success_title")}</span>
             <span className="text-xs text-muted-foreground">{t("adapt_success_hint")}</span>
@@ -189,7 +205,7 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-border/70 bg-card p-5 shadow-sm">
+    <div className="flex flex-col gap-4 rounded-lg border border-divider bg-panel p-5">
       <div className="flex items-start gap-3">
         <WandSparkles size={20} strokeWidth={1.75} className="mt-0.5 text-primary" />
         <div className="flex flex-col gap-0.5 min-w-0 flex-1">
@@ -198,7 +214,7 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
         </div>
       </div>
 
-      <div className="flex flex-col gap-2 rounded-lg border border-border/70 bg-muted/30 px-4 py-3">
+      <div className="flex flex-col gap-2 border-y border-divider py-3">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t("adapt_context_title")}</span>
         <p className="text-sm text-foreground/85">
           {t("adapt_context_body", { matched: String(counts.matched), reword: String(counts.reword), gaps: String(counts.gaps) })}
@@ -256,6 +272,20 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
             )}
           </PromptInputToolbar>
         </PromptInput>
+        <OperationStatus
+          state={opState}
+          className="min-h-7"
+          onDismiss={status === "cancelled" || status === "stale" ? () => setStatus("idle") : undefined}
+          dismissLabel={tOp("dismiss")}
+          actions={
+            status === "conflict" ? (
+              <>
+                <Button size="sm" className="h-7 px-2.5 text-xs" onClick={applyHeld}>{tOp("apply_anyway")}</Button>
+                <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => { setHeld(null); setStatus("idle"); }}>{tOp("keep_edits")}</Button>
+              </>
+            ) : null
+          }
+        />
         {!apiKey && (
           <span className="text-[10px] text-warning">{tErr("missing_key")}</span>
         )}

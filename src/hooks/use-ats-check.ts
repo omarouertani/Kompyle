@@ -1,14 +1,12 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
-import { toast } from "sonner";
 import type { ATSCheckResponse, ATSEngineError, ATSReport, AIProvider, CVData } from "@/types/cv";
 import type { HybridATSAnalysis } from "@/lib/ats/types";
-import type { ProviderFailure } from "@/lib/ai-orchestrator";
 import { aiBackups } from "@/lib/ai-fallback";
+import { ApiError, fetchJson, toApiError } from "@/lib/api-error";
 
-export type ATSStatus = "idle" | "loading" | "success" | "error";
+export type ATSStatus = "idle" | "loading" | "success" | "error" | "cancelled";
 
 interface RunArgs {
   cvData: CVData;
@@ -19,11 +17,9 @@ interface RunArgs {
   apiKey?: string;
 }
 
-interface ATSErrorBody {
-  error?: string;
-  details?: string | string[];
-  failures?: ProviderFailure[];
-}
+/** A 200 without the hybrid analysis is a failure, never an empty report. */
+const isATSResponse = (v: unknown): v is ATSCheckResponse =>
+  !!v && typeof v === "object" && !!(v as ATSCheckResponse).hybrid && typeof (v as ATSCheckResponse).hybrid === "object";
 
 export interface UseATSCheck {
   status: ATSStatus;
@@ -34,10 +30,10 @@ export interface UseATSCheck {
   /** Why the AI engine is missing from a partial analysis. */
   aiError: ATSEngineError | null;
   provider: AIProvider | null;
-  errorMessage: string | null;
-  errorDetails: string | string[] | null;
-  /** Liste détaillée des providers qui ont échoué (clé manquante, quota, …). */
-  errorFailures: ProviderFailure[] | null;
+  /** Why the whole analysis failed (normalized: code, provider, Retry-After, safe details). */
+  error: ApiError | null;
+  /** The report shown comes from an earlier run (a rerun is in flight, failed or was cancelled). */
+  isPrevious: boolean;
   /** Offre utilisée pour l'audit affiché — sert au flux d'adaptation depuis l'ATS. */
   lastJobDescription: string;
   run: (args: RunArgs) => Promise<{ success: boolean; report?: ATSReport | null; hybrid?: HybridATSAnalysis }>;
@@ -57,11 +53,8 @@ export function useATSCheck(): UseATSCheck {
   const [hybrid, setHybrid] = useState<HybridATSAnalysis | null>(null);
   const [aiError, setAiError] = useState<ATSEngineError | null>(null);
   const [provider, setProvider] = useState<AIProvider | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [errorDetails, setErrorDetails] = useState<string | string[] | null>(null);
-  const [errorFailures, setErrorFailures] = useState<ProviderFailure[] | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
   const [lastJobDescription, setLastJobDescription] = useState("");
-  const tErr = useTranslations("AIErrors");
   // Contrôleur d'annulation de l'audit en cours (l'audit ne pouvait pas être annulé).
   const abortRef = useRef<AbortController | null>(null);
 
@@ -73,30 +66,23 @@ export function useATSCheck(): UseATSCheck {
     const trimmed = jobDescription.trim();
     if (trimmed.length < 20) {
       setStatus("error");
-      setErrorMessage("Job description too short (min 20 chars).");
-      setErrorDetails(null);
-      setErrorFailures(null);
+      setError(new ApiError("too_short"));
       return { success: false };
     }
     // Sans clé : l'analyse déterministe tourne seule (aucun appel IA) et le
     // rapport est marqué partiel côté UI.
     const deterministicOnly = !apiKey || !apiKey.trim();
 
+    // The previous report stays on screen (labelled as previous) until the new
+    // one arrives: a rerun never blanks the result the user is reading.
     setStatus("loading");
-    setReport(null);
-    setHybrid(null);
-    setAiError(null);
-    setProvider(null);
-    setErrorMessage(null);
-    setErrorDetails(null);
-    setErrorFailures(null);
-    setLastJobDescription(trimmed);
+    setError(null);
 
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const res = await fetch("/api/ats-check", {
+      const data = await fetchJson<ATSCheckResponse>("/api/ats-check", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -109,45 +95,33 @@ export function useATSCheck(): UseATSCheck {
           backups: prov && !deterministicOnly ? aiBackups(prov) : [],
         }),
         signal: controller.signal,
-      });
-      if (!res.ok) {
-        const errData = (await res.json()) as ATSErrorBody;
-        throw errData;
-      }
-      const data = (await res.json()) as ATSCheckResponse;
+      }, isATSResponse);
       if (abortRef.current !== controller || controller.signal.aborted) return { success: false };
-      if (!data?.hybrid) throw { error: "Unexpected response from the ATS analysis." } satisfies ATSErrorBody;
       setReport(data.report ?? null);
       setHybrid(data.hybrid);
       setAiError(data.aiError ?? null);
       setProvider(data.provider);
+      setLastJobDescription(trimmed);
       setStatus("success");
-      // Moteur IA en échec : l'analyse déterministe reste affichée, on prévient.
-      if (data.aiError) {
-        const reason = data.aiError.failures?.[0]?.reason;
-        toast.warning(reason ? tErr(reason) : data.aiError.error);
-      }
+      // AI engine failed: the deterministic analysis is shown with the partial
+      // banner of the report (no toast).
       return { success: true, report: data.report, hybrid: data.hybrid };
     } catch (err) {
       if (abortRef.current !== controller) return { success: false };
-      // Annulation utilisateur : retour à l'état initial, pas d'erreur affichée.
-      const aborted = err instanceof DOMException ? err.name === "AbortError" : (err as { name?: string })?.name === "AbortError";
-      if (aborted) {
-        setStatus("idle");
+      // Cancelled by the user: the app stopped waiting (the provider may still
+      // finish on its side; that answer is ignored). The previous report stays.
+      const e = toApiError(err);
+      if (e.code === "cancelled") {
+        setStatus("cancelled");
         return { success: false };
       }
-      const e = err as ATSErrorBody & { message?: string };
-      setErrorMessage(e.error ?? e.message ?? "Unexpected error during ATS check.");
-      setErrorDetails(e.details ?? null);
-      setErrorFailures(e.failures ?? null);
+      setError(e);
       setStatus("error");
-      const reason = e.failures?.[0]?.reason;
-      toast.error(reason ? tErr(reason) : (e.error ?? "Unexpected error during ATS check."));
       return { success: false };
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
     }
-  }, [tErr]);
+  }, []);
 
   const reset = useCallback(() => {
     abortRef.current?.abort();
@@ -157,9 +131,7 @@ export function useATSCheck(): UseATSCheck {
     setHybrid(null);
     setAiError(null);
     setProvider(null);
-    setErrorMessage(null);
-    setErrorDetails(null);
-    setErrorFailures(null);
+    setError(null);
     setLastJobDescription("");
   }, []);
 
@@ -169,9 +141,8 @@ export function useATSCheck(): UseATSCheck {
     hybrid,
     aiError,
     provider,
-    errorMessage,
-    errorDetails,
-    errorFailures,
+    error,
+    isPrevious: status !== "success" && hybrid !== null,
     lastJobDescription,
     run,
     cancel,

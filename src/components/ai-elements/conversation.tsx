@@ -34,7 +34,7 @@ export function Conversation({
       className={cn("min-h-0 flex-1 overflow-y-auto overflow-x-hidden no-scrollbar", className)}
       {...props}
     >
-      <div className="flex flex-col gap-4 p-4">{children}</div>
+      <div className="flex flex-col gap-5 px-3.5 py-4">{children}</div>
     </div>
   );
 }
@@ -54,14 +54,14 @@ export function ConversationEmptyState({
   className?: string;
 }) {
   return (
-    <div className={cn("flex flex-col items-center gap-3 px-2 pt-8 pb-2 text-center", className)}>
+    <div className={cn("flex flex-col items-center gap-2.5 px-3 pt-10 pb-2 text-center", className)}>
       {icon && (
         // Icône au trait, sans pastille de fond.
-        <div className="flex items-center justify-center text-primary">{icon}</div>
+        <div className="flex size-9 items-center justify-center rounded-lg border border-divider text-muted-foreground">{icon}</div>
       )}
       <div className="flex flex-col gap-1">
-        <h2 className="text-base font-semibold tracking-tight text-foreground">{title}</h2>
-        {description && <p className="text-sm leading-relaxed text-muted-foreground">{description}</p>}
+        <h2 className="text-[13px] font-medium text-foreground">{title}</h2>
+        {description && <p className="text-xs leading-relaxed text-muted-foreground">{description}</p>}
       </div>
       {children}
     </div>

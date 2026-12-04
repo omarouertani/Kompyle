@@ -2,8 +2,8 @@
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Plus, Trash2, Upload, X } from "@/components/icons";
-import { SegmentedControl } from "@/components/ui/segmented-control";
+import { LayoutTemplate, Plus, Trash2, Upload, X } from "@/components/icons";
+import { toolbarPill } from "./canvas/toolbar-styles";
 import type { CoverLetterData, CoverLetterTemplateId, CVTheme, PersonalInfo } from "@/types/cv";
 import { defaultLetterDate } from "./CoverLetterTemplate";
 import { displayUrl, fillNamePlaceholders, letterSender } from "@/lib/letter-content";
@@ -125,6 +125,7 @@ export function CoverLetterCanvas({ data, onChange, personalInfo, theme, locale,
   // Mêmes lignes d'en-tête que le PDF (lib/letter-content).
   const sender = letterSender(personalInfo);
   const centered = H.align === "center";
+  const headerDetail = [sender.name, data.recipientCompany?.trim()].filter(Boolean).join(" · ");
 
   // Hauteur réelle du contenu → repères de saut de page (même zone utile que le PDF).
   const pageRef = useRef<HTMLDivElement>(null);
@@ -140,45 +141,73 @@ export function CoverLetterCanvas({ data, onChange, personalInfo, theme, locale,
   const pages = Math.max(1, Math.ceil((contentH - (L.margin.top + L.margin.bottom) * PT) / usable - 0.001));
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      {/* Barre d'outils limitée : modèle, signature, paragraphe */}
-      <div className="flex flex-wrap items-center gap-2 px-0.5">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{t("template")}</span>
-        <SegmentedControl
-          value={(data.template ?? "classic") as CoverLetterTemplateId}
-          onChange={(id) => set("template", id)}
-          aria-label={t("template")}
-          options={(["classic", "modern", "folio"] as CoverLetterTemplateId[]).map((id) => ({ value: id, label: t(`template_${id}`) }))}
-        />
+    <div className="@container flex min-h-0 flex-1 justify-center bg-workspace p-3 @3xl:p-6">
+      {/* One centred composition, like the ATS view: shared header, the
+          letter tools, then the page. */}
+      <section
+        aria-labelledby="letter-title"
+        className="flex min-h-0 w-full max-w-[1180px] flex-col overflow-hidden rounded-lg border border-divider bg-elevated"
+      >
+      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-divider bg-chrome px-4">
+        <h2 id="letter-title" className="shrink-0 text-sm font-semibold text-foreground">{t("title")}</h2>
+        {headerDetail && (
+          <>
+            <span className="h-4 w-px shrink-0 bg-divider" aria-hidden />
+            <span className="min-w-0 truncate text-xs text-muted-foreground" title={headerDetail}>{headerDetail}</span>
+          </>
+        )}
+      </header>
+      <div
+        role="toolbar"
+        aria-label={t("toolbar_label")}
+        className="w-full shrink-0 border-b border-divider bg-elevated"
+      >
+        <div className="flex min-h-11 min-w-0 flex-wrap items-center gap-1 px-3 py-1 @3xl:px-4">
+          <div role="group" aria-label={t("template")} className="flex shrink-0 items-center gap-0.5">
+            <LayoutTemplate size={14} className="mr-1 shrink-0 text-muted-foreground" aria-hidden />
+            {(["classic", "modern", "folio"] as CoverLetterTemplateId[]).map((id) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={variant === id}
+                onClick={() => set("template", id)}
+                className={toolbarPill(variant === id)}
+              >
+                {t(`template_${id}`)}
+              </button>
+            ))}
+          </div>
 
-        <div className="mx-0.5 h-5 w-px shrink-0 bg-border" aria-hidden />
+          <span className="mx-1 h-4 w-px shrink-0 bg-divider" aria-hidden />
 
-        <button
-          type="button"
-          onClick={() => set("paragraphs", [...data.paragraphs, t("new_paragraph")])}
-          className="flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground/80 shadow-xs transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <Plus size={12} /> {t("add_paragraph")}
-        </button>
+          <button
+            type="button"
+            onClick={() => set("paragraphs", [...data.paragraphs, t("new_paragraph")])}
+            className={toolbarPill(false)}
+            title={t("add_paragraph")}
+          >
+            <Plus size={14} />
+            <span className="truncate">{t("add_paragraph")}</span>
+          </button>
 
-        <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => signatureInput.current?.click()}
-            className="flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground/80 shadow-xs transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className={toolbarPill(false)}
             title={t("signature_hint")}
           >
-            <Upload size={12} /> {data.signature ? t("signature_change") : t("signature_add")}
+            <Upload size={14} />
+            <span className="truncate">{data.signature ? t("signature_change") : t("signature_add")}</span>
           </button>
           {data.signature && (
             <button
               type="button"
               onClick={() => set("signature", undefined)}
-              className="flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+              className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               title={t("signature_remove")}
               aria-label={t("signature_remove")}
             >
-              <X size={13} />
+              <X size={14} />
             </button>
           )}
           <input
@@ -198,16 +227,16 @@ export function CoverLetterCanvas({ data, onChange, personalInfo, theme, locale,
               }
             }}
           />
+          {signatureError && <span role="alert" className="ml-2 truncate text-xs text-destructive">{t("signature_error")}</span>}
         </div>
-        {signatureError && <span className="text-xs text-destructive">{t("signature_error")}</span>}
       </div>
 
       {/* Page A4 éditable : mêmes marges, tailles et espacements que le PDF (lib/letter-layout). */}
-      <div ref={hostRef} className="min-h-0 flex-1 overflow-auto rounded-lg border border-border bg-muted/40 py-4">
+      <div ref={hostRef} className="scrollbar-thin min-h-0 flex-1 overflow-auto bg-panel py-6">
         <div className="mx-auto" style={{ width: A4_W * scale, height: Math.max(A4_H, contentH) * scale }}>
           <div
             ref={pageRef}
-            className="relative origin-top-left shadow-lg"
+            className="cv-page-shadow relative origin-top-left"
             style={{
               width: A4_W,
               minHeight: A4_H,
@@ -330,6 +359,7 @@ export function CoverLetterCanvas({ data, onChange, personalInfo, theme, locale,
           </div>
         </div>
       </div>
+      </section>
     </div>
   );
 }

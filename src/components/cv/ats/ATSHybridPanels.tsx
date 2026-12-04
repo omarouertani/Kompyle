@@ -1,7 +1,12 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { ATSReport } from "@/types/cv";
+import type { ATSEngineError, ATSReport } from "@/types/cv";
+import { KeyRound, RotateCcw } from "@/components/icons";
+import { Button } from "@/components/ui/button";
+import { ErrorDetails } from "@/components/ui/error-details";
+import { useErrorText } from "@/hooks/use-error-text";
+import { ApiError, type ApiErrorCode } from "@/lib/api-error";
 import type {
   CvSectionKey,
   HybridATSAnalysis,
@@ -11,6 +16,7 @@ import type {
 } from "@/lib/ats/types";
 import { HYBRID_SCORING } from "@/lib/ats/config";
 import { cn } from "@/lib/utils";
+import { useFormatMonths } from "@/lib/format-duration";
 import { Dot, Empty, Panel, PanelHeader, Tag } from "./ats-ui";
 import { cssVarForScore } from "./ats-utils";
 
@@ -24,25 +30,81 @@ export function cssVarForRequirement(status: RequirementStatus): string {
 }
 
 function requirementName(r: HybridRequirement, t: T): string {
-  return r.category === "experience" && r.years ? t("req_experience_name", { years: String(r.years.required) }) : r.name;
+  if (r.category !== "experience" || !r.years) return r.name;
+  return r.months?.subject
+    ? t("req_experience_scoped_name", { years: String(r.years.required), subject: r.months.subject })
+    : t("req_experience_name", { years: String(r.years.required) });
 }
 
 // ─── Partial-analysis banner ──────────────────────────────────────────────
 
-export function ATSPartialBanner({ analysis }: { analysis: HybridATSAnalysis }) {
+/**
+ * Says why the report is partial, telling apart "no AI by choice", "no AI key"
+ * and an AI engine failure (named provider, actionable next step). The
+ * deterministic report stays usable below it.
+ */
+export function ATSPartialBanner({
+  analysis,
+  aiError,
+  onRetry,
+  onOpenKeys,
+}: {
+  analysis: HybridATSAnalysis;
+  aiError?: ATSEngineError | null;
+  onRetry?: () => void;
+  onOpenKeys?: () => void;
+}) {
   const t = useTranslations("ATS");
+  const describe = useErrorText();
   if (analysis.complete) return null;
   const { deterministic, ai } = analysis.engines;
-  const message =
-    deterministic.status !== "ok"
-      ? t("partial_det_failed")
-      : ai.status === "skipped"
-        ? t("partial_ai_skipped")
-        : t("partial_ai_failed");
+
+  let message: string;
+  let failure: ReturnType<typeof describe> | null = null;
+  let keyAction = false;
+  if (deterministic.status !== "ok") {
+    message = t("partial_det_failed");
+  } else if (ai.status === "skipped") {
+    keyAction = ai.reason === "missing_key";
+    message = keyAction ? t("partial_ai_no_key") : t("partial_ai_skipped");
+  } else {
+    const code = (aiError?.code ?? ai.reason ?? "ai_failed") as ApiErrorCode;
+    failure = describe(
+      new ApiError(code, {
+        provider: aiError?.provider,
+        model: aiError?.model,
+        retryAfterSeconds: aiError?.retryAfterSeconds,
+        failures: aiError?.failures,
+        details: Array.isArray(aiError?.details) ? aiError.details : undefined,
+      }),
+    );
+    message = t("partial_ai_failed_reason", { reason: failure.message });
+    keyAction = failure.action === "check_key";
+  }
+
   return (
-    <div role="status" className="rounded-xl border border-[color-mix(in_oklab,var(--ats-warning)_45%,transparent)] bg-[color-mix(in_oklab,var(--ats-warning)_8%,transparent)] px-4 py-3">
-      <p className="text-sm font-semibold text-foreground">{t("partial_title")}</p>
-      <p className="text-sm text-muted-foreground">{message}</p>
+    <div role="note" className="flex flex-col gap-2 rounded-lg border border-[color-mix(in_oklab,var(--ats-warning)_45%,transparent)] bg-[color-mix(in_oklab,var(--ats-warning)_8%,transparent)] px-4 py-3">
+      <div>
+        <p className="text-sm font-semibold text-foreground">{t("partial_title")}</p>
+        <p className="text-sm text-muted-foreground">{message}</p>
+      </div>
+      {(keyAction && onOpenKeys) || (failure && failure.action !== "none" && failure.action !== "check_key" && onRetry) ? (
+        <div className="flex flex-wrap gap-2">
+          {keyAction && onOpenKeys && (
+            <Button variant="outline" size="sm" className="h-7 gap-1.5 px-2.5 text-xs" onClick={onOpenKeys}>
+              <KeyRound size={13} />
+              {failure?.actionLabel ?? t("partial_add_key")}
+            </Button>
+          )}
+          {failure && failure.action !== "none" && failure.action !== "check_key" && onRetry && (
+            <Button variant="outline" size="sm" className="h-7 gap-1.5 px-2.5 text-xs" onClick={onRetry}>
+              <RotateCcw size={13} />
+              {t("partial_retry_ai")}
+            </Button>
+          )}
+        </div>
+      ) : null}
+      {failure && <ErrorDetails lines={failure.details} />}
     </div>
   );
 }
@@ -62,14 +124,14 @@ export function ATSScoreGrid({ analysis }: { analysis: HybridATSAnalysis }) {
   const t = useTranslations("ATS");
   return (
     <div className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
-      {SCORE_ROWS.map((row, i) => (
-        <ScoreBar key={row.key} label={t(row.label)} desc={t(row.desc)} value={analysis.scores[row.key]} index={i} na={t("score_na")} />
+      {SCORE_ROWS.map((row) => (
+        <ScoreBar key={row.key} label={t(row.label)} desc={t(row.desc)} value={analysis.scores[row.key]} na={t("score_na")} />
       ))}
     </div>
   );
 }
 
-function ScoreBar({ label, desc, value, index, na }: { label: string; desc: string; value: number | null; index: number; na: string }) {
+function ScoreBar({ label, desc, value, na }: { label: string; desc: string; value: number | null; na: string }) {
   const clamped = value === null ? 0 : Math.max(0, Math.min(100, Math.round(value)));
   return (
     <div className="flex flex-col gap-1.5">
@@ -80,8 +142,8 @@ function ScoreBar({ label, desc, value, index, na }: { label: string; desc: stri
       <div className="h-1.5 overflow-hidden rounded-full bg-muted">
         {value !== null && (
           <div
-            className="motion-grow h-full rounded-full"
-            style={{ width: `${clamped}%`, backgroundColor: cssVarForScore(clamped), "--i": index + 2 } as React.CSSProperties}
+            className="h-full rounded-full"
+            style={{ width: `${clamped}%`, backgroundColor: cssVarForScore(clamped) }}
           />
         )}
       </div>
@@ -177,6 +239,7 @@ function RequirementGroup({ title, color, items, empty }: { title: string; color
 
 function RequirementRow({ r }: { r: HybridRequirement }) {
   const t = useTranslations("ATS");
+  const formatMonths = useFormatMonths();
   const color = cssVarForRequirement(r.status);
   return (
     <li>
@@ -191,7 +254,20 @@ function RequirementRow({ r }: { r: HybridRequirement }) {
         <div className="flex flex-col gap-2 border-t border-border/60 bg-muted/30 px-3 py-2.5 text-xs leading-relaxed">
           <p className="text-muted-foreground">
             {t(`match_${r.matchType}`)} · {t(`confidence_${r.confidence}`)}
-            {r.years && <> · {t("req_experience_detail", { years: String(r.years.candidate) })}</>}
+            {r.months ? (
+              <>
+                {" · "}
+                {r.months.state === "no_evidence"
+                  ? t("req_experience_no_evidence")
+                  : r.months.documented === r.months.upper
+                    ? t("req_experience_detail_exact", { duration: formatMonths(r.months.documented) })
+                    : t("req_experience_detail_range", { min: formatMonths(r.months.documented), max: formatMonths(r.months.upper) })}
+                {" · "}
+                {t(`req_experience_state_${r.months.state}`)}
+              </>
+            ) : (
+              r.years && <> · {t("req_experience_detail", { years: String(r.years.candidate) })}</>
+            )}
           </p>
           <EvidenceBlock label={t("evidence_cv")}>
             {r.cvEvidence.length === 0 ? (
@@ -230,8 +306,18 @@ function EvidenceBlock({ label, children }: { label: string; children: React.Rea
 
 const PRIORITY_COLOR = { high: "var(--ats-poor)", medium: "var(--ats-warning)", low: "var(--ats-good)" } as const;
 
-export function recommendationText(rec: HybridRecommendation, t: T): string {
+export function recommendationText(rec: HybridRecommendation, t: T, formatMonths?: (m: number) => string): string {
   if (rec.kind === "ai") return rec.text ?? "";
+  if (rec.kind === "experience_gap" && formatMonths && typeof rec.params.requiredMonths === "number") {
+    const state = String(rec.params.state);
+    const values = {
+      required: formatMonths(Number(rec.params.requiredMonths)),
+      documented: formatMonths(Number(rec.params.months)),
+      subject: String(rec.params.subject ?? ""),
+    };
+    const key = state === "uncertain" || state === "no_evidence" ? "rec_experience_unproven" : "rec_experience_short";
+    return t(values.subject ? `${key}_scoped` : key, values);
+  }
   if (rec.kind === "readability") return t(`rec_readability_${String(rec.params.check)}` as "rec_readability_has_summary");
   const values = {
     requirement: rec.requirement ?? "",
@@ -245,6 +331,7 @@ export function recommendationText(rec: HybridRecommendation, t: T): string {
 
 export function ATSRecommendationsPanel({ analysis }: { analysis: HybridATSAnalysis }) {
   const t = useTranslations("ATS");
+  const formatMonths = useFormatMonths();
   const recs = analysis.recommendations;
   return (
     <Panel>
@@ -257,7 +344,7 @@ export function ATSRecommendationsPanel({ analysis }: { analysis: HybridATSAnaly
             <li key={rec.id} className="flex items-start gap-3 py-3 text-sm leading-relaxed first:pt-0 last:pb-0">
               <span className="mt-0.5 w-5 shrink-0 font-serif text-sm font-bold tabular-nums text-primary">{i + 1}</span>
               <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="text-foreground/90">{recommendationText(rec, t)}</span>
+                <span className="text-foreground/90">{recommendationText(rec, t, formatMonths)}</span>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {rec.importance && (
                     <Tag color={PRIORITY_COLOR[rec.priority]}>

@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import {
+  ArrowLeft,
   Check,
   Database,
   ExternalLink,
@@ -22,7 +23,6 @@ import {
   UsersRound,
   X,
 } from "@/components/icons";
-import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -52,9 +52,11 @@ export interface SettingsProfile {
   name: string;
 }
 
-interface SettingsDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+interface SettingsViewProps {
+  /** Back to where Settings was opened from (the document, or the import). */
+  onClose: () => void;
+  /** Label of the back button (« Back to the document », « Back to the import »). */
+  backLabel: string;
   section: SettingsSection;
   onSectionChange: (section: SettingsSection) => void;
   profiles: SettingsProfile[];
@@ -68,77 +70,116 @@ interface SettingsDialogProps {
 }
 
 /**
- * Settings window (desktop-first): everything the user does not need at every
- * moment, out of the main screen — language and theme, AI keys, CV profiles,
- * data folder (desktop app), keyboard shortcuts, version and updates.
- * Opened from the gear of the title bar or with Ctrl+,.
+ * Settings, shown in the window in place of the document (not a modal): what
+ * the user does not need at every moment — language and theme, AI keys, CV
+ * profiles, data folder (desktop app), keyboard shortcuts, version and updates.
+ * Opened from the gear of the title bar or with Ctrl+, ; Esc or the back button
+ * returns to the document as it was left (it stays mounted underneath).
  */
-export function SettingsDialog(props: SettingsDialogProps) {
-  const { open, onOpenChange, section, onSectionChange } = props;
+export function SettingsView(props: SettingsViewProps) {
+  const { onClose, backLabel, section, onSectionChange } = props;
   const t = useTranslations("Settings");
   const desktop = useDesktop();
   // The data folder only exists in the desktop app.
   const sections = SETTINGS_SECTIONS.filter((s) => s !== "data" || desktop);
   const current = sections.includes(section) ? section : "general";
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  // Focus moves into the view when it opens (the caller returns it on close).
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
 
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="grid h-[min(86vh,680px)] w-[min(92vw,920px)] max-w-none grid-cols-[212px_1fr] gap-0 overflow-hidden p-0">
-        <nav className="flex flex-col gap-0.5 border-r border-border bg-sidebar p-3" aria-label={t("title")}>
-          <AlertDialogTitle className="px-2.5 pb-3 pt-1.5 text-base">{t("title")}</AlertDialogTitle>
-          {sections.map((s) => {
-            const Icon = SECTION_ICONS[s];
-            return (
-              <button
-                key={s}
-                type="button"
-                onClick={() => onSectionChange(s)}
-                aria-current={current === s ? "page" : undefined}
-                className={cn(
-                  "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors",
-                  current === s ? "bg-primary/10 font-medium text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
-              >
-                <Icon size={16} className={current === s ? "text-primary" : undefined} />
-                {t(`nav_${s}`)}
-              </button>
-            );
-          })}
-        </nav>
+    <section
+      aria-labelledby="settings-title"
+      className="absolute inset-0 z-40 flex min-h-0 justify-center bg-workspace p-3 sm:p-6"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector('[role="alertdialog"]')) {
+          e.preventDefault();
+          onClose();
+        }
+      }}
+    >
+      {/* One centred composition: shared header, then navigation and detail
+          side by side. Same width for every category; long sections scroll
+          inside the detail pane. */}
+      <div className="@container flex min-h-0 w-full max-w-[1120px] flex-col overflow-hidden rounded-lg border border-divider bg-elevated">
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-divider bg-chrome px-2">
+          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground" onClick={onClose}>
+            <ArrowLeft size={14} />
+            <span className="truncate">{backLabel}</span>
+            <kbd className="ml-1 rounded border border-divider px-1 font-sans text-[10px] font-medium text-muted-foreground">Esc</kbd>
+          </Button>
+          <span className="h-4 w-px shrink-0 bg-divider" aria-hidden />
+          <h2 id="settings-title" ref={headingRef} tabIndex={-1} className="px-1.5 text-sm font-semibold text-foreground outline-none">
+            {t("title")}
+          </h2>
+        </header>
 
-        <div className="flex min-h-0 flex-col">
-          <div className="flex items-start justify-between gap-4 border-b border-border px-7 pb-4 pt-6">
-            <div>
-              <h2 className="text-lg font-semibold text-foreground">{t(`nav_${current}`)}</h2>
-              <AlertDialogDescription className="mt-1 text-sm">{t(`${current}_intro`)}</AlertDialogDescription>
+        <div className="flex min-h-0 flex-1">
+          <nav
+            aria-label={t("title")}
+            className="scrollbar-thin flex w-14 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-divider bg-panel p-2 @2xl:w-[232px]"
+          >
+            {sections.map((s) => {
+              const Icon = SECTION_ICONS[s];
+              const selected = current === s;
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => onSectionChange(s)}
+                  aria-current={selected ? "page" : undefined}
+                  title={t(`nav_${s}`)}
+                  className={cn(
+                    "flex h-8 items-center justify-center gap-2.5 rounded-md px-2.5 text-left text-sm transition-colors @2xl:justify-start",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                    selected ? "bg-selected font-medium text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  <Icon size={16} className={cn("shrink-0", selected && "text-primary")} />
+                  <span className="sr-only truncate @2xl:not-sr-only">{t(`nav_${s}`)}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="scrollbar-thin min-h-0 min-w-0 flex-1 overflow-y-auto">
+            <div className="max-w-[720px] px-5 py-6 @2xl:px-8">
+              <h3 className="text-base font-semibold text-foreground text-balance">{t(`nav_${current}`)}</h3>
+              <p className="mt-1 text-sm text-muted-foreground text-pretty">{t(`${current}_intro`)}</p>
+              <div className="mt-5">
+                {current === "general" && <GeneralSection />}
+                {current === "ai" && <ApiKeysPanel />}
+                {current === "profiles" && <ProfilesSection {...props} />}
+                {current === "data" && desktop && <DataSection />}
+                {current === "shortcuts" && <ShortcutsSection />}
+                {current === "about" && <AboutSection onReplayTour={props.onReplayTour} />}
+              </div>
             </div>
-            <Button variant="ghost" size="icon" className="-mr-2 -mt-1 size-8 text-muted-foreground" onClick={() => onOpenChange(false)} aria-label={t("close")}>
-              <X size={16} />
-            </Button>
-          </div>
-          <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-7 py-6">
-            {current === "general" && <GeneralSection />}
-            {current === "ai" && <ApiKeysPanel />}
-            {current === "profiles" && <ProfilesSection {...props} />}
-            {current === "data" && desktop && <DataSection />}
-            {current === "shortcuts" && <ShortcutsSection />}
-            {current === "about" && <AboutSection onReplayTour={props.onReplayTour} />}
           </div>
         </div>
-      </AlertDialogContent>
-    </AlertDialog>
+      </div>
+    </section>
   );
 }
 
-/** A labelled setting: label and help on the left, control on the right. */
+/** A group of preference rows (one bordered list). */
+function Rows({ children }: { children: React.ReactNode }) {
+  return <div className="divide-y divide-divider rounded-md border border-divider bg-panel">{children}</div>;
+}
+
+/** A preference row: label and help on the left, the control trailing. Wraps
+ *  below the label on a narrow pane instead of overflowing. */
 function Row({ label, help, children }: { label: string; help?: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-6 border-b border-border/70 py-4 first:pt-0 last:border-b-0">
-      <div className="min-w-0">
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3">
+      <div className="min-w-0 flex-1 basis-56">
         <div className="text-sm font-medium text-foreground">{label}</div>
-        {help && <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{help}</p>}
+        {help && <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground text-pretty">{help}</p>}
       </div>
-      <div className="shrink-0">{children}</div>
+      <div className="flex shrink-0 flex-wrap items-center gap-2">{children}</div>
     </div>
   );
 }
@@ -151,7 +192,7 @@ function GeneralSection() {
   const { theme, setTheme } = useTheme();
 
   return (
-    <div>
+    <Rows>
       <Row label={t("language")} help={t("language_help")}>
         <SegmentedControl
           value={locale}
@@ -172,7 +213,7 @@ function GeneralSection() {
           onChange={setTheme}
         />
       </Row>
-    </div>
+    </Rows>
   );
 }
 
@@ -184,7 +225,7 @@ function ProfilesSection({
   onRenameProfile,
   onDeleteProfile,
   onImport,
-}: SettingsDialogProps) {
+}: SettingsViewProps) {
   const t = useTranslations("Settings");
   const [editing, setEditing] = useState<string | null>(null); // profile id, or "new"
   const [value, setValue] = useState("");
@@ -223,7 +264,7 @@ function ProfilesSection({
           if (e.key === "Escape") cancel();
         }}
         placeholder={t("profiles_name_placeholder")}
-        className="h-8 w-56 rounded-lg border border-input bg-background px-2.5 text-sm focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/40"
+        className="h-8 w-56 max-w-full rounded-md border border-input bg-elevated px-2.5 text-sm focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus/30"
       />
       <Button size="icon" className="size-8" onClick={submit} disabled={!value.trim()} aria-label={t("profiles_confirm")}>
         <Check size={15} />
@@ -236,19 +277,19 @@ function ProfilesSection({
 
   return (
     <div className="flex flex-col gap-5">
-      <ul className="overflow-hidden rounded-xl border border-border">
+      <ul className="overflow-hidden rounded-md border border-divider bg-panel">
         {profiles.length === 0 && <li className="px-4 py-5 text-sm text-muted-foreground">{t("profiles_empty")}</li>}
         {profiles.map((p) => {
           const active = p.slug === selectedSlug;
           return (
-            <li key={p.slug} className="flex min-h-14 items-center gap-3 border-b border-border px-4 last:border-b-0">
+            <li key={p.slug} className="flex min-h-12 items-center gap-3 border-b border-divider px-4 last:border-b-0">
               {editing === p.id ? (
                 nameInput
               ) : (
                 <>
                   <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{p.name}</span>
                   {active ? (
-                    <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">{t("profiles_active")}</span>
+                    <span className="flex items-center gap-1 px-1 text-xs font-medium text-muted-foreground"><Check size={13} className="text-primary" />{t("profiles_active")}</span>
                   ) : (
                     <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => onSelectProfile(p.slug)}>
                       {t("profiles_open")}
@@ -320,7 +361,7 @@ function DataSection() {
   const folder = (label: string, help: string, path: string | undefined, open: () => Promise<void>) => (
     <Row label={label} help={help}>
       <span className="flex items-center gap-3">
-        {path && <code className="max-w-72 truncate rounded-md bg-muted px-2 py-1 text-[11px] text-muted-foreground" dir="rtl" title={path}>{path}</code>}
+        {path && <code className="max-w-60 truncate rounded-md bg-muted px-2 py-1 text-[11px] text-muted-foreground" dir="rtl" title={path}>{path}</code>}
         <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => open()}>
           <FolderOpen size={15} />
           {t("data_open")}
@@ -330,19 +371,19 @@ function DataSection() {
   );
 
   return (
-    <div>
+    <Rows>
       {folder(t("data_cvs"), t("data_cvs_help"), info?.dataDir, desktop.openDataFolder)}
       {folder(t("data_logs"), t("data_logs_help"), info?.logsDir, desktop.openLogsFolder)}
-    </div>
+    </Rows>
   );
 }
 
 function ShortcutsSection() {
   const t = useTranslations("Shortcuts");
   return (
-    <ul className="overflow-hidden rounded-xl border border-border">
+    <ul className="overflow-hidden rounded-md border border-divider bg-panel">
       {SHORTCUTS.map((s) => (
-        <li key={s.id} className="flex items-center justify-between gap-4 border-b border-border px-4 py-3 last:border-b-0">
+        <li key={s.id} className="flex items-center justify-between gap-4 border-b border-divider px-4 py-2.5 last:border-b-0">
           <span className="text-sm text-foreground">{t(s.id)}</span>
           <span className="flex items-center gap-1">
             {shortcutKeys(s).map((k) => (
@@ -359,17 +400,28 @@ function ShortcutsSection() {
 
 function AboutSection({ onReplayTour }: { onReplayTour: () => void }) {
   const t = useTranslations("Settings");
-  const [update, setUpdate] = useState<UpdateCheckResponse | null>(null);
+  // undefined: checking · null: the check itself failed (offline, server).
+  const [update, setUpdate] = useState<UpdateCheckResponse | null | undefined>(undefined);
   useEffect(() => {
     fetch("/api/update-check")
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => (r.ok ? (r.json() as Promise<UpdateCheckResponse>) : null))
       .then(setUpdate, () => setUpdate(null));
   }, []);
+  const updateHelp =
+    update === undefined
+      ? t("about_update_checking")
+      : update === null || (update.enabled && !update.checked)
+        ? t("about_update_failed")
+        : !update.enabled
+          ? t("about_update_disabled")
+          : update.updateAvailable
+            ? t("about_update_available", { version: update.latest })
+            : t("about_up_to_date");
   const repo = `https://github.com/${RELEASE_MANIFEST.repository}`;
 
   return (
-    <div>
-      <Row label={t("about_version")} help={update?.updateAvailable ? t("about_update_available", { version: update.latest }) : t("about_up_to_date")}>
+    <Rows>
+      <Row label={t("about_version")} help={updateHelp}>
         <span className="flex items-center gap-3">
           <span className="font-mono text-sm text-foreground">v{APP_VERSION}</span>
           {update?.updateAvailable && (
@@ -396,6 +448,6 @@ function AboutSection({ onReplayTour }: { onReplayTour: () => void }) {
           <ExternalLink size={13} />
         </a>
       </Row>
-    </div>
+    </Rows>
   );
 }

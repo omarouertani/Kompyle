@@ -1,9 +1,9 @@
 {
-  "$comment": "Options the installer passes to the desktop app. appLanguages: the web app's locales (src/i18n/routing.ts). starts: where the app opens after install, sent as --start=<id> then ?start=<id> (src/lib/launch-intent.ts); icon is a key of ICONS in ui/setup.template.html, texts are in locales/*.json › setup.starts.",
+  "$comment": "Options the installer passes to the desktop app. appLanguages: the web app's locales (src/i18n/routing.ts). starts: launch intents, sent as --start=<id> then ?start=<id> (src/lib/launch-intent.ts). offer: shown as an optional secondary path on the installer's success screen after a fresh install (icon is a key of ICONS in ui/setup.template.html, texts in locales/*.json › setup.starts.<id>). ai-keys stays a valid intent but is set up inside the app.",
   "appLanguages": ["en", "fr"],
   "starts": [
-    { "id": "import", "icon": "upload" },
-    { "id": "ai-keys", "icon": "key" },
-    { "id": "tour", "icon": "file" }
+    { "id": "import", "icon": "upload", "offer": true },
+    { "id": "ai-keys", "icon": "key", "offer": false },
+    { "id": "tour", "icon": "file", "offer": true }
   ]
 }

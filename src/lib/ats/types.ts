@@ -66,8 +66,10 @@ export interface DeterministicRequirement {
   jdEvidence: string | null;
   /** Who surfaced this requirement: the posting parser, or a term proposed by the AI and verified in the posting. */
   source: "jd" | "ai";
-  /** Extra numbers for experience requirements. */
+  /** Extra numbers for experience requirements (whole years, never rounded up). */
   years?: { required: number; candidate: number };
+  /** Month-based comparison for experience requirements (the reference). */
+  months?: ExperienceRequirementMonths;
 }
 
 export type ReadabilityCheckId =
@@ -93,6 +95,40 @@ export interface ReadabilityReport {
   checks: ReadabilityCheck[];
 }
 
+/** How an experience-duration requirement compares with the dated CV evidence. */
+export type ExperienceComparison =
+  /** Dated roles prove at least the required months. */
+  | "met"
+  /** Imprecise dates (or the candidate’s own claim) might cover it: not proven either way. */
+  | "uncertain"
+  /** Even the most generous reading of the dates is below the requirement. */
+  | "short"
+  /** No usable dated role to compare with (unknown, not zero). */
+  | "no_evidence";
+
+export interface ExperienceRequirementMonths {
+  required: number;
+  /** Certain months (merged, gaps excluded). */
+  documented: number;
+  /** Largest plausible months. */
+  upper: number;
+  state: ExperienceComparison;
+  /** Skill / domain the requirement is about; null = overall career. */
+  subject: string | null;
+}
+
+export interface ExperienceInfo {
+  requiredYears: number | null;
+  /** Whole years proven by the dates (floor, never rounded up). */
+  candidateYears: number;
+  source: "stated" | "computed";
+  requiredMonths: number | null;
+  months: number;
+  upperMonths: number;
+  evidence: "none" | "exact" | "partial";
+  asOf: string;
+}
+
 export interface DeterministicAnalysis {
   /** Weighted requirement coverage blended with readability (0-100), null when no requirement was found. */
   score: number | null;
@@ -102,7 +138,7 @@ export interface DeterministicAnalysis {
   keywordCoverage: number | null;
   readability: ReadabilityReport;
   requirements: DeterministicRequirement[];
-  experience: { requiredYears: number | null; candidateYears: number; source: "stated" | "computed" };
+  experience: ExperienceInfo;
   /** Raw score of the npm package, kept for transparency only (not used in the hybrid score). */
   packageScore: number | null;
   warnings: string[];

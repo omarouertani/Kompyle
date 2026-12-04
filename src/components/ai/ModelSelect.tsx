@@ -14,6 +14,11 @@ import { cn } from "@/lib/utils";
 import { PROVIDER_META, PROVIDER_MODELS, providerForModel } from "@/hooks/use-ai-provider-config";
 import type { AIProvider } from "@/types/cv";
 
+/** Model id → display name, so the trigger shows the name, not the id. */
+const MODEL_LABELS: Record<string, string> = Object.fromEntries(
+  (Object.values(PROVIDER_MODELS) as { model: string; name: string }[][]).flat().map((m) => [m.model, m.name]),
+);
+
 interface ModelSelectProps {
   /** Identifiant de modèle sélectionné (le provider en découle). */
   model: string;
@@ -48,17 +53,17 @@ export function ModelSelect({ model, onModelChange, disabled, label, className, 
     <>
       {(Object.keys(PROVIDER_MODELS) as AIProvider[]).map((prov) => (
         <SelectGroup key={prov}>
-          <SelectLabel className="flex items-center gap-2 px-2.5 pt-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-            <span className="size-2 rounded-full" style={{ backgroundColor: PROVIDER_META[prov].color }} />
+          <SelectLabel className="flex items-center gap-1.5">
+            <span className="size-1.5 rounded-full" style={{ backgroundColor: PROVIDER_META[prov].color }} />
             {PROVIDER_META[prov].label}
             {PROVIDER_META[prov].free && (
-              <span className="ml-auto rounded-full bg-primary/10 px-1.5 py-px text-[9px] font-semibold normal-case tracking-normal text-primary">
+              <span className="ml-auto rounded px-1 text-[10px] font-normal text-muted-foreground">
                 {tKeys("free_badge")}
               </span>
             )}
           </SelectLabel>
           {PROVIDER_MODELS[prov].map((m) => (
-            <SelectItem key={m.model} value={m.model} className="cursor-pointer text-sm">
+            <SelectItem key={m.model} value={m.model}>
               {m.name}
             </SelectItem>
           ))}
@@ -70,26 +75,25 @@ export function ModelSelect({ model, onModelChange, disabled, label, className, 
   // ── Mode icône seule (barre de PromptInput) ──
   if (compact) {
     return (
-      <Select value={model} onValueChange={(v) => v && onModelChange(v)} disabled={disabled}>
+      <Select value={model} items={MODEL_LABELS} onValueChange={(v) => v && onModelChange(v)} disabled={disabled}>
         <SelectTrigger
-          className={cn("h-9 w-fit max-w-[180px] gap-1.5 rounded-lg border border-border bg-card shadow-xs hover:bg-muted/50 transition-colors px-2.5", className)}
+          size="xs"
+          className={cn("min-w-[5.5rem] max-w-[150px]", className)}
           title={PROVIDER_META[provider].label}
+          aria-label={PROVIDER_META[provider].label}
         >
-          <span
-            className="size-2.5 rounded-full shrink-0 ring-2 ring-offset-1 ring-offset-background"
-            style={{ backgroundColor: PROVIDER_META[provider].color, boxShadow: `0 0 0 2px ${PROVIDER_META[provider].color}30` }}
-          />
+          <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: PROVIDER_META[provider].color }} />
           {/* Nom du modèle sélectionné, tronqué si trop long. */}
-          <SelectValue className="truncate text-[0.8rem] font-semibold" />
+          <SelectValue className="truncate" />
         </SelectTrigger>
         <SelectContent
-          side="bottom"
+          side="top"
           align="start"
           sideOffset={6}
           alignItemWithTrigger={false}
           container={menuContainer ?? undefined}
           positionerClassName={elevated ? "z-[110] pointer-events-auto" : undefined}
-          className="w-64 max-h-72 p-1"
+          className="w-60 max-h-80"
         >
           {options}
         </SelectContent>
@@ -104,16 +108,16 @@ export function ModelSelect({ model, onModelChange, disabled, label, className, 
           {label}
         </span>
       )}
-      <Select value={model} onValueChange={(v) => v && onModelChange(v)} disabled={disabled}>
-        <SelectTrigger className="w-full h-11 rounded-lg border border-border bg-muted/40 hover:bg-muted/60 transition-colors px-3">
+      <Select value={model} items={MODEL_LABELS} onValueChange={(v) => v && onModelChange(v)} disabled={disabled}>
+        <SelectTrigger className="h-10 w-full px-3">
           <span className="flex items-center gap-2.5 min-w-0">
             <span
-              className="size-2.5 rounded-full shrink-0 ring-2 ring-offset-1 ring-offset-background"
-              style={{ backgroundColor: PROVIDER_META[provider].color, boxShadow: `0 0 0 2px ${PROVIDER_META[provider].color}30` }}
+              className="size-2 shrink-0 rounded-full"
+              style={{ backgroundColor: PROVIDER_META[provider].color }}
             />
             <span className="flex flex-col items-start min-w-0 leading-tight">
               <span className="text-[10px] text-muted-foreground truncate">{PROVIDER_META[provider].label}</span>
-              <SelectValue className="text-sm font-semibold" />
+              <SelectValue className="text-[13px] font-medium" />
             </span>
           </span>
         </SelectTrigger>
@@ -121,7 +125,7 @@ export function ModelSelect({ model, onModelChange, disabled, label, className, 
           alignItemWithTrigger={false}
           container={menuContainer ?? undefined}
           positionerClassName={elevated ? "z-[110] pointer-events-auto" : undefined}
-          className="max-h-80 p-1"
+          className="max-h-80"
         >
           {options}
         </SelectContent>

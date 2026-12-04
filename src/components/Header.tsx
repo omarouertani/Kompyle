@@ -6,15 +6,32 @@ import { useTranslations, useLocale } from "next-intl";
 import { requestTour } from "@/components/OnboardingTour";
 import { UpdateNotice } from "@/components/UpdateNotice";
 import { BrandLogo } from "@/components/brand/BrandLogo";
-import { Check, ChevronDown, CircleHelp, CloudOff, FileUp, Globe, Save, Settings, UsersRound } from "@/components/icons";
+import {
+  Check,
+  ChevronDown,
+  CircleHelp,
+  CloudOff,
+  FileText,
+  FileUp,
+  Globe,
+  Mail,
+  PanelRightClose,
+  PanelRightOpen,
+  Save,
+  Settings,
+  ShieldCheck,
+  UsersRound,
+} from "@/components/icons";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Spinner } from "@/components/ui/motion";
-import { PRIMARY_OUTLINE } from "@/lib/ui-styles";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SHORTCUTS, shortcutKeys } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import type { SettingsProfile } from "@/components/settings/SettingsDialog";
 import type { SaveStatus } from "@/hooks/use-profile-manager";
+
+export type DocumentView = "cv" | "letter" | "ats";
 
 interface HeaderProps {
   profiles: SettingsProfile[];
@@ -27,13 +44,28 @@ interface HeaderProps {
   saveStatus: SaveStatus;
   hasUnsavedChanges: boolean;
   onSave: () => void;
+  /** Why the last save failed (localized), shown with the Retry save action. */
+  saveErrorText?: string | null;
+  /** Switching language reloads the profile: pending edits are saved first. */
+  onSwitchLanguage?: (locale: string) => void;
+  /** Document view shown in the workspace (CV, letter, ATS). */
+  view: DocumentView;
+  onViewChange: (view: DocumentView) => void;
+  /** Settings or Import is shown in place of the document: no view is current. */
+  viewCovered?: boolean;
+  assistantOpen: boolean;
+  onToggleAssistant: () => void;
+  assistantButtonRef?: React.Ref<HTMLButtonElement>;
 }
 
+const toggleShortcut = SHORTCUTS.find((s) => s.id === "togglePanel")!;
+
 /**
- * The app's header, which is also the window's title bar in the desktop app
- * (.app-titlebar: draggable, room left on the right for the Windows buttons).
- * Only what is used all the time: the active CV, saving, the CV language, help
- * and Settings (everything else is in Settings).
+ * The window's title bar (desktop app) and the app header (browser). Grouped
+ * by purpose: what you work on (active CV, save state), where you are (CV ·
+ * Letter · ATS), and the app commands (Assistant, language, help, Settings).
+ * Draggable except its controls (.app-titlebar); room is left for the
+ * platform's window buttons (right on Windows/Linux, left on macOS).
  */
 export default function Header({
   profiles,
@@ -46,102 +78,167 @@ export default function Header({
   saveStatus,
   hasUnsavedChanges,
   onSave,
+  saveErrorText,
+  onSwitchLanguage,
+  view,
+  onViewChange,
+  viewCovered = false,
+  assistantOpen,
+  onToggleAssistant,
+  assistantButtonRef,
 }: HeaderProps) {
   const t = useTranslations("Header");
   const tp = useTranslations("Profiles");
   const tt = useTranslations("Tour");
+  const tw = useTranslations("Workspace");
   const locale = useLocale();
   const nextLocale = locale === "fr" ? "en" : "fr";
   const active = profiles.find((p) => p.slug === selectedSlug);
+  const assistantKeys = shortcutKeys(toggleShortcut).join("+");
+
+  const tabClass = cn(
+    "h-7 gap-1.5 rounded-md px-2.5 text-xs font-medium text-muted-foreground after:hidden sm:px-3 sm:text-xs",
+    "hover:bg-muted hover:text-foreground",
+    "data-[state=active]:bg-selected data-[state=active]:font-semibold data-[state=active]:text-foreground",
+  );
 
   return (
-    <header className="app-titlebar z-20 flex h-11 shrink-0 items-center gap-2 border-b border-border bg-card pl-3">
-      <Link href="/" aria-label="Kompyle" className="flex h-8 items-center rounded-md px-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <BrandLogo height={20} />
-      </Link>
-      <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+    <header className="app-titlebar relative z-30 grid h-10 shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-0.5 lg:gap-3 border-b border-divider bg-chrome pl-2">
+      {/* What you work on: the active CV and whether it is saved */}
+      <div className="flex min-w-0 items-center gap-1">
+        <Link href="/" aria-label="Kompyle" className="flex h-8 shrink-0 items-center rounded-md px-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <BrandLogo height={18} />
+        </Link>
+        <span className="mx-1 h-4 w-px shrink-0 bg-divider" aria-hidden />
 
-      {/* Active CV: switch here, manage in Settings */}
-      <span data-tour="profiles" className="inline-flex">
-        {profilesLoading && profiles.length === 0 ? (
-          <Skeleton className="h-7 w-28 rounded-lg" aria-hidden />
-        ) : (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button variant="ghost" size="sm" className="h-8 max-w-64 gap-1.5 px-2.5 font-semibold" title={t("cv_switcher")}>
-                  <span className="truncate">{active?.name ?? t("sample_cv")}</span>
-                  <ChevronDown className="size-3.5 opacity-60" />
-                </Button>
-              }
-            />
-            <DropdownMenuContent align="start" className="w-64">
-              {profiles.map((p) => (
-                <DropdownMenuItem key={p.slug} onClick={() => onSelectProfile(p.slug)}>
-                  <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                  {p.slug === selectedSlug && <Check className="text-primary" />}
+        <span data-tour="profiles" className="inline-flex min-w-0">
+          {profilesLoading && profiles.length === 0 ? (
+            <Skeleton className="h-6 w-28 rounded-md" aria-hidden />
+          ) : (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button variant="ghost" size="sm" className="h-7 min-w-0 max-w-60 gap-1.5 px-2 font-semibold" title={t("cv_switcher")} aria-label={`${t("cv_switcher")}: ${active?.name ?? t("sample_cv")}`}>
+                    <span className="truncate">{active?.name ?? t("sample_cv")}</span>
+                    <ChevronDown className="size-3.5 shrink-0 opacity-60" />
+                  </Button>
+                }
+              />
+              <DropdownMenuContent align="start" className="w-56">
+                {profiles.map((p) => (
+                  <DropdownMenuItem key={p.slug} onClick={() => onSelectProfile(p.slug)}>
+                    <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                    {p.slug === selectedSlug && <Check className="text-foreground!" />}
+                  </DropdownMenuItem>
+                ))}
+                {profiles.length > 0 && <DropdownMenuSeparator />}
+                <DropdownMenuItem onClick={onImport}>
+                  <FileUp />
+                  {t("import_cv")}
                 </DropdownMenuItem>
-              ))}
-              {profiles.length > 0 && <div role="separator" className="my-1 h-px bg-border" />}
-              <DropdownMenuItem onClick={onImport}>
-                <FileUp />
-                {t("import_cv")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={onManageProfiles}>
-                <UsersRound />
-                {t("manage_profiles")}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </span>
+                <DropdownMenuItem onClick={onManageProfiles}>
+                  <UsersRound />
+                  {t("manage_profiles")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </span>
 
-      {/* Saving: a quiet status, a button only when there is something to save */}
-      <span className="flex items-center text-xs font-medium" aria-live="polite">
-        {saveStatus === "saving" ? (
-          <span className="flex items-center gap-1.5 px-2 text-muted-foreground">
-            <Spinner size={12} />
-            {tp("saving")}
+        {/* Save state: quiet text, a button only when there is something to save.
+            A failed save stays visible (document-level) with its Retry action. */}
+        <span className="flex shrink-0 items-center gap-1 text-xs font-medium">
+          <span className="sr-only" role="status" aria-live="polite">
+            {saveStatus === "saving" ? tp("saving") : saveStatus === "error" ? `${tp("save_error")}. ${saveErrorText ?? ""}` : saveStatus === "saved" ? tp("saved") : ""}
           </span>
-        ) : saveStatus === "error" ? (
-          <span className="flex items-center gap-1.5 px-2 text-destructive">
-            <CloudOff size={13} />
-            {tp("save_error")}
-          </span>
-        ) : hasUnsavedChanges ? (
-          <Button variant="outline" size="xs" className={cn("h-7 gap-1.5 rounded-lg px-2.5 text-xs", PRIMARY_OUTLINE)} onClick={onSave} title={t("save_hint")}>
-            <Save size={12} />
-            {tp("save")}
-          </Button>
-        ) : (
-          saveStatus === "saved" && (
-            <span className="flex items-center gap-1.5 px-2 text-muted-foreground">
-              <Check size={13} className="text-success" />
-              {tp("saved")}
-            </span>
-          )
-        )}
-      </span>
+          {saveStatus === "saving" ? (
+            <span className="px-1.5 text-muted-foreground" aria-hidden>{tp("saving")}</span>
+          ) : saveStatus === "error" ? (
+            <>
+              <span className="flex items-center gap-1.5 px-1.5 text-destructive" title={saveErrorText ?? undefined} aria-hidden>
+                <CloudOff size={13} />
+                <span className="max-lg:sr-only">{tp("save_error")}</span>
+              </span>
+              <Button variant="outline" size="xs" className="h-6 gap-1.5 px-2 text-xs" onClick={onSave} title={saveErrorText ?? undefined}>
+                <Save size={12} />
+                <span className="max-lg:sr-only">{tp("retry_save")}</span>
+              </Button>
+            </>
+          ) : hasUnsavedChanges ? (
+            <Button variant="ghost" size="xs" className="h-6 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground" onClick={onSave} title={t("save_hint")}>
+              <Save size={12} />
+              <span className="max-lg:sr-only">{tp("save")}</span>
+            </Button>
+          ) : (
+            saveStatus === "saved" && (
+              <span className="flex items-center gap-1 px-1.5 text-muted-foreground" aria-hidden>
+                <Check size={13} className="text-primary" />
+                <span className="max-lg:sr-only">{tp("saved")}</span>
+              </span>
+            )
+          )}
+        </span>
+      </div>
 
-      <div className="ml-auto flex items-center gap-0.5 pr-2">
+      {/* Where you are: the three document views */}
+      <Tabs value={viewCovered ? "" : view} onValueChange={(v) => onViewChange(v as DocumentView)}>
+        <TabsList data-tour="doc-tabs" aria-label={tw("views_label")} className="h-8 gap-0.5 rounded-lg p-0.5">
+          <TabsTrigger title={tw("view_cv")} value="cv" className={tabClass}>
+            <FileText size={14} />
+            <span className="max-lg:sr-only">{tw("view_cv")}</span>
+          </TabsTrigger>
+          <TabsTrigger title={tw("view_letter")} value="letter" data-tour="letter-tab" className={tabClass}>
+            <Mail size={14} />
+            <span className="max-lg:sr-only">{tw("view_letter")}</span>
+          </TabsTrigger>
+          <TabsTrigger title={tw("view_ats")} value="ats" data-tour="ats-tab" className={tabClass}>
+            <ShieldCheck size={14} />
+            <span className="max-lg:sr-only">{tw("view_ats")}</span>
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
+
+      {/* App commands */}
+      <div className="flex min-w-0 items-center justify-end gap-0.5 pr-1.5">
         <UpdateNotice />
+        <Button
+          ref={assistantButtonRef}
+          variant="ghost"
+          size="sm"
+          onClick={onToggleAssistant}
+          aria-pressed={assistantOpen}
+          aria-controls="assistant-dock"
+          aria-keyshortcuts={assistantKeys.replace("Ctrl", "Control")}
+          data-tour="assistant-toggle"
+          title={`${assistantOpen ? tw("assistant_hide") : tw("assistant_show")} (${assistantKeys})`}
+          className={cn("h-7 gap-1.5 px-2 text-xs font-medium", assistantOpen ? "bg-selected text-foreground" : "text-muted-foreground")}
+        >
+          {assistantOpen ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
+          <span className="max-lg:sr-only">{tw("assistant")}</span>
+        </Button>
+        <span className="mx-1 h-4 w-px shrink-0 bg-divider" aria-hidden />
         {/* CV and interface language: switched often for a bilingual CV */}
         <Link
           href="/"
           locale={nextLocale}
+          onClick={(e) => {
+            if (!onSwitchLanguage) return;
+            e.preventDefault();
+            onSwitchLanguage(nextLocale);
+          }}
           data-tour="prefs"
           title={t("switch_language")}
           aria-label={t("switch_language")}
-          className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-8 gap-1.5 font-semibold text-muted-foreground")}
+          className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-7 gap-1 px-2 text-xs font-semibold text-muted-foreground")}
         >
-          <Globe size={15} />
+          <Globe size={14} />
           {locale.toUpperCase()}
         </Link>
-        <Button variant="ghost" size="icon" onClick={requestTour} data-tour="help" title={tt("replay")} aria-label={tt("replay")} className="size-8 text-muted-foreground">
-          <CircleHelp size={17} />
+        <Button variant="ghost" size="icon" onClick={requestTour} data-tour="help" title={tt("replay")} aria-label={tt("replay")} className="size-7 text-muted-foreground">
+          <CircleHelp size={16} />
         </Button>
-        <Button variant="ghost" size="icon" onClick={onOpenSettings} data-tour="settings" title={t("settings")} aria-label={t("settings")} className="size-8 text-muted-foreground">
-          <Settings size={17} />
+        <Button variant="ghost" size="icon" onClick={onOpenSettings} data-tour="settings" title={t("settings")} aria-label={t("settings")} className="size-7 text-muted-foreground">
+          <Settings size={16} />
         </Button>
       </div>
     </header>

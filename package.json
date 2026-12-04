@@ -1,6 +1,6 @@
 {
   "name": "kompyle-app",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "private": true,
   "license": "MIT",
   "scripts": {
@@ -19,6 +19,7 @@
     "ai:fallback-check": "tsx scripts/check-ai-fallback.ts",
     "release:check": "node scripts/check-release.mjs",
     "release:notes": "node scripts/release-notes.mjs",
+    "experience:check": "tsx scripts/check-experience.ts",
     "facts:check": "tsx scripts/check-fact-guard.ts",
     "desktop:dev": "npm --prefix desktop start",
     "desktop:dist": "npm run build && npm --prefix desktop run dist",

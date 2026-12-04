@@ -185,11 +185,13 @@ function openExternal(url) {
 // its buttons (min, max, close) over the header's right side, in the app's
 // colors, which follow the app theme (light / dark) through preload.cjs.
 
-const TITLEBAR_HEIGHT = 44; // = the header height (h-11) in src/components/Header.tsx
+const TITLEBAR_HEIGHT = 40; // = the title bar height (h-10) in src/components/Header.tsx
+// Window chrome colors = --chrome / --foreground in src/app/globals.css.
 const THEMES = {
-  light: { color: "#faf9f5", symbolColor: "#3d3929" },
-  dark: { color: "#262624", symbolColor: "#c3c0b6" },
+  light: { color: "#f6f2ec", symbolColor: "#2b2622" },
+  dark: { color: "#262320", symbolColor: "#ece5dc" },
 };
+const IS_MAC = process.platform === "darwin";
 const SPLASH_MIN_MS = 1900; // the logo sequence plays in full
 
 const dataDir = () => path.join(app.getPath("userData"), "data");
@@ -233,20 +235,30 @@ function rememberBounds(win) {
 
 function createMainWindow() {
   const theme = nativeTheme.shouldUseDarkColors ? THEMES.dark : THEMES.light;
-  const { workAreaSize } = screen.getPrimaryDisplay();
+  const primary = screen.getPrimaryDisplay();
   const saved = savedBounds();
+  const area = (saved ? screen.getDisplayMatching(saved) : primary).workArea;
+  const minWidth = Math.min(640, area.width);
+  const minHeight = Math.min(420, area.height);
+  const width = Math.max(minWidth, Math.min(area.width, saved?.width ?? Math.min(1440, area.width - 80)));
+  const height = Math.max(minHeight, Math.min(area.height, saved?.height ?? Math.min(920, area.height - 60)));
   const win = new BrowserWindow({
     ...(saved
-      ? { x: saved.x, y: saved.y, width: saved.width, height: saved.height }
-      : { width: Math.min(1440, workAreaSize.width - 80), height: Math.min(920, workAreaSize.height - 60), center: true }),
-    minWidth: 1024,
-    minHeight: 680,
+      ? { x: Math.max(area.x, Math.min(saved.x, area.x + area.width - width)), y: Math.max(area.y, Math.min(saved.y, area.y + area.height - height)) }
+      : { center: true }),
+    width, height,
+    minWidth,
+    minHeight,
     title: "Kompyle",
     icon: path.join(__dirname, "build", "icon.png"),
     show: false,
     backgroundColor: theme.color,
     titleBarStyle: "hidden",
-    titleBarOverlay: { ...theme, height: TITLEBAR_HEIGHT },
+    // Windows / Linux: native caption buttons drawn over the app's title bar.
+    // macOS: traffic lights, vertically centred in the 40 px title bar.
+    ...(IS_MAC
+      ? { trafficLightPosition: { x: 14, y: 13 } }
+      : { titleBarOverlay: { ...theme, height: TITLEBAR_HEIGHT } }),
     webPreferences: {
       contextIsolation: true,
       sandbox: true,
@@ -255,7 +267,69 @@ function createMainWindow() {
     },
   });
   if (saved?.maximized) win.once("show", () => win.maximize());
-  win.on("close", () => rememberBounds(win));
+  // Closing with edits that are not saved yet: the page is asked to save them
+  // first. The window closes only once the save is CONFIRMED, or when the user
+  // explicitly chooses to close without it.
+  let unsaved = false;
+  let closing = false;
+  let forceClose = false;
+  win.__setUnsaved = (value) => {
+    unsaved = !!value;
+  };
+  win.on("close", (event) => {
+    rememberBounds(win);
+    if (forceClose || !unsaved || win.webContents.isCrashed()) return;
+    event.preventDefault();
+    if (closing) return;
+    closing = true;
+    requestSave(win).then(async (saved) => {
+      if (win.isDestroyed()) return;
+      let close = saved;
+      if (!saved) {
+        const t = shellText(appLanguage(win));
+        const { response } = await dialog.showMessageBox(win, {
+          type: "warning",
+          buttons: [t.keepOpen, t.closeAnyway],
+          defaultId: 0,
+          cancelId: 0,
+          noLink: true,
+          title: t.unsavedTitle,
+          message: t.unsavedTitle,
+          detail: t.unsavedBody,
+        });
+        close = response === 1;
+      }
+      closing = false;
+      if (close && !win.isDestroyed()) {
+        forceClose = true;
+        win.close();
+      }
+    });
+  });
+
+  // The page stopped (crash, out of memory): offer to reload it. Saved CVs are
+  // in the database; edits not saved yet are lost with the page.
+  win.webContents.on("render-process-gone", async (_event, details) => {
+    if (details.reason === "clean-exit" || win.isDestroyed()) return;
+    unsaved = false;
+    const t = shellText(appLanguage(win));
+    const { response } = await dialog.showMessageBox(win, {
+      type: "error",
+      buttons: [t.reload, t.quit],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+      title: t.crashedTitle,
+      message: t.crashedTitle,
+      detail: t.crashedBody,
+    });
+    if (win.isDestroyed()) return;
+    if (response === 0) win.webContents.reload();
+    else {
+      forceClose = true;
+      win.close();
+    }
+  });
 
   // Copy / paste on text fields, like any desktop app (Chromium shows none).
   win.webContents.on("context-menu", (_event, params) => {
@@ -276,14 +350,22 @@ function createMainWindow() {
     Menu.buildFromTemplate(items).popup({ window: win });
   });
 
-  // Exports (PDF, Word…) use the system "Save as" dialog; the app is told where
-  // the file went, to offer "Show in folder".
+  // Exports (PDF, Word…) use the system "Save as" dialog. The page is told the
+  // real outcome: written (with where, to offer "Show in folder"), cancelled
+  // in the dialog, or interrupted while writing the file.
   win.webContents.session.on("will-download", (_event, item) => {
     item.once("done", (_e, state) => {
-      if (state !== "completed" || win.isDestroyed()) return;
+      if (win.isDestroyed()) return;
       const savePath = item.getSavePath();
-      exportedFiles.add(savePath);
-      win.webContents.send("kompyle:download-done", { path: savePath, filename: path.basename(savePath) });
+      const filename = path.basename(savePath || item.getFilename());
+      if (state === "completed") {
+        exportedFiles.add(savePath);
+        win.webContents.send("kompyle:download-done", { path: savePath, filename });
+      } else {
+        // No save path: the user closed the "Save as" dialog.
+        const outcome = state === "cancelled" && !savePath ? "cancelled" : "interrupted";
+        win.webContents.send("kompyle:download-failed", { filename, state: outcome });
+      }
     });
   });
   return win;
@@ -331,7 +413,7 @@ function setApplicationMenu() {
 ipcMain.on("kompyle:theme", (event, { dark }) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (win && !win.isDestroyed()) {
-    win.setTitleBarOverlay({ ...(dark ? THEMES.dark : THEMES.light), height: TITLEBAR_HEIGHT });
+    if (!IS_MAC) win.setTitleBarOverlay({ ...(dark ? THEMES.dark : THEMES.light), height: TITLEBAR_HEIGHT });
     win.setBackgroundColor((dark ? THEMES.dark : THEMES.light).color);
   }
 });
@@ -344,6 +426,33 @@ ipcMain.handle("kompyle:show-in-folder", (_event, filePath) => {
   shell.showItemInFolder(filePath);
   return true;
 });
+
+// Unsaved edits reported by the page (see the "close" handler).
+ipcMain.on("kompyle:unsaved", (event, value) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (win && typeof win.__setUnsaved === "function") win.__setUnsaved(value);
+});
+
+/** Asks the page to save its pending edits; resolves true once it confirms. */
+function requestSave(win) {
+  return new Promise((resolve) => {
+    const id = Math.random().toString(36).slice(2);
+    const timer = setTimeout(() => finish(false), SAVE_ON_CLOSE_TIMEOUT_MS);
+    function onReply(event, reply) {
+      if (event.sender !== win.webContents || reply?.id !== id) return;
+      finish(reply.saved === true);
+    }
+    function finish(saved) {
+      clearTimeout(timer);
+      ipcMain.removeListener("kompyle:save-reply", onReply);
+      resolve(saved);
+    }
+    ipcMain.on("kompyle:save-reply", onReply);
+    win.webContents.send("kompyle:save-request", { id });
+  });
+}
+
+const SAVE_ON_CLOSE_TIMEOUT_MS = 10_000;
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

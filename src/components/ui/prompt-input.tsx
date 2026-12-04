@@ -4,13 +4,14 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import type { VariantProps } from "class-variance-authority";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 /**
  * PromptInput — champ de saisie type "chatbot" réutilisable.
  *
  * Bordure aux couleurs du thème (primary / orange), zone de texte qui grandit
  * automatiquement jusqu'à une hauteur max, et une barre d'actions où l'on place
- * des boutons icône-seule qui s'agrandissent au survol pour révéler leur libellé.
+ * des boutons icône-seule (libellé en infobulle).
  *
  * Volontairement SANS pièces jointes / micro / upload : on suit la logique de
  * l'app (juste du texte). Composé de primitives génériques pour être réutilisé
@@ -22,8 +23,8 @@ export function PromptInput({ className, ...props }: React.HTMLAttributes<HTMLDi
     <div
       data-slot="prompt-input"
       className={cn(
-        "flex flex-col overflow-hidden rounded-xl border border-primary/50 bg-background shadow-sm transition-colors",
-        "focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/25",
+        "flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs transition-colors",
+        "focus-within:border-ring/60 focus-within:ring-2 focus-within:ring-ring/15",
         className,
       )}
       {...props}
@@ -70,7 +71,7 @@ export const PromptInputTextarea = React.forwardRef<
       }}
       style={{ minHeight }}
       className={cn(
-        "w-full resize-none bg-transparent px-3.5 py-3 text-sm leading-relaxed text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-60",
+        "w-full resize-none bg-transparent px-3 py-2.5 text-[13px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-60",
         className,
       )}
       {...props}
@@ -83,7 +84,7 @@ export function PromptInputToolbar({ className, ...props }: React.HTMLAttributes
   return (
     <div
       data-slot="prompt-input-toolbar"
-      className={cn("flex items-center justify-end gap-1.5 border-t border-primary/15 px-2 py-2", className)}
+      className={cn("flex items-center justify-end gap-1 px-1.5 pb-1.5", className)}
       {...props}
     />
   );
@@ -94,40 +95,33 @@ export interface PromptInputActionProps
     Pick<VariantProps<typeof buttonVariants>, "variant"> {
   /** Icône affichée en permanence (passe un spinner pour l'état chargement). */
   icon: React.ReactNode;
-  /** Libellé révélé au survol / focus. */
+  /** Libellé : infobulle et nom accessible. */
   label: string;
 }
 
 /**
- * Bouton d'action de la barre : icône seule, qui s'agrandit au survol (et au
- * focus clavier) pour afficher son libellé. Largeur automatique, animée.
+ * Bouton d'action de la barre : icône seule, libellé en infobulle et comme nom
+ * accessible. Il ne s'élargit jamais au survol.
  */
 export const PromptInputAction = React.forwardRef<HTMLButtonElement, PromptInputActionProps>(
   ({ icon, label, variant = "default", className, type = "button", ...props }, ref) => (
-    <button
-      ref={ref}
-      type={type}
-      data-slot="button"
-      title={label}
-      aria-label={label}
-      className={cn(
-        buttonVariants({ variant }),
-        "group/pa h-9 justify-start gap-0 overflow-hidden px-0 transition-all duration-300 ease-out",
-        className,
-      )}
-      {...props}
-    >
-      <span className="grid size-9 shrink-0 place-items-center">{icon}</span>
-      <span
-        className={cn(
-          "max-w-0 overflow-hidden whitespace-nowrap text-sm font-semibold opacity-0 transition-all duration-300 ease-out",
-          "group-hover/pa:max-w-[180px] group-hover/pa:pr-3.5 group-hover/pa:opacity-100",
-          "group-focus-visible/pa:max-w-[180px] group-focus-visible/pa:pr-3.5 group-focus-visible/pa:opacity-100",
-        )}
-      >
-        {label}
-      </span>
-    </button>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <button
+            ref={ref}
+            type={type}
+            data-slot="button"
+            aria-label={label}
+            className={cn(buttonVariants({ variant }), "size-8 rounded-full p-0 [&_svg:not([class*='size-'])]:size-4", className)}
+            {...props}
+          >
+            {icon}
+          </button>
+        }
+      />
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   ),
 );
 PromptInputAction.displayName = "PromptInputAction";

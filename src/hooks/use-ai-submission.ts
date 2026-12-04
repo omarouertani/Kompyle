@@ -1,46 +1,76 @@
 "use client";
 
-import { useCallback, useRef, useEffect } from "react";
+import { useCallback, useRef, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import type { CVData, AIProvider, CoverLetterData } from "@/types/cv";
+import type { AIProvider, CVData, CoverLetterData, AIGuardReport, AIModelTrace } from "@/types/cv";
 import { getModelName } from "@/lib/ai-models";
-import type { ProviderFailure } from "@/lib/ai-orchestrator";
+import { ApiError, fetchJson, toApiError } from "@/lib/api-error";
+import { useErrorText, type ErrorAction } from "@/hooks/use-error-text";
 import { detectJobLanguage } from "@/lib/detect-language";
 import type { Status } from "./use-profile-manager";
 import { aiBackups } from "@/lib/ai-fallback";
+import { cvRevision, letterRevision } from "@/lib/document-revision";
+import { markUndoableChange } from "@/lib/undoable-change";
+import { snapshotRequestBody, type AIRequestSnapshot } from "@/lib/ai-action";
+import { cvScopeFragment, cvScopeText, letterScopeText, mergeCVPatch, mergeLetterPatch, type CVScope, type LetterScope } from "@/lib/ai-scope";
+import type { ExperienceSummaryDTO } from "@/lib/experience-evidence";
 
-/** Corps d'erreur renvoyé par les routes IA. */
-type AIErrorBody = { error?: string; message?: string; details?: string | string[]; failures?: ProviderFailure[] };
+
+/**
+ * Résultat IA reçu alors que le document a été modifié APRÈS l'envoi de la
+ * demande. Il n'est pas appliqué : l'utilisateur choisit de l'appliquer quand
+ * même (annulable) ou de garder ses modifications.
+ */
+export interface AIConflict {
+  target: "cv" | "letter";
+  apply: () => void;
+  /** "Keep my edits": the held result is discarded. */
+  discard: () => void;
+}
+
+/** The assistant's answer to one request, bound to that request's snapshot. */
+export interface AIReply {
+  status: "pending" | "success" | "error" | "cancelled" | "stale" | "question" | "review";
+  text: string;
+  details?: string | string[] | null;
+  trace?: AIModelTrace;
+  guard?: AIGuardReport;
+  experience?: ExperienceSummaryDTO | null;
+  changes?: { before: string; after: string }[];
+  question?: string;
+  /** Before/after review: nothing is applied until the user clicks Apply. */
+  review?: { state: "open" | "applied" | "discarded" | "held"; apply: () => void; discard: () => void };
+  /** Failure: the action that fits its cause (retry the same request, check a key, pick a model). */
+  recovery?: { action: ErrorAction; label: string; retryAt?: number; run: () => void };
+}
 
 interface UseAISubmissionDeps {
-  jobDescription: string;
-  provider: AIProvider;
-  model: string;
   /** Clé API du provider sélectionné (BYOK). Vide → l'appel est bloqué avant le réseau. */
   apiKey: string | undefined;
-  currentCV: CVData;
-  coverLetterData: CoverLetterData | null;
   locale: string;
   selectedProfile: string;
-  /** Ligne DB actuellement active (CV principal OU adaptation). Sert à détecter
-   *  un changement de profil/version PENDANT une requête IA en vol : on n'applique
-   *  jamais une réponse tardive à un CV qui n'est plus celui d'origine. */
+  /** Ligne DB active : une réponse tardive n'est jamais appliquée à une autre version. */
   currentProfileId: string | null;
+  currentCV: CVData;
+  coverLetterData: CoverLetterData | null;
   selectedTemplate: string;
-  /** Enregistre l'adaptation comme copie liée au profil (l'original reste intact). */
-  applyAdaptation: (cv: CVData) => Promise<void>;
-  /** Applique une modification IA au CV courant (même version, auto-save sur la même ligne DB). */
+  /** Creates the adapted version; resolves true once it is saved. */
+  applyAdaptation: (cv: CVData) => Promise<boolean>;
+  /** Saves pending edits before the page reloads in another language. */
+  flushPending?: () => Promise<boolean>;
+  /** Recovery actions offered on failures. */
+  onRetry?: (snapshot: AIRequestSnapshot) => void;
+  onOpenKeys?: () => void;
   setCurrentCV: (cv: CVData) => void;
   setCoverLetterData: (d: CoverLetterData | null) => void;
-  setActiveRightTab: (tab: "cv" | "letter") => void;
   setStatus: (s: Status) => void;
   setStatusMessage: (m: string) => void;
   setStatusDetails: (d: string | string[] | null) => void;
   setLoadingType: (t: "cv" | "letter" | null) => void;
+  /** Updates the conversation entry of a request. */
+  onReply: (snapshotId: string, reply: Partial<AIReply>) => void;
   t: (key: string, values?: Record<string, string>) => string;
-  /** Traductions du namespace AIAdapt (libellés de toasts de succès). */
-  tAdapt: (key: string, values?: Record<string, string>) => string;
 }
 
 /** Une lettre renvoyée par l'IA ne connaît ni la signature ni le modèle
@@ -54,325 +84,339 @@ function keepLetterExtras(next: CoverLetterData, prev: CoverLetterData | null): 
   };
 }
 
+export const identityOf = (profile: string, versionId: string | null) => `${profile}::${versionId ?? "fallback"}`;
+
 export function useAISubmission(deps: UseAISubmissionDeps) {
   const {
-    jobDescription, provider, model, apiKey, currentCV, coverLetterData, locale, selectedProfile, currentProfileId, selectedTemplate,
-    applyAdaptation, setCurrentCV, setCoverLetterData,
-    setActiveRightTab, setStatus, setStatusMessage, setStatusDetails, setLoadingType, t, tAdapt,
+    apiKey, locale, selectedProfile, currentProfileId, currentCV, coverLetterData, selectedTemplate,
+    applyAdaptation, flushPending, onRetry, onOpenKeys, setCurrentCV, setCoverLetterData, setStatus, setStatusMessage, setStatusDetails, setLoadingType, onReply, t,
   } = deps;
+  const describeError = useErrorText();
 
   const tErr = useTranslations("AIErrors");
+  const tOp = useTranslations("Operation");
+  const tc = useTranslations("Composer");
 
-  // Contrôleur d'annulation de la requête IA en cours. `cancel()` l'avorte ;
-  // chaque handler en crée un neuf et le pose ici avant son fetch.
-  const abortRef = useRef<AbortController | null>(null);
+  const abortRef = useRef<{ controller: AbortController; snapshotId: string } | null>(null);
+  const [conflict, setConflict] = useState<AIConflict | null>(null);
+  const [pendingId, setPendingId] = useState<string | null>(null);
 
-  // Identité de la version active (profil + ligne DB), tenue à jour via une ref
-  // pour être lisible à la RÉSOLUTION d'une requête (pas la valeur figée dans la
-  // closure au lancement). Si l'utilisateur change de profil/version pendant
-  // qu'une requête IA est en vol, on refuse d'appliquer la réponse tardive :
-  // sinon elle écraserait le mauvais CV et repointerait l'auto-save.
-  const identityRef = useRef<string>(`${selectedProfile}::${currentProfileId ?? "fallback"}`);
+  // Read at RESOLUTION time (not the values captured at launch).
+  const identityRef = useRef(identityOf(selectedProfile, currentProfileId));
+  const latestCV = useRef(currentCV);
+  const latestLetter = useRef(coverLetterData);
   useEffect(() => {
-    identityRef.current = `${selectedProfile}::${currentProfileId ?? "fallback"}`;
-  }, [selectedProfile, currentProfileId]);
+    identityRef.current = identityOf(selectedProfile, currentProfileId);
+    latestCV.current = currentCV;
+    latestLetter.current = coverLetterData;
+  }, [selectedProfile, currentProfileId, currentCV, coverLetterData]);
 
-  /** Vrai si la version active a changé depuis `startId` (réponse périmée). */
-  const isStale = useCallback((startId: string): boolean => {
-    if (identityRef.current === startId) return false;
-    setStatus("idle");
-    setStatusMessage("");
-    setStatusDetails(null);
+  // A pending conflict only concerns the version it was born in.
+  const identity = identityOf(selectedProfile, currentProfileId);
+  const [conflictOwner, setConflictOwner] = useState(identity);
+  if (conflictOwner !== identity) {
+    setConflictOwner(identity);
+    if (conflict) setConflict(null);
+  }
+
+  const cancel = useCallback(() => abortRef.current?.controller.abort(), []);
+
+
+  const setDocStatus = useCallback((status: Status, message: string, details: string | string[] | null = null) => {
+    setStatus(status);
+    setStatusMessage(message);
+    setStatusDetails(details);
+  }, [setStatus, setStatusMessage, setStatusDetails]);
+
+  /** The document changed since the request was sent: the user decides. The
+   *  request's reply stays "held" (never "applied") until that decision. */
+  const holdForConflict = useCallback((s: AIRequestSnapshot, target: "cv" | "letter", apply: () => void, successMessage: string) => {
+    const settle = (state: "applied" | "discarded") => onReply(s.id, { review: { state, apply: () => {}, discard: () => {} } });
+    setConflict({
+      target,
+      apply: () => {
+        if (identityRef.current !== s.identity) {
+          onReply(s.id, { status: "stale", text: tc("reply_stale"), review: undefined });
+          setConflict(null);
+          setDocStatus("idle", "");
+          return;
+        }
+        apply();
+        setConflict(null);
+        settle("applied");
+        setDocStatus("success", successMessage);
+      },
+      discard: () => {
+        setConflict(null);
+        settle("discarded");
+      },
+    });
+    onReply(s.id, { status: "review", review: { state: "held", apply: () => {}, discard: () => {} } });
+    setDocStatus("error", tOp("conflict"), tOp("conflict_detail"));
+  }, [setDocStatus, onReply, tOp, tc]);
+
+  /** True (and reported) when the profile/version changed since `s` was sent. */
+  const staleFor = useCallback((s: AIRequestSnapshot): boolean => {
+    if (identityRef.current === s.identity) return false;
+    setDocStatus("idle", "");
+    onReply(s.id, { status: "stale", text: tc("reply_stale") });
     toast.info(tErr("stale_profile"));
     return true;
-  }, [setStatus, setStatusMessage, setStatusDetails, tErr]);
+  }, [setDocStatus, onReply, tc, tErr]);
 
-  /** Annule l'opération IA en cours (adaptation, lettre, modification). */
-  const cancel = useCallback(() => {
-    abortRef.current?.abort();
-  }, []);
+  /** Before/after review entry; Apply re-checks identity and conflicts at click time. */
+  const offerReview = useCallback((s: AIRequestSnapshot, target: "cv" | "letter", applyFn: () => "applied" | "conflict" | "stale", base: Partial<AIReply>) => {
+    const success = tc("reply_applied");
+    const finish = (state: "applied" | "discarded" | "held") => onReply(s.id, { review: { state, apply: () => {}, discard: () => {} } });
+    onReply(s.id, {
+      ...base,
+      status: "review",
+      review: {
+        state: "open",
+        apply: () => {
+          if (identityRef.current !== s.identity) {
+            onReply(s.id, { status: "stale", text: tc("reply_stale"), review: undefined });
+            return;
+          }
+          const r = applyFn();
+          if (r === "applied") {
+            finish("applied");
+            setDocStatus("success", success);
+          } else if (r === "conflict") {
+            // The document changed since sending: the status bar asks "apply anyway / keep my edits".
+            finish("held");
+          }
+        },
+        discard: () => finish("discarded"),
+      },
+    });
+    void target;
+  }, [onReply, setDocStatus, tc]);
 
-  /** Vrai si l'erreur provient d'une annulation utilisateur (fetch aborté). */
-  const isAbortError = (err: unknown): boolean =>
-    err instanceof DOMException ? err.name === "AbortError" : (err as { name?: string })?.name === "AbortError";
-
-  /** Toast d'erreur enrichi : on choisit le message selon la raison du 1er échec. */
-  const showErrorToast = useCallback((e: AIErrorBody) => {
-    const first = e.failures?.[0];
-    if (first?.reason === "rate_limit" && first.retryAfterSeconds !== undefined) {
-      toast.error(tErr("rate_limit_retry", { seconds: first.retryAfterSeconds }));
-      return;
-    }
-    toast.error(first ? tErr(first.reason) : (e.error || e.message || t("status_error")));
-  }, [tErr, t]);
-
-  /** Garde BYOK : pas de clé pour ce provider → on bloque avant le réseau. */
-  const ensureKey = useCallback((): boolean => {
-    if (apiKey && apiKey.trim()) return true;
-    setStatus("error");
-    setStatusMessage(tErr("missing_key"));
-    setStatusDetails(null);
-    toast.error(tErr("missing_key"));
-    return false;
-  }, [apiKey, setStatus, setStatusMessage, setStatusDetails, tErr]);
-
-  const handleAdaptCV = useCallback(async () => {
-    if (!jobDescription.trim() || jobDescription.trim().length < 20) {
-      setStatus("error");
-      setStatusMessage(t("error_empty"));
-      setStatusDetails(null);
-      return;
-    }
-    if (!ensureKey()) return;
-    setStatus("loading");
-    setLoadingType("cv");
-    setActiveRightTab("cv");
-    setStatusMessage(t("status_loading_cv"));
-    setStatusDetails(null);
-
-    const jobLang = detectJobLanguage(jobDescription);
-    const hasLangMismatch = jobLang !== locale;
-
-    // Le CV source est toujours celui chargé (depuis la BD) ; plus de variante
-    // codée en dur. En cas d'écart de langue, on bascule l'UI après adaptation.
-    const sourceCV = currentCV;
-    const originalSourceCV = currentCV;
-    const startId = identityRef.current;
-
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    try {
-      const res = await fetch("/api/adapt-cv", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jobDescription: jobDescription.trim(), cvData: sourceCV, provider, model, apiKey, backups: aiBackups(provider) }),
-        signal: controller.signal,
+  const run = useCallback(async (s: AIRequestSnapshot): Promise<boolean> => {
+    if (!apiKey?.trim()) {
+      const e = describeError(new ApiError("missing_key", { provider: s.provider as AIProvider }));
+      setDocStatus("error", e.message);
+      onReply(s.id, {
+        status: "error",
+        text: e.message,
+        recovery: onOpenKeys ? { action: "check_key", label: e.actionLabel, run: onOpenKeys } : undefined,
       });
-      if (!res.ok) {
-        const errData = await res.json();
-        throw errData;
-      }
-      const data = await res.json();
-
-      // Profil/version changé pendant la requête → on n'applique pas (anti-corruption).
-      if (isStale(startId)) return;
-
-      if (hasLangMismatch) {
-        sessionStorage.setItem("pending_adapted_cv", JSON.stringify({
-          adaptedCV: data.adaptedCV,
-          originalCV: originalSourceCV,
-          jobDescription: jobDescription.trim(),
-          profile: selectedProfile,
-          template: selectedTemplate,
-          model: data.model,
-        }));
-        window.location.href = `/${jobLang}`;
-      } else {
-        await applyAdaptation(data.adaptedCV);
-        setActiveRightTab("cv");
-        setStatus("success");
-        setStatusMessage(t("status_success_cv", { provider: getModelName(data.model) }));
-        toast.success(tAdapt("toast_cv_success"));
-      }
-    } catch (err) {
-      if (isAbortError(err)) {
-        setStatus("idle");
-        setStatusMessage("");
-        setStatusDetails(null);
-      } else {
-        setStatus("error");
-        const e = err as AIErrorBody;
-        setStatusMessage(e.error || e.message || t("status_error"));
-        setStatusDetails(e.details || null);
-        showErrorToast(e);
-      }
-    } finally {
-      abortRef.current = null;
-      setLoadingType(null);
-    }
-  }, [jobDescription, provider, model, apiKey, currentCV, locale, selectedProfile, selectedTemplate, t, tAdapt, setActiveRightTab, applyAdaptation, setStatus, setStatusMessage, setStatusDetails, setLoadingType, ensureKey, showErrorToast, isStale]);
-
-  const handleGenerateLetter = useCallback(async () => {
-    if (!jobDescription.trim() || jobDescription.trim().length < 20) {
-      setStatus("error");
-      setStatusMessage(t("error_empty"));
-      setStatusDetails(null);
-      return;
-    }
-    if (!ensureKey()) return;
-    setStatus("loading");
-    setLoadingType("letter");
-    setActiveRightTab("letter");
-    setStatusMessage(t("status_loading_letter"));
-    setStatusDetails(null);
-    const startId = identityRef.current;
-    const controller = new AbortController();
-    abortRef.current = controller;
-    try {
-      const res = await fetch("/api/generate-cover-letter", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jobDescription: jobDescription.trim(), cvData: currentCV, provider, model, apiKey, backups: aiBackups(provider) }),
-        signal: controller.signal,
-      });
-      if (!res.ok) {
-        const errData = await res.json();
-        throw errData;
-      }
-      const data = await res.json();
-      if (isStale(startId)) return;
-      // Une nouvelle lettre garde la signature et le modèle déjà choisis.
-      setCoverLetterData(keepLetterExtras(data.coverLetter, coverLetterData));
-      setActiveRightTab("letter");
-      setStatus("success");
-      setStatusMessage(t("status_success_letter", { provider: getModelName(data.model) }));
-      toast.success(tAdapt("toast_letter_success"));
-    } catch (err) {
-      if (isAbortError(err)) {
-        setStatus("idle");
-        setStatusMessage("");
-        setStatusDetails(null);
-      } else {
-        setStatus("error");
-        const e = err as AIErrorBody;
-        setStatusMessage(e.error || e.message || t("status_error"));
-        setStatusDetails(e.details || null);
-        showErrorToast(e);
-      }
-    } finally {
-      abortRef.current = null;
-      setLoadingType(null);
-    }
-  }, [jobDescription, provider, model, apiKey, currentCV, coverLetterData, t, tAdapt, setActiveRightTab, setCoverLetterData, setStatus, setStatusMessage, setStatusDetails, setLoadingType, ensureKey, showErrorToast, isStale]);
-
-  /** Modification ciblée du CV courant (même version — pas une nouvelle copie). */
-  const handleRefineCV = useCallback(async (instruction: string): Promise<boolean> => {
-    if (!instruction.trim() || instruction.trim().length < 3) {
-      setStatus("error");
-      setStatusMessage(t("error_refine_empty"));
-      setStatusDetails(null);
       return false;
     }
-    if (!ensureKey()) return false;
-    setStatus("loading");
-    setLoadingType("cv");
-    setActiveRightTab("cv");
-    setStatusMessage(t("status_loading_refine_cv"));
-    setStatusDetails(null);
-    const startId = identityRef.current;
+    const target: "cv" | "letter" = s.kind === "generate-letter" || s.kind === "refine-letter" ? "letter" : "cv";
+    /** Failure with the recovery that fits its cause; the request (instruction, document, scope, posting) is kept for a retry. */
+    const fail = (err: ApiError) => {
+      const e = describeError(err);
+      const recovery: AIReply["recovery"] =
+        e.action === "check_key" && onOpenKeys
+          ? { action: e.action, label: e.actionLabel, run: onOpenKeys }
+          : (e.action === "retry" || e.action === "wait") && onRetry
+            ? {
+                action: e.action,
+                label: e.action === "wait" ? tc("retry_same") : e.actionLabel,
+                retryAt: e.retryAfterSeconds ? Date.now() + e.retryAfterSeconds * 1000 : undefined,
+                run: () => onRetry(s),
+              }
+            : undefined; // pick_model: the message says so, the model selector is next to the composer
+      setDocStatus("error", e.message, e.details);
+      onReply(s.id, { status: "error", text: e.message, details: e.details, recovery });
+    };
+    const loadingText =
+      s.kind === "adapt-cv" ? t("status_loading_cv")
+        : s.kind === "generate-letter" ? t("status_loading_letter")
+          : s.kind === "refine-cv" ? t("status_loading_refine_cv")
+            : t("status_loading_refine_letter");
+    setConflict(null);
+    setLoadingType(target);
+    setDocStatus("loading", loadingText);
+    setPendingId(s.id);
     const controller = new AbortController();
-    abortRef.current = controller;
+    abortRef.current = { controller, snapshotId: s.id };
+
     try {
-      const res = await fetch("/api/refine-cv", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          instruction: instruction.trim(),
-          cvData: currentCV,
-          jobDescription: jobDescription.trim() || undefined,
-          provider,
-          model,
-          apiKey,
-          backups: aiBackups(provider),
-        }),
-        signal: controller.signal,
-      });
-      if (!res.ok) {
-        const errData = await res.json();
-        throw errData;
+      const { url, body } = snapshotRequestBody(s, { apiKey, backups: aiBackups(s.provider as AIProvider) });
+      // A success whose payload cannot be used is a failure, never an empty result.
+      const valid = (d: unknown): d is Record<string, unknown> => {
+        if (!d || typeof d !== "object") return false;
+        const o = d as Record<string, unknown>;
+        if (typeof o.question === "string") return true;
+        const isObj = (v: unknown) => !!v && typeof v === "object";
+        if (s.kind === "adapt-cv") return isObj(o.adaptedCV);
+        if (s.kind === "generate-letter") return isObj(o.coverLetter);
+        if (s.kind === "refine-cv") return Array.isArray(o.changes) && (o.changes.length === 0 || isObj(o.refinedCV));
+        return Array.isArray(o.changes) && (o.changes.length === 0 || isObj(o.coverLetter));
+      };
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const data: any = await fetchJson(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: controller.signal }, valid);
+      if (controller.signal.aborted) return false;
+      if (staleFor(s)) return false;
+
+      const trace: AIModelTrace = {
+        provider: data.provider, model: data.model, requestedProvider: data.requestedProvider ?? s.provider,
+        requestedModel: data.requestedModel ?? s.model, fellBack: !!data.fellBack,
+      };
+      const meta = { trace, guard: data.guard, experience: data.experience ?? null };
+      const via = getModelName(data.model);
+
+      if (data.question) {
+        setDocStatus("idle", "");
+        onReply(s.id, { ...meta, status: "question", text: data.question, question: data.question });
+        return true;
       }
-      const data = await res.json();
-      // Version changée pendant la requête → ne pas écraser le mauvais CV.
-      if (isStale(startId)) return false;
-      // Même version : l'auto-save persiste sur la même ligne DB (pas de nouvelle copie)
-      setCurrentCV(data.refinedCV);
-      setStatus("success");
-      setStatusMessage(t("status_success_refine", { provider: getModelName(data.model) }));
-      toast.success(tAdapt("toast_refine_success"));
+
+      if (s.kind === "adapt-cv") {
+        // A NEW version is created from the CV as it was sent: nothing is overwritten.
+        const jobLang = detectJobLanguage(s.job ?? "");
+        if (jobLang !== locale) {
+          // The page reloads in the posting's language: pending edits are saved
+          // first, and the adaptation is handed over (it is saved there).
+          if (flushPending && !(await flushPending())) {
+            fail(new ApiError("storage_unavailable"));
+            return false;
+          }
+          try {
+            sessionStorage.setItem("pending_adapted_cv", JSON.stringify({
+              adaptedCV: data.adaptedCV, originalCV: s.cv, jobDescription: s.job, profile: s.profile, template: selectedTemplate, model: data.model,
+            }));
+          } catch {
+            // No session storage (quota, private mode): stay here, in this language.
+            const saved = await applyAdaptation(data.adaptedCV);
+            const text = t("status_success_cv", { provider: via });
+            setDocStatus("success", text, saved ? null : tc("reply_adapted_unsaved"));
+            onReply(s.id, { ...meta, status: "success", text: saved ? text : `${text} ${tc("reply_adapted_unsaved")}` });
+            return true;
+          }
+          window.location.href = `/${jobLang}`;
+          return true;
+        }
+        const saved = await applyAdaptation(data.adaptedCV);
+        const text = t("status_success_cv", { provider: via });
+        // Shown either way; "saved" is claimed only once the server confirmed it.
+        setDocStatus("success", text, saved ? null : tc("reply_adapted_unsaved"));
+        onReply(s.id, { ...meta, status: "success", text: saved ? text : `${text} ${tc("reply_adapted_unsaved")}` });
+        return true;
+      }
+
+      if (s.kind === "generate-letter") {
+        const next = data.coverLetter as CoverLetterData;
+        const text = t("status_success_letter", { provider: via });
+        const applyLetter = () => setCoverLetterData(keepLetterExtras(next, latestLetter.current));
+        if (!s.letter) {
+          // First letter: nothing to lose.
+          if (letterRevision(latestLetter.current) !== letterRevision(s.letter)) {
+            onReply(s.id, { ...meta, text: tc("reply_review", { provider: via }) });
+            holdForConflict(s, "letter", applyLetter, text);
+            return true;
+          }
+          applyLetter();
+          setDocStatus("success", text);
+          onReply(s.id, { ...meta, status: "success", text });
+          return true;
+        }
+        setDocStatus("success", tc("reply_review_ready"));
+        offerReview(s, "letter", () => {
+          if (letterRevision(latestLetter.current) !== letterRevision(s.letter)) {
+            holdForConflict(s, "letter", applyLetter, text);
+            return "conflict";
+          }
+          applyLetter();
+          return "applied";
+        }, {
+          ...meta,
+          text: tc("reply_review", { provider: via }),
+          changes: [{ before: letterScopeText(s.letter, { kind: "letter" }), after: letterScopeText(next, { kind: "letter" }) }],
+        });
+        return true;
+      }
+
+      if (s.kind === "refine-cv") {
+        const scope = (data.scope ?? s.cvScope ?? { kind: "cv" }) as CVScope;
+        const changes = (data.changes ?? []) as { before: string; after: string }[];
+        if (changes.length === 0) {
+          setDocStatus("idle", "");
+          onReply(s.id, { ...meta, status: "success", text: tc("reply_no_change") });
+          return true;
+        }
+        const refined = data.refinedCV as CVData;
+        const success = t("status_success_refine", { provider: via });
+        const applyCV = (): "applied" | "conflict" => {
+          const latest = latestCV.current;
+          if (scope.kind === "cv") {
+            const write = () => setCurrentCV(markUndoableChange(refined));
+            if (cvRevision(latest) !== cvRevision(s.cv)) { holdForConflict(s, "cv", write, success); return "conflict"; }
+            write();
+            return "applied";
+          }
+          // Scoped: merge ONLY the scope onto the CV as it is now (other edits are kept).
+          const fragment = cvScopeFragment(refined, scope);
+          const write = () => {
+            const merged = fragment && mergeCVPatch(latestCV.current, scope, fragment);
+            if (merged) setCurrentCV(markUndoableChange(merged));
+          };
+          if (cvScopeText(latest, scope) !== cvScopeText(s.cv, scope)) { holdForConflict(s, "cv", write, success); return "conflict"; }
+          write();
+          return "applied";
+        };
+        setDocStatus("success", tc("reply_review_ready"));
+        offerReview(s, "cv", applyCV, { ...meta, text: tc("reply_review", { provider: via }), changes });
+        return true;
+      }
+
+      // refine-letter
+      const scope = (data.scope ?? s.letterScope ?? { kind: "letter" }) as LetterScope;
+      const changes = (data.changes ?? []) as { before: string; after: string }[];
+      if (changes.length === 0) {
+        setDocStatus("idle", "");
+        onReply(s.id, { ...meta, status: "success", text: tc("reply_no_change") });
+        return true;
+      }
+      const refinedLetter = data.coverLetter as CoverLetterData;
+      const success = t("status_success_refine", { provider: via });
+      setDocStatus("success", tc("reply_review_ready"));
+      offerReview(s, "letter", () => {
+        const latest = latestLetter.current;
+        const patch = scope.kind === "subject" ? { subject: refinedLetter.subject }
+          : scope.kind === "paragraph" ? { paragraph: refinedLetter.paragraphs[scope.index] }
+            : { subject: refinedLetter.subject, paragraphs: refinedLetter.paragraphs };
+        const write = () => {
+          const base = latestLetter.current;
+          const merged = base && mergeLetterPatch(base, scope, patch);
+          if (merged) setCoverLetterData(merged);
+        };
+        if (!latest || letterScopeText(latest, scope) !== letterScopeText(s.letter, scope)) { holdForConflict(s, "letter", write, success); return "conflict"; }
+        write();
+        return "applied";
+      }, { ...meta, text: tc("reply_review", { provider: via }), changes });
       return true;
     } catch (err) {
-      if (isAbortError(err)) {
-        setStatus("idle");
-        setStatusMessage("");
-        setStatusDetails(null);
+      const e = toApiError(err);
+      if (e.code === "cancelled" || controller.signal.aborted) {
+        setDocStatus("cancelled", tOp("cancelled"), tOp("cancelled_detail"));
+        onReply(s.id, { status: "cancelled", text: tOp("cancelled") });
         return false;
       }
-      setStatus("error");
-      const e = err as AIErrorBody;
-      setStatusMessage(e.error || e.message || t("status_error"));
-      setStatusDetails(e.details || null);
-      showErrorToast(e);
-      return false;
-    } finally {
-      abortRef.current = null;
-      setLoadingType(null);
-    }
-  }, [jobDescription, provider, model, apiKey, currentCV, t, tAdapt, setActiveRightTab, setCurrentCV, setStatus, setStatusMessage, setStatusDetails, setLoadingType, ensureKey, showErrorToast, isStale]);
-
-  /** Modification ciblée de la lettre courante. */
-  const handleRefineLetter = useCallback(async (instruction: string): Promise<boolean> => {
-    if (!instruction.trim() || instruction.trim().length < 3) {
-      setStatus("error");
-      setStatusMessage(t("error_refine_empty"));
-      setStatusDetails(null);
-      return false;
-    }
-    if (!coverLetterData) return false;
-    if (!ensureKey()) return false;
-    setStatus("loading");
-    setLoadingType("letter");
-    setActiveRightTab("letter");
-    setStatusMessage(t("status_loading_refine_letter"));
-    setStatusDetails(null);
-    const startId = identityRef.current;
-    const controller = new AbortController();
-    abortRef.current = controller;
-    try {
-      const res = await fetch("/api/refine-cover-letter", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          instruction: instruction.trim(),
-          // La signature (image) ne part jamais vers l'IA.
-          coverLetter: coverLetterData ? { ...coverLetterData, signature: undefined } : coverLetterData,
-          jobDescription: jobDescription.trim() || undefined,
-          provider,
-          model,
-          apiKey,
-          backups: aiBackups(provider),
-        }),
-        signal: controller.signal,
-      });
-      if (!res.ok) {
-        const errData = await res.json();
-        throw errData;
-      }
-      const data = await res.json();
-      if (isStale(startId)) return false;
-      setCoverLetterData(keepLetterExtras(data.coverLetter, coverLetterData));
-      setStatus("success");
-      setStatusMessage(t("status_success_refine", { provider: getModelName(data.model) }));
-      toast.success(tAdapt("toast_refine_success"));
-      return true;
-    } catch (err) {
-      if (isAbortError(err)) {
-        setStatus("idle");
-        setStatusMessage("");
-        setStatusDetails(null);
+      // A late failure for a profile/version the user already left is not reported on the new one.
+      if (identityRef.current !== s.identity) {
+        onReply(s.id, { status: "stale", text: tc("reply_stale") });
+        setDocStatus("idle", "");
         return false;
       }
-      setStatus("error");
-      const e = err as AIErrorBody;
-      setStatusMessage(e.error || e.message || t("status_error"));
-      setStatusDetails(e.details || null);
-      showErrorToast(e);
+      fail(e);
       return false;
     } finally {
-      abortRef.current = null;
+      if (abortRef.current?.controller === controller) abortRef.current = null;
       setLoadingType(null);
+      setPendingId((cur) => (cur === s.id ? null : cur));
     }
-  }, [jobDescription, provider, model, apiKey, coverLetterData, t, tAdapt, setActiveRightTab, setCoverLetterData, setStatus, setStatusMessage, setStatusDetails, setLoadingType, ensureKey, showErrorToast, isStale]);
+  }, [apiKey, locale, selectedTemplate, applyAdaptation, flushPending, onRetry, onOpenKeys, describeError, setCurrentCV, setCoverLetterData, setLoadingType, setDocStatus, onReply, staleFor, holdForConflict, offerReview, t, tOp, tc]);
 
-  return { handleAdaptCV, handleGenerateLetter, handleRefineCV, handleRefineLetter, cancel };
+  return {
+    run,
+    cancel,
+    pendingId,
+    conflict,
+    /** "Keep my edits" / dismiss: the held result is discarded (its reply says so). */
+    dismissConflict: () => (conflict ? conflict.discard() : setConflict(null)),
+  };
 }

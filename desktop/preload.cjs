@@ -2,7 +2,8 @@
 // only sees the small, typed API below — see src/lib/desktop.ts).
 //
 // - window.kompyleDesktop: app info, open the data/logs folder, show an export
-//   in its folder, be told when an export has been saved.
+//   in its folder, be told how an export ended (saved, cancelled, interrupted),
+//   and save pending edits before the window closes.
 // - Theme sync: when the app switches light/dark (next-themes sets the `dark`
 //   class on <html>), the window's title-bar buttons follow its colors.
 
@@ -19,6 +20,25 @@ contextBridge.exposeInMainWorld("kompyleDesktop", {
     ipcRenderer.on("kompyle:download-done", listener);
     return () => ipcRenderer.removeListener("kompyle:download-done", listener);
   },
+  onDownloadFailed: (callback) => {
+    const listener = (_event, download) => callback(download);
+    ipcRenderer.on("kompyle:download-failed", listener);
+    return () => ipcRenderer.removeListener("kompyle:download-failed", listener);
+  },
+  // Edits not saved yet: the window asks the page to save them before closing.
+  setUnsaved: (value) => ipcRenderer.send("kompyle:unsaved", !!value),
+  onSaveRequest: (callback) => {
+    const listener = (_event, request) => {
+      Promise.resolve()
+        .then(() => callback())
+        .then(
+          (saved) => ipcRenderer.send("kompyle:save-reply", { id: request?.id, saved: saved === true }),
+          () => ipcRenderer.send("kompyle:save-reply", { id: request?.id, saved: false }),
+        );
+    };
+    ipcRenderer.on("kompyle:save-request", listener);
+    return () => ipcRenderer.removeListener("kompyle:save-request", listener);
+  },
 });
 
 let last = null;
@@ -30,6 +50,9 @@ function sendTheme() {
 }
 
 window.addEventListener("DOMContentLoaded", () => {
+  // Lets the title bar keep clear of the platform's window buttons
+  // (traffic lights on the left on macOS: see .app-titlebar in globals.css).
+  document.documentElement.dataset.platform = process.platform;
   sendTheme();
   new MutationObserver(sendTheme).observe(document.documentElement, {
     attributes: true,

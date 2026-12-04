@@ -137,7 +137,7 @@ export function AbsoluteBlock({
           key={edge}
           className={cn("absolute z-40 rounded-[2px]", cls)}
           style={{
-            cursor,
+            cursor: `var(--cursor-${cursor}, ${cursor})`,
             backgroundColor: corner ? "#ffffff" : SELECTION_COLOR,
             border: corner ? `1px solid ${SELECTION_COLOR}` : undefined,
           }}

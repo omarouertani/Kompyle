@@ -11,7 +11,6 @@ import {
   Info,
   FilePlus,
   RotateCcw,
-  Grid3x3,
   Bold,
   Italic,
   Underline,
@@ -28,11 +27,7 @@ import {
   Redo2,
   MoreHorizontal,
   Layers,
-  Pin,
-  PinOff,
-  SlidersHorizontal,
 } from "@/components/icons";
-import { useToolbarAutoHide } from "./use-toolbar-autohide";
 import type { BlockTextAlign, CVData, CVTheme, CVFontFamily } from "@/types/cv";
 import { FONT_FAMILIES, ThemePanel, fontKeyFromStack } from "./ThemePanel";
 import { withProfilePhoto } from "@/lib/cv-layout";
@@ -42,7 +37,6 @@ import { ColorDrawer } from "./ColorDrawer";
 import { useCanvasFormat } from "./use-canvas-format";
 import { TextExtrasGroup } from "./TextExtrasGroup";
 
-export type CanvasBackground = "neutral" | "dots" | "grid";
 
 interface CanvasToolbarProps {
   pageCount: number;
@@ -54,14 +48,12 @@ interface CanvasToolbarProps {
   activePageIndex: number;
   zoom: number;
   theme: CVTheme;
-  canvasBg: CanvasBackground;
   onThemeChange: (updates: Partial<CVTheme>, opts?: { reflow?: boolean }) => void;
   onSelectPage: (index: number) => void;
   onAddPage: () => void;
   onZoomChange: (zoom: number) => void;
   onZoomFit: () => void;
   onRealign: () => void;
-  onCanvasBgChange: (bg: CanvasBackground) => void;
   /** Re-stacks blocks (preserving manual positions) after a change that alters
    *  a block's height — e.g. a selection font-size/font-family change — so the
    *  canvas stays overlap-free and matches the PDF, which uses these positions. */
@@ -90,8 +82,12 @@ interface CanvasToolbarProps {
   onDataChange?: (data: CVData) => void;
 }
 
-/** Largeurs (px) de la barre sous lesquelles on compacte / on autorise le retour à la ligne. */
-const TOOLBAR_COMPACT_PX = 1180;
+/** Bar widths (px): below them, groups move into the "More" menu, in a fixed
+ *  order (view controls first, then advanced formatting). Never wraps. */
+const VIEW_INLINE_PX = 1240;
+const ADVANCED_INLINE_PX = 1200;
+/** Below it, Theme / Sections / Insert / Layers show their icon only. */
+const LABELS_PX = 880;
 
 export const ZOOM_MIN = 0.3;
 export const ZOOM_MAX = 2.5;
@@ -112,13 +108,11 @@ export function CanvasToolbar({
   activePageIndex,
   zoom,
   theme,
-  canvasBg,
   onSelectPage,
   onAddPage,
   onZoomChange,
   onZoomFit,
   onRealign,
-  onCanvasBgChange,
   onReflow,
   onThemeChange,
   selectedIds = [],
@@ -136,22 +130,11 @@ export function CanvasToolbar({
   const t = useTranslations("Canvas");
   const fmt = useCanvasFormat();
   const [showColorDrawer, setShowColorDrawer] = useState(false);
-  const toolbarRef = useRef<HTMLDivElement>(null);
-  const autoHide = useToolbarAutoHide(toolbarRef, { hold: showColorDrawer });
   // Couleurs récentes / de marque persistées dans le thème (survivent au
   // rechargement et au changement de navigateur, via cv_data JSONB).
   const recentColors = theme.recentColors ?? [];
   const brandColors = theme.brandColors ?? [];
 
-  const BG_LABELS: Record<CanvasBackground, string> = {
-    neutral: t("bg_neutral"),
-    dots: t("bg_dots"),
-    grid: t("bg_grid"),
-  };
-  const cycleBg = () => {
-    const order: CanvasBackground[] = ["neutral", "dots", "grid"];
-    onCanvasBgChange(order[(order.indexOf(canvasBg) + 1) % order.length]);
-  };
 
   // Police / taille affichées = celles du texte au curseur (sinon le thème).
   const activeFont: CVFontFamily =
@@ -244,7 +227,7 @@ export function CanvasToolbar({
   // passent dans « … » ; au-dessous de NARROW_PX, on autorise le retour à la
   // ligne en dernier recours (écran très étroit).
   const rowRef = useRef<HTMLDivElement>(null);
-  const [rowWidth, setRowWidth] = useState<number>(Infinity);
+  const [rowWidth, setRowWidth] = useState(0);
   useEffect(() => {
     const el = rowRef.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -252,7 +235,69 @@ export function CanvasToolbar({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const compact = rowWidth < TOOLBAR_COMPACT_PX;
+  const compact = rowWidth < VIEW_INLINE_PX;
+  const advancedInMore = rowWidth < ADVANCED_INLINE_PX;
+
+  // Advanced formatting (alignment, lists, extras, headings): inline on a wide
+  // bar, in "More" on a narrow one.
+  const advancedGroups = (
+    <>
+          <Divider />
+          <ToolGroup>
+            <ToolButton
+              title={t("format_align_left")}
+              active={currentAlign === "left"}
+              onClick={() => alignRun("justifyLeft", "left")}
+            >
+              <AlignLeft size={13} />
+            </ToolButton>
+            <ToolButton
+              title={t("format_align_center")}
+              active={currentAlign === "center"}
+              onClick={() => alignRun("justifyCenter", "center")}
+            >
+              <AlignCenter size={13} />
+            </ToolButton>
+            <ToolButton
+              title={t("format_align_right")}
+              active={currentAlign === "right"}
+              onClick={() => alignRun("justifyRight", "right")}
+            >
+              <AlignRight size={13} />
+            </ToolButton>
+            <ToolButton
+              title={t("format_align_justify")}
+              active={currentAlign === "justify"}
+              onClick={() => alignRun("justifyFull", "justify")}
+            >
+              <AlignJustify size={13} />
+            </ToolButton>
+            <ToolButton
+              title={t("format_list_bullet")}
+              onClick={() => { if (fmt.exec("insertUnorderedList")) onReflow?.(); }}
+            >
+              <List size={13} />
+            </ToolButton>
+            <TextExtrasGroup
+              fmt={fmt}
+              applyFmt={applyFmt}
+              onBlockCommand={onBlockCommand}
+              onBlockStyles={onBlockStyles}
+              onReflow={onReflow}
+              ToolButton={ToolButton}
+            />
+          </ToolGroup>
+
+          <ToolGroup>
+            <ToolButton title={t("format_heading_1")} onClick={() => applyHeading(1.6)}>
+              <Heading1 size={13} strokeWidth={2.5} />
+            </ToolButton>
+            <ToolButton title={t("format_heading_2")} onClick={() => applyHeading(1.3)}>
+              <Heading2 size={13} strokeWidth={2.5} />
+            </ToolButton>
+          </ToolGroup>
+    </>
+  );
 
   // Commandes de vue : en ligne sur une barre large, dans le menu « … » sinon.
   const viewGroups = (
@@ -271,15 +316,8 @@ export function CanvasToolbar({
                   sur la page) — plus de bouton corbeille ici. */}
             </ToolGroup>
 
-            {/* Canvas tools : bg + realign */}
+            {/* Canvas tools : realign */}
             <ToolGroup>
-              <ToolButton
-                onClick={cycleBg}
-                title={BG_LABELS[canvasBg]}
-                active={canvasBg !== "neutral"}
-              >
-                <Grid3x3 size={12} />
-              </ToolButton>
               <ToolButton onClick={onRealign} title={t("realign_tooltip")}>
                 <RotateCcw size={12} />
               </ToolButton>
@@ -310,50 +348,16 @@ export function CanvasToolbar({
 
   return (
     <>
+      {/* Format bar: always visible, one line, flat. Commands keep the
+          TipTap selection (buttons never take focus on mousedown). */}
       <div
-        ref={toolbarRef}
         data-canvas-toolbar
         data-tour="canvas-toolbar"
-        className="relative z-30 shrink-0 w-full"
-        onMouseEnter={autoHide.onEnter}
-        onMouseLeave={autoHide.onLeave}
-        onFocus={autoHide.onFocus}
-        onBlur={autoHide.onBlur}
+        role="toolbar"
+        aria-label={t("toolbar_label")}
+        className="relative z-30 w-full shrink-0 border-b border-divider bg-chrome"
       >
-        {/* Bande repliée : signale la barre et l'ouvre au survol / au focus. */}
-        {!autoHide.pinned && (
-          <button
-            type="button"
-            onClick={autoHide.onEnter}
-            aria-expanded={autoHide.expanded}
-            aria-controls="canvas-toolbar-panel"
-            className="group flex h-7 w-full items-center justify-center border-b border-border/45 bg-background/90 backdrop-blur-md focus-visible:outline-none"
-          >
-            <span
-              className={cn(
-                "flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold transition-colors",
-                "border-border bg-card text-foreground/80 shadow-sm group-hover:border-primary/40 group-hover:text-foreground group-focus-visible:ring-2 group-focus-visible:ring-ring",
-                !autoHide.discovered && "toolbar-hint-pulse border-primary/50 text-primary",
-              )}
-            >
-              <SlidersHorizontal size={11} />
-              {t("toolbar_handle")}
-              <span className="font-normal text-muted-foreground">· {t("toolbar_handle_hint")}</span>
-              <ChevronDown size={11} className={cn("transition-transform", autoHide.expanded && "rotate-180")} />
-            </span>
-          </button>
-        )}
-
-        <div
-          id="canvas-toolbar-panel"
-          aria-hidden={!autoHide.expanded}
-          className={cn(
-            "relative w-full border-b border-border/45 bg-background/95 backdrop-blur-md shadow-sm",
-            !autoHide.pinned && "absolute inset-x-0 top-0 shadow-lg transition-[opacity,transform,visibility] duration-150 ease-out",
-            !autoHide.expanded && "invisible pointer-events-none -translate-y-1 opacity-0",
-          )}
-        >
-        <div ref={rowRef} className="@container py-1.5 pl-3 pr-10 flex flex-wrap items-center gap-1.5">
+        <div ref={rowRef} data-narrow={rowWidth < LABELS_PX || undefined} className="flex min-h-10 min-w-0 flex-wrap items-center gap-1 px-3 py-1">
           {/* Thème & dimensions (palettes, couleurs, sidebar, compétences,
               tailles). Compact : police/taille restent inline ci-dessous. */}
           <ToolGroup>
@@ -381,7 +385,7 @@ export function CanvasToolbar({
               aria-pressed={layersOpen}
             >
               <Layers size={10} />
-              <span className="hidden sm:inline">{t("layers")}</span>
+              <span className="toolbar-pill-label">{t("layers")}</span>
             </button>
           )}
 
@@ -469,81 +473,23 @@ export function CanvasToolbar({
             </ToolButton>
           </ToolGroup>
 
-          <ToolGroup>
-            <ToolButton
-              title={t("format_align_left")}
-              active={currentAlign === "left"}
-              onClick={() => alignRun("justifyLeft", "left")}
-            >
-              <AlignLeft size={13} />
-            </ToolButton>
-            <ToolButton
-              title={t("format_align_center")}
-              active={currentAlign === "center"}
-              onClick={() => alignRun("justifyCenter", "center")}
-            >
-              <AlignCenter size={13} />
-            </ToolButton>
-            <ToolButton
-              title={t("format_align_right")}
-              active={currentAlign === "right"}
-              onClick={() => alignRun("justifyRight", "right")}
-            >
-              <AlignRight size={13} />
-            </ToolButton>
-            <ToolButton
-              title={t("format_align_justify")}
-              active={currentAlign === "justify"}
-              onClick={() => alignRun("justifyFull", "justify")}
-            >
-              <AlignJustify size={13} />
-            </ToolButton>
-            <ToolButton
-              title={t("format_list_bullet")}
-              onClick={() => { if (fmt.exec("insertUnorderedList")) onReflow?.(); }}
-            >
-              <List size={13} />
-            </ToolButton>
-            <TextExtrasGroup
-              fmt={fmt}
-              applyFmt={applyFmt}
-              onBlockCommand={onBlockCommand}
-              onBlockStyles={onBlockStyles}
-              onReflow={onReflow}
-              ToolButton={ToolButton}
-            />
-          </ToolGroup>
-
-          <ToolGroup>
-            <ToolButton title={t("format_heading_1")} onClick={() => applyHeading(1.6)}>
-              <Heading1 size={13} strokeWidth={2.5} />
-            </ToolButton>
-            <ToolButton title={t("format_heading_2")} onClick={() => applyHeading(1.3)}>
-              <Heading2 size={13} strokeWidth={2.5} />
-            </ToolButton>
-          </ToolGroup>
+          {!advancedInMore && advancedGroups}
           </>)}
 
           {/* Push the layout/zoom controls to the right edge */}
           {/* Sur une barre étroite, les commandes de vue (pages, fond, zoom, aide)
               passent dans un menu « … » pour garder une seule ligne. */}
-          {compact ? (
-            <MoreMenu title={t("toolbar_more")}>{viewGroups}</MoreMenu>
-          ) : (
-            viewGroups
-          )}
-
-        </div>
-          {/* Épingler : garde la barre ouverte en permanence (coin haut-droit,
-              hors du flux pour ne pas créer une ligne de plus). */}
-          <div className="absolute right-2 top-1.5">
-            <ToolButton
-              title={autoHide.pinned ? t("toolbar_unpin") : t("toolbar_pin")}
-              active={autoHide.pinned}
-              onClick={autoHide.togglePinned}
-            >
-              {autoHide.pinned ? <PinOff size={12} /> : <Pin size={12} />}
-            </ToolButton>
+          {/* View controls on the right; on a narrow bar they move, with the
+              advanced formatting, into "More" (same order every time). */}
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            {compact ? (
+              <MoreMenu title={t("toolbar_more")}>
+                {textTools && advancedInMore && advancedGroups}
+                {viewGroups}
+              </MoreMenu>
+            ) : (
+              viewGroups
+            )}
           </div>
         </div>
       </div>
@@ -570,14 +516,13 @@ function MoreMenu({ title, children }: { title: string; children: React.ReactNod
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(open, () => setOpen(false), ref);
   return (
-    <div ref={ref} className="relative ml-auto shrink-0">
-      <ToolGroup>
-        <ToolButton title={title} active={open} onClick={() => setOpen((o) => !o)}>
-          <MoreHorizontal size={14} />
-        </ToolButton>
-      </ToolGroup>
+    <div ref={ref} className="relative shrink-0">
+      <ToolButton title={title} active={open} expanded={open} onClick={() => setOpen((o) => !o)} className="gap-1 px-2">
+        <MoreHorizontal size={14} />
+        <span className="text-xs">{title}</span>
+      </ToolButton>
       {open && (
-        <div className="absolute right-0 top-8 z-40 popover-surface motion-pop p-2 flex flex-wrap items-center gap-2 w-max max-w-[min(100cqw,420px)]">
+        <div role="group" aria-label={title} className="absolute right-0 top-9 z-40 popover-surface p-2 flex w-max max-w-[min(420px,calc(100vw-2rem))] max-h-[55dvh] overflow-auto flex-col items-start gap-2 [&>[data-tool-group]]:border-l-0 [&>[data-tool-group]]:pl-0 [&_[data-divider]]:hidden">
           {children}
         </div>
       )}
@@ -586,12 +531,12 @@ function MoreMenu({ title, children }: { title: string; children: React.ReactNod
 }
 
 function Divider() {
-  return <div className="w-px h-4 bg-border/60 mx-0.5 shrink-0" />;
+  return <div data-divider aria-hidden className="mx-1 h-4 w-px shrink-0 bg-divider" />;
 }
 
 function ToolGroup({ children, wrap }: { children: React.ReactNode; wrap?: boolean }) {
   return (
-    <div className={cn("flex items-center gap-px bg-card p-0.5 rounded-md border border-border shadow-sm", wrap ? "max-w-full flex-wrap" : "h-7 shrink-0")}>
+    <div data-tool-group className={cn("flex items-center gap-px border-l border-divider pl-1 first:border-l-0 first:pl-0", wrap ? "max-w-full flex-wrap" : "h-7 shrink-0")}>
       {children}
     </div>
   );
@@ -605,9 +550,11 @@ interface ToolButtonProps {
   disabled?: boolean;
   title?: string;
   className?: string;
+  /** For a button that opens a menu. */
+  expanded?: boolean;
 }
 
-function ToolButton({ children, onClick, active, destructive, disabled, title, className }: ToolButtonProps) {
+function ToolButton({ children, onClick, active, destructive, disabled, title, className, expanded }: ToolButtonProps) {
   return (
     <button
       type="button"
@@ -619,11 +566,13 @@ function ToolButton({ children, onClick, active, destructive, disabled, title, c
       onMouseDown={(e) => e.preventDefault()}
       title={title}
       aria-label={title}
+      aria-pressed={expanded === undefined && active !== undefined ? active : undefined}
+      aria-expanded={expanded}
       className={cn(
-        "h-6 min-w-[24px] px-1 flex items-center justify-center rounded transition-colors text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "h-7 min-w-7 px-1 flex items-center justify-center rounded transition-colors text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         "disabled:opacity-35 disabled:pointer-events-none",
         active
-          ? "bg-card text-primary shadow-sm ring-1 ring-primary/20"
+          ? "bg-selected text-foreground"
           : destructive
             ? "text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
             : "text-foreground/80 hover:bg-muted hover:text-foreground",

@@ -3,9 +3,11 @@
 // Any change here must be reflected in cv_data.json and the system prompt.
 
 import type { PageSizeId } from "@/lib/page-size";
-import type { ProviderFailure } from "@/lib/ai-orchestrator";
+import type { ApiErrorCode, SafeFailure } from "@/lib/api-error";
 import type { AIContextualMatch, HybridATSAnalysis } from "@/lib/ats/types";
 import type { AdaptationConstraints } from "@/lib/ats/adaptation-guard";
+import type { ClaimFix, ExperienceSummaryDTO } from "@/lib/experience-evidence";
+import type { CVScope, LetterScope } from "@/lib/ai-scope";
 
 export interface PersonalInfo {
   name: string;
@@ -229,20 +231,38 @@ export interface CVData {
 // Groq, OpenRouter (`:free`), NVIDIA NIM. Payants : Anthropic, OpenAI.
 export type AIProvider = "google" | "groq" | "openrouter" | "nvidia" | "anthropic" | "openai";
 
+/** Which provider/model answered, next to the one the user selected (after fallback). */
+export interface AIModelTrace {
+  provider: AIProvider;
+  /** Model that actually answered (after any fallback). */
+  model: string;
+  requestedProvider: string;
+  requestedModel: string | null;
+  fellBack: boolean;
+}
+
+/** What the output guards corrected (shown behind an optional disclosure). */
+export interface AIGuardReport {
+  figures: number;
+  skills: number;
+  durations: ClaimFix[];
+}
+
 export interface AdaptCVRequest {
   jobDescription: string;
   cvData: CVData;
+  /** Optional preference combined with the posting (emphasis only, never a fact source). */
+  instruction?: string;
   provider?: AIProvider;
   model?: string;
   /** Clé API du provider, saisie par l'utilisateur (BYOK). Jamais loggée. */
   apiKey?: string;
 }
 
-export interface AdaptCVResponse {
+export interface AdaptCVResponse extends AIModelTrace {
   adaptedCV: CVData;
-  provider: AIProvider;
-  /** Modèle OpenRouter qui a effectivement répondu (après fallback éventuel). */
-  model: string;
+  guard: AIGuardReport;
+  experience: ExperienceSummaryDTO;
 }
 
 export interface AdaptCVErrorResponse {
@@ -262,17 +282,28 @@ export interface RefineCVRequest {
   /** Clé API du provider, saisie par l'utilisateur (BYOK). Jamais loggée. */
   apiKey?: string;
   atsAdaptation?: AdaptationConstraints;
+  /** What may change (enforced by the server). Default: the whole CV. */
+  scope?: CVScope;
 }
 
-export interface RefineCVResponse {
+export interface RefineCVResponse extends AIModelTrace {
+  /** The source CV with ONLY the authorized changes applied. */
   refinedCV: CVData;
-  provider: AIProvider;
-  model: string;
+  scope: CVScope;
+  /** Set when the AI needs one fact from the candidate: nothing was changed. */
+  question?: string;
+  /** Readable before/after of the scope (empty when nothing changed). */
+  changes: { before: string; after: string }[];
+  guard: AIGuardReport;
+  experience: ExperienceSummaryDTO;
 }
 
 export interface RefineCoverLetterRequest {
   instruction: string;
   coverLetter: CoverLetterData;
+  /** Selected CV version: the factual grounding of the letter. */
+  cvData?: CVData;
+  scope?: LetterScope;
   jobDescription?: string;
   provider?: AIProvider;
   model?: string;
@@ -280,10 +311,13 @@ export interface RefineCoverLetterRequest {
   apiKey?: string;
 }
 
-export interface RefineCoverLetterResponse {
+export interface RefineCoverLetterResponse extends AIModelTrace {
   coverLetter: CoverLetterData;
-  provider: AIProvider;
-  model: string;
+  scope: LetterScope;
+  question?: string;
+  changes: { before: string; after: string }[];
+  guard: AIGuardReport;
+  experience: ExperienceSummaryDTO | null;
 }
 
 // ─── Cover Letter Types ─────────────────────────────────────────────────────
@@ -309,16 +343,18 @@ export type CoverLetterTemplateId = "classic" | "modern" | "folio";
 export interface GenerateCoverLetterRequest {
   jobDescription: string;
   cvData: CVData;
+  /** Optional preference (emphasis, tone), never a fact source. */
+  instruction?: string;
   provider?: AIProvider;
   model?: string;
   /** Clé API du provider, saisie par l'utilisateur (BYOK). Jamais loggée. */
   apiKey?: string;
 }
 
-export interface GenerateCoverLetterResponse {
+export interface GenerateCoverLetterResponse extends AIModelTrace {
   coverLetter: CoverLetterData;
-  provider: AIProvider;
-  model: string;
+  guard: AIGuardReport;
+  experience: ExperienceSummaryDTO;
 }
 
 // ─── ATS Checker ────────────────────────────────────────────────────────────
@@ -373,9 +409,15 @@ export interface ATSCheckRequest {
 
 /** Why the AI engine produced no report, when the deterministic one did. */
 export interface ATSEngineError {
+  /** Legacy field: the code. */
   error: string;
+  /** Normalized code (`api-error.ts`): a provider reason, `invalid_output` or `ai_failed`. */
+  code?: ApiErrorCode;
+  provider?: AIProvider;
+  model?: string;
+  retryAfterSeconds?: number;
   details?: string | string[];
-  failures?: ProviderFailure[];
+  failures?: SafeFailure[];
 }
 
 export interface ATSCheckResponse {

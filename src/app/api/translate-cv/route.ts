@@ -1,8 +1,10 @@
 import { NextRequest } from "next/server";
 import type { AIProvider, CVLang } from "@/types/cv";
 import { extractAndValidate } from "@/utils/ai-helpers";
-import { callWithFallback, AllProvidersFailedError, providerForModel, readBackups } from "@/lib/ai-orchestrator";
+import { callWithFallback, providerForModel, readBackups } from "@/lib/ai-orchestrator";
 import { checkRateLimit } from "@/lib/rate-limiter";
+import { aiFailureResponse, apiError, internalErrorResponse, rateLimitedResponse } from "@/lib/api-response";
+import type { ApiErrorCode } from "@/lib/api-error";
 import { isKnownProvider } from "@/lib/ai-models";
 import { isCVLang } from "@/lib/cv-i18n";
 import { importedCvSchema, normalizeImportedCV, type ImportedCV } from "@/lib/cv-import/schema";
@@ -45,8 +47,7 @@ function systemPrompt(target: CVLang): string {
 6. Output ONLY one raw JSON object (no markdown, no comments) with exactly the same keys and shape as the input.`;
 }
 
-const errorResponse = (status: number, code: string, headers?: HeadersInit) =>
-  Response.json({ error: code, code }, { status, headers });
+const errorResponse = (status: number, code: ApiErrorCode) => apiError(code, status);
 
 /** Ré-impose sur la traduction ce qui ne doit jamais changer (coordonnées, ids). */
 function reimpose(original: ImportedCV, translated: ImportedCV, target: CVLang): ImportedCV {
@@ -79,7 +80,7 @@ export async function POST(request: NextRequest) {
     const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
     const rateCheck = checkRateLimit(ip);
     if (!rateCheck.allowed) {
-      return errorResponse(429, "rate_limited", { "Retry-After": String(Math.ceil((rateCheck.retryAfterMs ?? 60000) / 1000)) });
+      return rateLimitedResponse(rateCheck.retryAfterMs);
     }
 
     const rawBody = await request.text();
@@ -117,12 +118,7 @@ export async function POST(request: NextRequest) {
     try {
       result = await callWithFallback(systemPrompt(body.target), userPrompt, { provider, model, apiKey, backups, temperature: 0.2 });
     } catch (err) {
-      if (err instanceof AllProvidersFailedError) {
-        console.error("translate-cv: all AI models failed", err.failures.map((f) => f.reason));
-        return Response.json({ error: "ai_failed", code: "ai_failed", failures: err.failures }, { status: 502 });
-      }
-      console.error("translate-cv: AI call failed");
-      return errorResponse(502, "ai_failed");
+      return aiFailureResponse(err, "translate-cv");
     }
 
     const validation = extractAndValidate(result.text, importedCvSchema);
@@ -134,8 +130,7 @@ export async function POST(request: NextRequest) {
     const translated = reimpose(body.cv, normalizeImportedCV(validation.data), body.target);
     const response: TranslateCVResponse = { cv: translated, provider, model: result.model };
     return Response.json(response);
-  } catch {
-    console.error("translate-cv: unexpected error");
-    return errorResponse(500, "invalid_request");
+  } catch (error) {
+    return internalErrorResponse(error, "translate-cv");
   }
 }

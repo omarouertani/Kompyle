@@ -117,10 +117,13 @@ Your profiles are kept (they live in the `pgdata` volume). After the update, a s
 ## Features
 
 ### AI assistant (bring your own key)
-- **One AI panel, built like a chat**: paste a job offer and click **Adapt CV** to get a new version of your CV tailored to it (keywords, summary, achievements), or **Create Letter** for the cover letter. Each request and answer appears in the conversation, with quick actions: *View the CV*, *Check the ATS*, *Write the letter*.
-- **Refine in one sentence**: after a result, ask for changes ("shorten the summary", "highlight React") or click a **suggestion**. Changes apply to the version shown, without creating a copy.
+- **The Assistant, docked on demand**: open it from **Assistant** in the title bar (<kbd>Ctrl</kbd>+<kbd>\</kbd>); it docks on the right of the document and starts closed on a fresh install. Your conversation and draft are kept when you close it. The Assistant acts on the **open document**, and its button says what will happen: **Adapt this CV** or **Update summary** on the CV tab, **Draft letter** or **Revise paragraph** on the Letter tab, **Analyze this CV** on the ATS tab. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> (<kbd>⌘</kbd>+<kbd>Enter</kbd> on macOS) sends; <kbd>Enter</kbd> adds a new line. Drafts are kept per profile, version and document. Each request and answer appears in the conversation, with quick actions: *View the CV*, *Check the ATS*, *Write the letter*.
+- **Adapt to a job posting or edit one section**: on any CV, choose **Edit a section** and a scope (summary, skills, projects, one experience, a custom section, or the whole CV) — no job posting needed. A canvas selection preselects the scope. On the letter: subject, one paragraph or the whole letter. The server only changes that scope (validated patch merged by stable id) and you review **Before / After** before **Apply** or **Discard**. Suggestions fill the field; they never send.
+- **See exactly what was sent**: the composer shows the target document, profile and version, scope and whether the job posting is attached, with an expandable *Content to send*. Each request keeps an immutable *What was sent* (full instruction, full job posting, sanitized content) and the model that actually answered after any fallback. API keys are never shown or logged.
 - **Compare** an adapted CV with the original and switch between versions; each job offer gets its own version.
-- **Guardrails**: emails, phone numbers, dates, locations and skill levels are locked and re-imposed after the AI answers, and **the number of years of experience written in your CV can never be changed** by the AI.
+- **Guardrails**: emails, phone numbers, dates, locations and skill levels are locked and re-imposed after the AI answers, and experience durations are checked against your dates (see below). Figures, skills and durations that your CV does not support are removed and reported in the answer's details.
+- **Experience counted to the month**: one shared calculation (`src/lib/experience-evidence.ts`) counts inclusive months from your dated roles, merges overlaps and excludes gaps, as of an explicit month; an ongoing role needs an explicit *Present*. Year-only, ambiguous or missing dates make the total a range, never a rounded-up number, and *no evidence* is never shown as *0 years*. A duration stated in your CV is kept only when the dates support it or cannot contradict it; otherwise the discrepancy is shown. All AI routes and the ATS use this policy.
+- **Grounded writing**: requirements are mapped to direct, transferable, missing or unknown evidence in your CV (mandatory vs preferred). An instruction or an earlier AI draft is never treated as proof; "quantify my impact" uses an existing metric or asks one focused question.
 - **Robust with free models**: partial answers are completed from your CV instead of failing, prompts are compact enough for small free quotas, and every AI call has a timeout (90 s) with automatic fallback to another model of the same provider. A model that just failed (retired, rate-limited, down) is tried last for a while. If you save several free keys, you can **opt in** to retrying with your other free providers when the chosen one fails (never a paid provider).
 
 ### Edit everything on the page
@@ -131,9 +134,9 @@ Your profiles are kept (they live in the `pgdata` volume). After the update, a s
 - **Languages and contact fields** are edited on the canvas too (add a language, portfolio or date of birth).
 - **Rich text** (Tiptap): bold, italic, underline, lists, links, alignment, fonts and sizes, highlight, line and letter spacing.
 - **Theme panel**: palettes, colors, fonts, sizes, spacing, skill style (text, tags, 1–5 bars), photo frame and an optional separator between experiences (line, dashed, dotted, accent bar or double line; visual only, ignored by ATS parsers).
-- **Compact, collapsible toolbar**: it folds into an *Editing tools* strip to leave room for the CV, opens when you hover it (or reach it with the keyboard), stays open while one of its menus is open, and can be **pinned** to keep it visible.
+- **Always-visible format bar**: one flat line above the page; formatting keeps your text selection. On a narrow window, alignment, lists, headings and the view controls (pages, background, zoom) move into **More**, always in the same order.
 - **Cover letter designs** include Correspondance, Tribune and Folio, built from one shared layout (`src/lib/letter-layout.ts`), so the editable page and the PDF are identical; a marker shows where page 2 starts.
-- **Three single-column templates**: Sillage for general applications, Aurore for early careers, and Atlas for experienced candidates. Multi-page PDF downloads show the actual page count and let you return to editing before saving. Supports **A4 or US Letter**, multi-page layout, **undo / redo**.
+- **Three single-column templates**: Sillage for general applications, Aurore for early careers, and Atlas for experienced candidates. Multi-page PDF downloads show the actual page count and let you return to editing before saving. Multi-page layout, **undo / redo**.
 
 ### Bilingual CV (French / English)
 - The interface **and** the CV follow the language you pick. Section titles and labels printed in the CV ("Experience" / "Expériences professionnelles"…) come from translation files, in the **CV's own language**; your own renamed titles are kept.
@@ -143,21 +146,22 @@ Your profiles are kept (they live in the `pgdata` volume). After the update, a s
 
 ### Import your existing CV
 - Drop a **PDF** (with text), **DOCX** or **TXT** file, or paste the text.
-- The text is extracted **in your browser**; it is only sent to the AI provider you selected, which structures it. The result is validated (Zod) and shown on a **review screen** before it replaces the sample data. You can cancel at any time, and a replacement can be undone with <kbd>Ctrl</kbd>+<kbd>Z</kbd>.
+- Import opens **inside the window** with its real steps (choose, confirm, analyze, review). A missing API key takes you to Settings and back without losing the file. The text is extracted **in your browser**; it is only sent to the AI provider you selected, which structures it. The result is validated (Zod) and shown on a **review screen** before it replaces the sample data. You can cancel at any time, and a replacement can be undone with <kbd>Ctrl</kbd>+<kbd>Z</kbd>.
 - **Accurate extraction**: two-column PDFs are read column by column (no mixed lines), the URLs behind clickable links (LinkedIn, GitHub, portfolio) are kept, contact details the AI missed are recovered from the text, sections such as *Languages*, *Certifications* or *Interests* are placed in the template's own sections, and if lines of your CV are missing from the result, the AI is asked once more to place them.
 - If the analysis fails, you can retry with another provider you have a key for, in one click.
 - Scanned PDFs (images) have no text: export them to DOCX, or paste the text.
 
 ### Cover letter
-- Generated from the job offer and your CV, then **edited directly on its page**: recipient, date, subject, paragraphs (add / remove), sign-off.
+- Generated from the job offer and the **selected CV** (also when you revise it: only the subject or paragraph you chose changes; recipient, sign-off and signature are kept), then **edited directly on its page**: recipient, date, subject, paragraphs (add / remove), sign-off.
 - **Correspondance**, **Tribune** or **Folio** layout, your **signature** image, and the colors and font of your CV.
 - Export as **PDF**, **DOCX** (editable, signature included, generated in your browser) or **TXT** (to paste into an application form).
 
 ### ATS checker
-- **Two engines, reconciled.** The deterministic engine uses [`@pranavraut033/ats-checker`](https://github.com/Pranavraut033/ats-checker) and French and English rules to check skills, years of experience, degree level and field of study, language proficiency and certifications. The AI audit adds contextual matches, personalised advice and priority suggestions for requirements whose wording the rules leave ambiguous. Priority suggestions need a quote from the posting.
+- **Two engines, reconciled.** The deterministic engine uses [`@pranavraut033/ats-checker`](https://github.com/Pranavraut033/ats-checker) and French and English rules to check skills, years of experience, degree level and field of study, language proficiency and certifications. Experience requirements (overall and per skill, e.g. *3+ years with Node.js*) are compared in months against your dated roles, citing the posting line and the CV evidence, and *insufficient evidence* is distinguished from a real shortfall. The AI audit adds contextual matches, personalised advice and priority suggestions for requirements whose wording the rules leave ambiguous. Priority suggestions need a quote from the posting.
 - **Evidence for everything**: each requirement shows its status (*matched*, *partial*, *contextual*, *missing*, *unverified*), its importance (*critical*, *important*, *optional*, read from the posting), the exact excerpt of your CV and the line of the posting. An AI claim counts only if its quote is found in your CV; otherwise it is shown as *unverified*.
 - **Separate, explained scores**: hybrid, deterministic, AI contextual, requirement coverage, keyword coverage and ATS readability, with the calculation shown. Weights live in one file (`src/lib/ats/config.ts`); missing critical requirements cap the score and the AI can never lift it far above the evidence.
 - **Works without an API key**: the deterministic analysis runs on its own, and a failed AI call still returns it, marked as partial.
+- **Runs in its view**: paste the posting, pick the model and click **Run audit** next to the report. A new audit keeps the previous report on screen, labelled as previous, until it finishes; errors and retry appear in place.
 - **Prioritised recommendations** and **Adapt this CV**. Mark each gap you can confirm with *I have it* and use the instructions field to supply details. The server checks the edited CV for unsupported skills and additions matching unconfirmed gaps before applying it.
 - **Results stay available** when you switch tabs. Changing the selected CV version clears the audit.
 
@@ -170,16 +174,20 @@ Your profiles are kept (they live in the `pgdata` volume). After the update, a s
 - Keep several CVs (each in French and English), each with its own cover letter and one adapted version per job offer, saved automatically in PostgreSQL.
 
 ### Desktop-first workspace
-- **One title bar**: the header is the window's title bar in the desktop app (drag it, double-click to maximize). It shows the logo (hover it: "ompyle" slides out of the K), the **active CV** with a switcher, the save state, the CV language, help and **Settings**.
-- **Settings** (gear or <kbd>Ctrl</kbd>+<kbd>,</kbd>): language and theme (light, dark, system), AI keys, CV profiles (create, rename, delete, import), data and logs folders (desktop app), keyboard shortcuts, version and updates. The left panel is dedicated to the AI assistant.
-- **Keyboard shortcuts**: <kbd>Ctrl</kbd>+<kbd>S</kbd> save, <kbd>Ctrl</kbd>+<kbd>O</kbd> import, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> export, <kbd>Ctrl</kbd>+<kbd></kbd> AI panel, <kbd>F1</kbd> guided tour ([`src/lib/shortcuts.ts`](src/lib/shortcuts.ts)).
+
+In compact windows the assistant uses the whole workspace. Close it to return to the document. Wider windows show the assistant beside the editor. Compact windows stack document comparisons vertically. Canvas zoom fits the available panel width. On a mouse or trackpad, compact pointers distinguish text editing, selection, dragging, panning and directional resizing.
+
+- **One title bar**: the header is the window's title bar in the desktop app (drag it, double-click to maximize). It groups the **active CV** with a switcher and the save state, the **CV · Letter · ATS** views, the **Assistant** toggle, the language, help and **Settings**. Below it, one command row per document (mode, template, version, status, **Export**) and the format bar; the page sits on a matte workspace.
+- **Truthful status**: an AI action shows a small status next to the document (running, done, failed, cancelled), with no timer or invented progress. Cancelling stops waiting; a late answer is ignored. If you edit the document while the AI works, the result is held until you choose **Apply anyway** or **Keep my edits**.
+- **Settings** (gear or <kbd>Ctrl</kbd>+<kbd>,</kbd>): language and theme (light, dark, system), AI keys, CV profiles (create, rename, delete, import), data and logs folders (desktop app), keyboard shortcuts, version and updates. Settings opens inside the window; **Back** (or <kbd>Esc</kbd>) returns to the document where you left it.
+- **Keyboard shortcuts**: <kbd>Ctrl</kbd>+<kbd>S</kbd> save, <kbd>Ctrl</kbd>+<kbd>O</kbd> import, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> export, <kbd>Ctrl</kbd>+<kbd>\</kbd> Assistant, <kbd>F1</kbd> guided tour ([`src/lib/shortcuts.ts`](src/lib/shortcuts.ts)).
 - **Drop a PDF or Word file anywhere** on the window to import it. In the desktop app, an export offers **Show in folder**, the window remembers its size and position, and text fields have a Cut / Copy / Paste menu.
 
 ### Guided tour and updates
 - A **guided tour** introduces the whole app on the first visit; replay it anytime with the **?** button in the header.
 - Self-hosted instances show an **"Update available"** badge with the release notes and the command to run (see [Updating](#updating)). After an update, a short **"What's new"** tour shows only the new features.
-- **Light and dark** themes (the [tweakcn](https://tweakcn.com/) *Claude* palette); menus, dialogs, scrollbars and the canvas selection follow the app theme, and every menu closes when you click elsewhere or press <kbd>Esc</kbd>.
-- A consistent interface: underlined tabs, segmented switches, outlined actions, and **animated icons** ([lucide-animated](https://lucide-animated.com/)) that move when you hover their button.
+- **Light and dark** themes built on semantic tokens (chrome, workspace, panel, elevated, divider, selected, focus in `src/app/globals.css`); menus, dialogs, scrollbars and the canvas selection follow the app theme, and every menu closes when you click elsewhere or press <kbd>Esc</kbd>.
+- A warm ivory / charcoal palette with one terracotta accent, flat surfaces (no blur or glow), and **animated icons** ([lucide-animated](https://lucide-animated.com/)) that move when you hover their button.
 
 ---
 
@@ -261,7 +269,7 @@ The Electron shell lives in [`desktop/`](desktop/) (its own `package.json`). It 
 
 The [desktop artwork](desktop/build/) includes a vector icon, a 1024 px PNG for Electron, macOS and Linux, and a multi-size ICO for Windows. A monochrome wordmark is included for single-colour use. The launch screen and the Windows installer animate the K mark and the wordmark straight from `desktop/build/logo.svg` ([`desktop/scripts/brand.cjs`](desktop/scripts/brand.cjs)): replace the logo and run `npm --prefix desktop run ui`.
 
-**Windows installer.** `Kompyle-Setup-<version>.exe` is a custom installer ([`desktop/installer/`](desktop/installer/), C# on .NET Framework 4.8 with a WebView2 interface from [`desktop/ui/setup.template.html`](desktop/ui/setup.template.html)). It runs the electron-builder NSIS installer silently, so the uninstaller, the Start menu shortcut and the Apps entry stay standard. Without the WebView2 runtime it falls back to the classic NSIS installer. Its animated background is [GradientASCII](https://reactbits.dev) from React Bits, ported to plain JavaScript in [`desktop/ui/gradient-ascii.js`](desktop/ui/gradient-ascii.js); that file stays under the React Bits license (MIT + Commons Clause), not Kompyle's MIT license. Building it needs the [.NET SDK](https://dotnet.microsoft.com/download) 8 or later.
+**Windows installer.** `Kompyle-Setup-<version>.exe` is a custom installer ([`desktop/installer/`](desktop/installer/), C# on .NET Framework 4.8 with a WebView2 interface from [`desktop/ui/setup.template.html`](desktop/ui/setup.template.html)). It runs the electron-builder NSIS installer silently, so the uninstaller, the Start menu shortcut and the Apps entry stay standard. Without the WebView2 runtime it falls back to the classic NSIS installer. The default install is one click (per-user, no administrator rights); **Installation options** holds the folder, the desktop shortcut and the app language. Updates and repairs keep the existing folder, scope, shortcut and app language unless you change them. If WebView2 cannot start, or the custom window fails before it appears, Setup falls back to the classic NSIS installer before anything is installed. Preview every screen without the host by opening `desktop/installer/ui/setup.html` in a browser (query parameters are listed at the end of [`desktop/ui/setup.template.html`](desktop/ui/setup.template.html)). Building it needs the [.NET SDK](https://dotnet.microsoft.com/download) 8 or later.
 
 The installer opens in English and can switch to French. It also sets the app language and, on its last step (**Get started**), where the app opens: import a CV, add an AI key or take the guided tour. The installer and desktop-shell texts live in [`desktop/locales/`](desktop/locales/) (`en.json`, `fr.json`, same keys, checked by `npm --prefix desktop run ui`); the languages and start actions in [`desktop/launch-options.json`](desktop/launch-options.json). The app receives them as `--start=<id>` and `?start=<id>` ([`src/lib/launch-intent.ts`](src/lib/launch-intent.ts)).
 
@@ -288,6 +296,7 @@ Pushing a `v*` tag starts the [`Desktop app`](.github/workflows/desktop.yml) wor
 | `npm run release:notes -- <version>` | Generate bilingual GitHub release notes from `release.json` |
 | `npm run ats:check` | Verify PDF and Word text extraction for all three templates in French and English |
 | `npm run ats:hybrid-check` | Verify ATS matching, posting priorities, language levels, degree fields, scoring, engine failures, and the CV adaptation safeguards (simulated AI, no network) |
+| `npm run experience:check` | Verify the month-based experience calculation (overlaps, gaps, Present, imprecise dates, stated vs dated claims) and its guards on CV and letter text |
 | `npm run facts:check` | Verify the anti-hallucination guards: invented figures and unsupported skills never reach the adapted CV or the cover letter |
 | `npm run letter:check` | Verify the cover letter PDF, DOCX and TXT exports for the three layouts |
 | `npm run import:check` | Verify CV import without AI: two-column PDF reading, link URLs, contact recovery, section mapping, missing-line detection |
@@ -332,25 +341,28 @@ There is no variable for the other AI providers: their keys are entered in the a
 ```
 src/
 ├─ app/
-│  ├─ [locale]/            Pages (English / French) — the workspace
+│  ├─ [locale]/            Pages (English / French) — the workspace: title bar, document
+│  │                       views, Assistant dock, Import and Settings views
 │  └─ api/                 Route handlers: adapt-cv, refine-cv, import-cv, translate-cv,
 │                          ats-check, generate-cover-letter, refine-cover-letter,
 │                          cv-profiles, render-pdf, render-docx, update-check
 ├─ components/
 │  ├─ cv/                  Canvas editor, templates (PDF), import, ATS, cover letter editor
-│  ├─ ai-elements/         Chat building blocks of the AI panel (conversation, message, suggestion)
+│  ├─ ai-elements/         Chat building blocks of the Assistant (conversation, message, suggestion)
 │  ├─ ai/                  Model picker
 │  ├─ icons/               App icons: lucide-animated components + generated index (one import point)
 │  ├─ OnboardingTour.tsx   Guided tour and "What's new" tour (Driver.js)
 │  ├─ UpdateNotice.tsx     "Update available" badge
-│  ├─ Header.tsx           Header = title bar of the desktop app (logo, CV switcher, save, Settings)
-│  ├─ settings/            Settings window (general, AI keys, profiles, data, shortcuts, about)
+│  ├─ Header.tsx           Title bar of the desktop app (CV switcher, save, CV · Letter · ATS,
+│  │                       Assistant, Settings)
+│  ├─ settings/            Settings view (general, AI keys, profiles, data, shortcuts, about)
 │  ├─ brand/               Animated logo (paths generated from public/logo.svg)
-│  └─ ui/                  shadcn/ui primitives
+│  └─ ui/                  shadcn/ui primitives and the operation status (operation-status.tsx)
 ├─ lib/                    Layout engine, AI providers and orchestration, CV import,
-│                          CV language (cv-i18n), experience-years guard, releases,
+│                          CV language (cv-i18n), experience evidence (months), AI scopes, releases,
 │                          skill levels, DOCX export, database access, desktop bridge
-│                          (desktop.ts), keyboard shortcuts, launch intents
+│                          (desktop.ts), keyboard shortcuts, launch intents, document
+│                          revisions (guard against overwriting edits made during an AI call)
 │  └─ ats/                 Hybrid ATS engine: deterministic engine, posting parser,
 │                          matching, scoring, AI reconciliation, adaptation context and safeguards
 ├─ schemas/                Zod schemas for CV, cover letter and ATS results
