@@ -1,7 +1,7 @@
 <div align="center">
   <img src="public/logo.svg" alt="Kompyle" height="56">
 
-  <p><b>Edit your CV on the page, tailor it to each job offer, and export it as a clean PDF. Free, open source, and your data stays with you.</b></p>
+  <p><b>Edit your CV, tailor it to each job offer, and track your applications. Free, open source, and your data stays with you.</b></p>
 
   <p>
     <a href="https://github.com/omarouertani/Kompyle/releases/latest"><b>⬇&nbsp;Download Kompyle</b></a>
@@ -21,18 +21,12 @@
 </div>
 
 <p align="center">
-  <img src="docs/screenshots/editor-overview.png" alt="Kompyle with the fictional sample CV of Jane Doe open on the page, the CV, Letter and ATS views in the title bar, and the Export button above the page" width="900">
+  <img src="docs/screenshots/editor-overview.png" alt="Kompyle showing Jane Doe’s fictional CV and the CV, Cover letter, ATS check and Applications tabs" width="900">
 </p>
 
-## What you can do with Kompyle
+Start with the fictional Jane Doe CV, or import your own PDF, Word or text file using your AI provider. Edit on the page, check your CV against a job posting, and export your CV and cover letter as PDF, Word or text. Keep each posting, follow-up and exact copy of the files you sent together in [Applications](docs/user-guide.md#track-your-applications).
 
-- **Start from the CV you already have.** Import a PDF, Word or text file. Kompyle lays it out on an editable page and keeps a French and an English version. A fictional sample CV (Jane Doe) is ready if you want to try first.
-- **Edit directly on the page.** Click any text to change it, drag blocks, add or remove entries, and switch between three templates. What you see is what the PDF will look like.
-- **Tailor it to a job offer.** Paste the posting and let the Assistant adapt your CV or draft a cover letter. You review every change before it is applied, and it never invents experience you don't have.
-- **Check it against the offer.** The ATS check shows which requirements your CV covers, with the evidence for each one. It works without an AI key; adding one gives a deeper analysis.
-- **Export.** Download a PDF ready to send, a Word file, or plain text for application forms.
-
-The app speaks **English and French**. AI features are **optional**: you bring a key from the provider you choose (several have free tiers), and everything else works without one.
+Kompyle is available in **English and French**. Editing, exports, application tracking and the local ATS audit work without an AI key.
 
 ## Get started
 
@@ -64,7 +58,7 @@ Details: [Privacy in the user guide](docs/user-guide.md#privacy). To report a vu
 
 | Guide | For |
 | --- | --- |
-| [User guide](docs/user-guide.md) | Importing, editing, the Assistant, the ATS check, cover letters, export, AI providers |
+| [User guide](docs/user-guide.md) | CVs, cover letters, ATS audits, application tracking and AI settings |
 | [Installation and updates](docs/install.md) | Desktop installers, updates, Docker self-hosting, configuration, troubleshooting |
 | [Developer guide](docs/development.md) | Running from source, the desktop app, project structure, scripts, architecture |
 | [Contributing](CONTRIBUTING.md) | Reporting bugs, proposing changes, your first pull request |

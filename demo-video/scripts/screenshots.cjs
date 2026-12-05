@@ -1,157 +1,180 @@
 'use strict';
-/**
- * Refreshes the README screenshots (docs/screenshots) from the isolated demo
- * instance: fictional Jane Doe data only, scripted AI answers (lib/ai-mock.cjs).
- *
- *   node scripts/screenshots.cjs
- */
+
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const { chromium } = require('playwright');
-const { execFileSync } = require('child_process');
-const fs = require('fs');
-const path = require('path');
 const { BASE_URL, newAppContext, polish } = require('./lib/app.cjs');
-const { installAiMock } = require('./lib/ai-mock.cjs');
 
-const REPO = path.join(__dirname, '..', '..');
-const DEST = path.join(REPO, 'docs', 'screenshots');
-const TMP = path.join(__dirname, '..', 'out', 'screens');
-const VIEW = { width: 1920, height: 1080 };
-const offer = fs.readFileSync(path.join(__dirname, '..', 'data', 'job-offer.txt'), 'utf8');
-const release = JSON.parse(fs.readFileSync(path.join(REPO, 'release.json'), 'utf8'));
+const DEST = path.join(__dirname, '..', '..', 'docs', 'screenshots');
+const OFFER = fs.readFileSync(path.join(__dirname, '..', 'data', 'job-offer.txt'), 'utf8');
+const VIEWPORT = { width: 1440, height: 900 };
+const EDITOR_BASE_URL = process.env.EDITOR_BASE_URL || BASE_URL;
 
-fs.mkdirSync(TMP, { recursive: true });
-
-/** Saves a 2x capture, scaled to `width`, as PNG or WebP. */
-function save(raw, name, width) {
-  const out = path.join(DEST, name);
-  const vf = `scale=${width}:-1:flags=lanczos`;
-  const codec = name.endsWith('.webp') ? ['-c:v', 'libwebp', '-quality', '88', '-compression_level', '6'] : ['-compression_level', '9'];
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', raw, '-vf', vf, ...codec, out]);
-  console.log('wrote', path.relative(REPO, out));
-}
-
-async function shot(page, name, width, clip) {
-  const raw = path.join(TMP, name.replace(/\.\w+$/, '.png'));
-  await page.screenshot({ path: raw, clip });
-  save(raw, name, width);
-}
-
-/** Bounding box of several locators, padded and kept inside the viewport. */
-async function around(page, locators, pad = 16) {
-  const boxes = [];
-  for (const l of locators) { const b = await l.boundingBox(); if (b) boxes.push(b); }
-  const x0 = Math.max(0, Math.min(...boxes.map((b) => b.x)) - pad);
-  const y0 = Math.max(0, Math.min(...boxes.map((b) => b.y)) - pad);
-  const x1 = Math.min(VIEW.width, Math.max(...boxes.map((b) => b.x + b.width)) + pad);
-  const y1 = Math.min(VIEW.height, Math.max(...boxes.map((b) => b.y + b.height)) + pad);
-  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
-}
-
-async function open(browser, scheme, { tour = false, update = false } = {}) {
-  const ctx = await newAppContext(browser, { scheme, ...VIEW, scale: 2 });
-  if (tour) await ctx.addInitScript(() => { try { localStorage.removeItem('kompyle_tour_v1'); localStorage.removeItem('kompyle_seen_version'); } catch {} });
+async function workspace(browser, url, { tour = false, scheme = 'light' } = {}) {
+  const ctx = await newAppContext(browser, { ...VIEWPORT, scheme, keys: false });
+  if (tour) await ctx.addInitScript(() => localStorage.removeItem('kompyle_tour_v1'));
   const page = await ctx.newPage();
-  await installAiMock(page, { delay: 600 });
-  if (update) await page.route('**/api/update-check', (route) => route.fulfill({ json: {
-    enabled: true, current: '0.1.0', latest: release.releases[0].version, updateAvailable: true,
-    releases: release.releases.filter((r) => r.version !== '0.1.0'), repository: release.repository,
-  } }));
-  await page.goto(`${BASE_URL}/en`, { waitUntil: 'networkidle' });
+  await page.goto(new URL('/en', url).href, { waitUntil: 'domcontentloaded', timeout: 180_000 });
   await polish(page);
-  await page.waitForTimeout(1500);
+  await page.getByRole('tab', { name: 'CV', exact: true }).waitFor();
+  await page.locator('[data-tour=cv-page]').first().waitFor({ timeout: 120_000 });
+  await page.evaluate(() => document.fonts.ready);
   return { ctx, page };
 }
 
-async function adapt(page) {
-  await page.locator('[data-tour=composer] textarea').click();
-  await page.keyboard.insertText(offer);
-  // Le bouton s'élargit au survol (libellé révélé) : un clic pendant l'animation
-  // peut ne rien déclencher. On reclique tant que la demande n'apparaît pas.
-  const adaptBtn = page.getByRole('button', { name: 'Adapt CV' });
-  for (let attempt = 0; attempt < 3; attempt++) {
-    await adaptBtn.hover();
-    await page.waitForTimeout(450);
-    await adaptBtn.click();
-    try {
-      await page.getByText('Adapt my CV to this job offer').first().waitFor({ timeout: 4000 });
-      break;
-    } catch { /* pas encore parti : nouvel essai */ }
-  }
-  try {
-    await page.getByText('Your CV has been adapted').first().waitFor();
-  } catch (err) {
-    // Capture de l'état réel pour comprendre l'échec (out/ n'est pas versionné).
-    await page.screenshot({ path: path.join(TMP, 'adapt-failed.png') });
-    throw err;
-  }
-  await page.mouse.move(VIEW.width - 5, VIEW.height / 2);
-  await page.waitForTimeout(5500); // let the toast leave
+async function capture(page, name, locator) {
+  const target = locator ?? page;
+  await page.mouse.move(VIEWPORT.width - 2, VIEWPORT.height - 2);
+  await target.screenshot({ path: path.join(DEST, name), animations: 'disabled' });
+  console.log(`Captured ${name}`);
 }
 
-(async () => {
-  const browser = await chromium.launch();
+async function runAudit(page) {
+  await page.getByRole('tab', { name: 'ATS check', exact: true }).click();
+  await page.locator('#ats-posting').fill(OFFER);
+  const audit = page.waitForResponse((response) =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/ats-check');
+  await page.getByRole('button', { name: 'Run audit', exact: true }).click();
+  const response = await audit;
+  assert.equal(response.status(), 200, await response.text());
+  await page.getByRole('heading', { name: 'Requirements of the posting' }).waitFor();
+}
 
-  // Light theme: import dialog and the "Update available" panel (simulated newer release).
-  {
-    const { ctx, page } = await open(browser, 'light', { update: true });
-    await page.getByRole('button', { name: 'Import my existing CV' }).click();
-    const dialog = page.getByRole('dialog').or(page.getByRole('alertdialog')).first();
-    await dialog.waitFor(); await page.waitForTimeout(500);
-    await shot(page, 'import-dialog.png', 700, await around(page, [dialog], 0));
-    await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+async function captureWorkspace(browser) {
+  const { ctx, page } = await workspace(browser, BASE_URL);
+  try {
+    await capture(page, 'editor-overview.png');
+    await page.locator('[data-tour=import-cv]').first().click();
+    await page.getByText('Paste text', { exact: true }).waitFor();
+    await capture(page, 'import-view.png');
+    await page.keyboard.press('Escape');
 
-    await page.getByRole('button', { name: /^Update v/ }).click(); await page.waitForTimeout(500);
-    const panel = page.locator('.popover-surface:visible').first();
-    await shot(page, 'update-badge.png', 760, await around(page, [panel, page.getByRole('button', { name: /^Update v/ })], 14));
+    await page.locator('[data-tour=export] button').click();
+    await capture(page, 'export-menu.png', page.getByRole('menu', { name: 'Export' }));
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('tab', { name: 'Cover letter', exact: true }).click();
+    await page.locator('[data-tour=letter-export]').waitFor();
+    await capture(page, 'cover-letter.png');
+
+    await runAudit(page);
+    await capture(page, 'ats-checker.png');
+  } finally {
     await ctx.close();
   }
 
-  // Light theme: editor, templates, export, letter, ATS.
-  {
-    const { ctx, page } = await open(browser, 'light');
-    await adapt(page);
-    await shot(page, 'editor-light.webp', 1800);
+  const tour = await workspace(browser, BASE_URL, { tour: true });
+  try {
+    await tour.page.getByRole('button', { name: 'Next', exact: true }).click();
+    await tour.page.getByText('Edit right on the page', { exact: true }).waitFor();
+    await capture(tour.page, 'tour-edit-step.png');
+  } finally {
+    await tour.ctx.close();
+  }
+}
 
-    const tpl = page.locator('[title="Template"]').first();
-    await tpl.click(); await page.waitForTimeout(600);
-    const list = page.locator('[role=listbox]:visible, [role=menu]:visible, [data-slot=select-content]:visible').first();
-    await shot(page, 'templates.png', 520, await around(page, [list, tpl], 14));
-    await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+async function captureEditor(browser) {
+  const { ctx, page } = await workspace(browser, EDITOR_BASE_URL);
+  try {
+    await page.getByRole('button', { name: 'Theme', exact: true }).click();
+    await page.getByText('Styles', { exact: true }).scrollIntoViewIfNeeded();
+    await capture(page, 'cv-styles-v080.png');
+    await page.keyboard.press('Escape');
 
-    await page.locator('[data-tour=export] button').click(); await page.waitForTimeout(500);
-    const menu = page.locator('.popover-surface:visible').first();
-    await shot(page, 'export-menu.png', 720, await around(page, [menu, page.locator('[data-tour=export] button')], 14));
-    await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+    await page.getByRole('button', { name: 'Revisions', exact: true }).click();
+    const panel = page.getByRole('dialog', { name: 'Revisions', exact: true });
+    await panel.waitFor();
+    await panel.getByText('Loading…', { exact: true }).waitFor({ state: 'hidden' });
+    if (!(await panel.getByText('CV before tailoring', { exact: true }).count())) {
+      await panel.getByRole('textbox', { name: 'Revision name' }).fill('CV before tailoring');
+      await panel.getByRole('button', { name: 'Save', exact: true }).click();
+    }
+    await panel.getByText('CV before tailoring', { exact: true }).first().waitFor();
+    await capture(page, 'named-revisions-v080.png');
+    await page.keyboard.press('Escape');
 
-    await page.getByRole('button', { name: 'Write the letter' }).click();
-    await page.getByText('Your cover letter is ready').first().waitFor();
-    await page.waitForTimeout(5500);
-    await shot(page, 'cover-letter.png', 1800);
-
-    await page.getByRole('button', { name: 'Check the ATS' }).first().click(); await page.waitForTimeout(600);
-    await page.getByRole('button', { name: 'Start an audit' }).click(); await page.waitForTimeout(500);
-    await page.getByRole('button', { name: 'Run ATS audit' }).click();
-    await page.getByText('Strong match').first().waitFor();
-    await page.waitForTimeout(1500);
-    await shot(page, 'ats-checker.png', 1800);
+    await page.locator('[data-tour=export] button').click();
+    await page.getByRole('menuitem', { name: /Preview Word and TXT/ }).click();
+    const preview = page.getByRole('alertdialog');
+    await preview.getByRole('tab', { name: 'Word (DOCX)', exact: true }).waitFor();
+    await capture(page, 'export-preview-v080.png', preview);
+  } finally {
     await ctx.close();
   }
+}
 
-  // Dark theme editor.
-  {
-    const { ctx, page } = await open(browser, 'dark');
-    await adapt(page);
-    await shot(page, 'editor-dark.webp', 1800);
+async function captureApplications(browser) {
+  const { ctx, page } = await workspace(browser, BASE_URL, { scheme: 'dark' });
+  try {
+    const demo = (title, company, stage) => ({
+      id: randomUUID(), title, company, stage, url: '', posting: OFFER, contact: '', notes: '',
+      followUp: '', interview: '', documentId: null,
+    });
+    for (const data of [
+      demo('Frontend Engineer', 'Atelier Nova', 'preparing'),
+      demo('Product Engineer', 'Juniper Studio', 'sent'),
+    ]) {
+      const response = await page.request.post(new URL('/api/applications', BASE_URL).href, { data });
+      assert.equal(response.status(), 201);
+    }
+
+    await runAudit(page);
+    await page.getByRole('button', { name: 'Save application', exact: true }).click();
+    const dialog = page.getByRole('alertdialog');
+    await dialog.getByLabel('Job title').fill('Full-Stack Engineer');
+    await dialog.getByLabel('Company').fill('Northwind Pay');
+    await dialog.getByLabel('Posting URL').fill('https://example.com/jobs/full-stack');
+    const created = page.waitForResponse((response) =>
+      response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/applications');
+    await dialog.getByRole('button', { name: 'Save application', exact: true }).click();
+    const application = await (await created).json();
+    assert.ok(application.id);
+    const applicationUrl = new URL(`/api/applications/${application.id}`, BASE_URL).href;
+    const submission = await page.request.post(`${applicationUrl}/submissions`, { multipart: {
+      id: randomUUID(),
+      sentOn: '2026-12-03',
+      files: { name: 'Jane-Doe-CV.txt', mimeType: 'text/plain', buffer: Buffer.from('Jane Doe\nFull-Stack Engineer\nFictional demo document.\n') },
+    } });
+    assert.equal(submission.status(), 201);
+    const followUp = await page.request.patch(applicationUrl, { data: {
+      action: 'edit', revision: application.revision + 1,
+      data: { ...application, stage: 'interview', contact: 'Alex Morgan · Recruiting', followUp: '2026-12-09',
+        interview: '2026-12-10T14:30', notes: 'Prepare a walkthrough of the payment integration project.' },
+    } });
+    assert.equal(followUp.status(), 200);
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await polish(page);
+    await page.getByRole('tab', { name: 'Applications', exact: true }).click();
+    await page.getByRole('button', { name: /Full-Stack Engineer Northwind Pay Interview/ }).last().click();
+    await page.getByRole('link', { name: 'Jane-Doe-CV.txt' }).waitFor();
+    await capture(page, 'applications-v090.png');
+    await page.getByRole('button', { name: 'Edit tracking' }).click();
+    await page.getByRole('alertdialog', { name: 'Edit tracking' }).waitFor();
+    await capture(page, 'application-tracking-v090.png');
+  } finally {
     await ctx.close();
   }
+}
 
-  // Guided tour (first-visit state), on its third step.
-  {
-    const { ctx, page } = await open(browser, 'light', { tour: true });
-    for (let i = 0; i < 2; i++) { await page.getByRole('button', { name: 'Next' }).click(); await page.waitForTimeout(700); }
-    await shot(page, 'guided-tour.png', 1800);
-    await ctx.close();
+async function main() {
+  assert.notEqual(process.env.DEMO_AI, 'live', 'Screenshots must use fictional data without live AI');
+  assert.notEqual(process.env.STUB_PROFILES, '1', 'Use an isolated demo database for revisions and applications');
+  fs.mkdirSync(DEST, { recursive: true });
+  const browser = await chromium.launch({ channel: process.env.SCREENSHOT_BROWSER || undefined });
+  try {
+    const scene = process.env.SCREENSHOT_SCENE;
+    if (!scene || scene === 'editor') await captureEditor(browser);
+    if (!scene || scene === 'workspace') await captureWorkspace(browser);
+    if (!scene || scene === 'applications') await captureApplications(browser);
+  } finally {
+    await browser.close();
   }
+}
 
-  await browser.close();
-})();
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

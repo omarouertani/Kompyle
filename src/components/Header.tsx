@@ -9,6 +9,7 @@ import { DesktopUpdateIndicator } from "@/components/DesktopUpdateBanner";
 import { useDesktop } from "@/lib/desktop";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import {
+  Briefcase,
   Check,
   ChevronDown,
   CircleHelp,
@@ -33,7 +34,7 @@ import { cn } from "@/lib/utils";
 import type { SettingsProfile } from "@/components/settings/SettingsDialog";
 import type { SaveStatus } from "@/hooks/use-profile-manager";
 
-export type DocumentView = "cv" | "letter" | "ats";
+export type DocumentView = "cv" | "letter" | "ats" | "applications";
 
 interface HeaderProps {
   profiles: SettingsProfile[];
@@ -201,6 +202,10 @@ export default function Header({
           <TabsTrigger title={tw("view_ats")} value="ats" data-tour="ats-tab" className={tabClass}>
             <ShieldCheck size={14} />
             <span className="max-lg:sr-only">{tw("view_ats")}</span>
+          </TabsTrigger>
+          <TabsTrigger title={tw("view_applications")} value="applications" data-tour="applications" className={tabClass}>
+            <Briefcase size={15} />
+            <span className="max-lg:sr-only">{tw("view_applications")}</span>
           </TabsTrigger>
         </TabsList>
       </Tabs>

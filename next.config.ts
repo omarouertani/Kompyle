@@ -19,6 +19,8 @@ const nextConfig: NextConfig = {
     "/api/cv-profiles/[id]": ["./scripts/init.sql"],
     "/api/cv-revisions": ["./scripts/init.sql"],
     "/api/cv-revisions/[id]": ["./scripts/init.sql"],
+    "/api/applications/**": ["./scripts/init.sql"],
+    "/api/applications": ["./scripts/init.sql"],
   },
   // Pastille « N » des dev tools Next : déplacée hors de la sidebar (dev-only,
   // absente du build de production de toute façon).

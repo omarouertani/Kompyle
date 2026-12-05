@@ -38,3 +38,21 @@ CREATE TABLE IF NOT EXISTS cv_revisions (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_cv_revisions_profile ON cv_revisions(profile_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS job_applications (
+  id         UUID PRIMARY KEY,
+  data       JSONB NOT NULL,
+  audit      JSONB,
+  history    JSONB NOT NULL DEFAULT '[]'::jsonb,
+  revision   INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS job_application_submissions (
+  id             UUID PRIMARY KEY,
+  application_id UUID NOT NULL REFERENCES job_applications(id) ON DELETE CASCADE,
+  sent_on        DATE NOT NULL,
+  files          JSONB NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_application_submissions ON job_application_submissions(application_id, sent_on DESC);

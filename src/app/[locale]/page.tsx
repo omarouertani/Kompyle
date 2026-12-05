@@ -15,7 +15,6 @@ import {
   RotateCcw,
   ShieldCheck,
   FileUp,
-  X,
 } from "@/components/icons";
 import { ATSChecker } from "@/components/cv/ats/ATSChecker";
 import { useATSCheckedVersions } from "@/hooks/use-ats-checked-versions";
@@ -49,6 +48,11 @@ import { cvForAiPrompt } from "@/lib/cv-payload";
 import { useErrorText } from "@/hooks/use-error-text";
 import { ErrorDetails } from "@/components/ui/error-details";
 import type { ApiError } from "@/lib/api-error";
+import { v4 as uuidv4 } from "uuid";
+import { useApplications } from "@/hooks/use-applications";
+import { ApplicationsView, type NewApplicationDraft } from "@/components/applications/ApplicationsView";
+import { applicationCvRevision, applicationFileType, MAX_APPLICATION_FILE_BYTES, newApplication,
+  type Application, type ApplicationAudit, type RecentApplicationExport } from "@/lib/applications";
 
 /** The library could not be read at startup: nothing is invented (no sample), Retry reads it again. */
 function LibraryLoadError({ error, onRetry }: { error: ApiError; onRetry: () => void }) {
@@ -93,6 +97,10 @@ function LoadingSpinner({ type }: { type: "cv" | "letter" }) {
 }
 
 type RightTab = DocumentView;
+
+function snapshotStamp() {
+  return { id: uuidv4(), createdAt: Date.now() };
+}
 
 /** Assistant dock preference. A fresh install starts with the dock closed; an
  *  existing choice (or the former sidebar cookie) is honoured. */
@@ -139,10 +147,17 @@ export default function AdaptPage() {
   const tDesktop = useTranslations("Desktop");
   const tUpdate = useTranslations("DesktopUpdate");
   const tErrors = useTranslations("Errors");
+  const ta = useTranslations("Applications");
   const describeError = useErrorText();
   const locale = useLocale();
 
   const [activeRightTab, setActiveRightTab] = useState<RightTab>("cv");
+  const applications = useApplications();
+  const [selectedApplicationId, setSelectedApplicationId] = useState<string | null>(null);
+  const [workingApplicationId, setWorkingApplicationId] = useState<string | null>(null);
+  const [applicationDraft, setApplicationDraft] = useState<NewApplicationDraft | null>(null);
+  const [recentApplicationExports, setRecentApplicationExports] = useState<RecentApplicationExport[]>([]);
+  const [postingKey, setPostingKey] = useState(0);
   /** Incremented to bring the ATS posting field into focus. */
   const [atsTriggerKey, setAtsTriggerKey] = useState(0);
   /** The active job posting, kept per CV profile (attached context of the assistant). */
@@ -215,6 +230,7 @@ export default function AdaptPage() {
   /** Shows a document view; closes Import/Settings if one covers the document. */
   const goToRightTab = (tab: RightTab) => {
     setActiveRightTab(tab);
+    if (tab === "applications" && assistantOpen) setAssistantOpen(false, false);
     if (importOpen) closeImport();
     if (settingsOpen) closeSettings();
   };
@@ -535,7 +551,7 @@ export default function AdaptPage() {
     save: () => profile.handleSave(),
     import: () => openImport(),
     export: () => {
-      if (activeRightTab === "ats") setActiveRightTab("cv");
+      if (activeRightTab !== "cv" && activeRightTab !== "letter") setActiveRightTab("cv");
       // The export menu of the visible document opens itself (DownloadMenu).
       window.setTimeout(() => window.dispatchEvent(new Event(OPEN_EXPORT_EVENT)), 0);
     },
@@ -550,6 +566,53 @@ export default function AdaptPage() {
 
   // ID de la version de CV affichée (CV principal ou adaptation sélectionnée).
   const currentCvVersionId = profile.currentProfileId ?? profile.mainProfileId ?? null;
+  const applicationDocumentId = profile.currentProfileId;
+  const workingApplication = applications.items.find((item) => item.id === workingApplicationId);
+  const selectedApplication = applications.items.find((item) => item.id === selectedApplicationId);
+  const linkedId = selectedApplication?.documentId;
+  const linkedData = linkedId && selectedApplication?.audit && activeRightTab === "applications" ? profile.linkedDocumentData(linkedId) : null;
+  const documentRevisions = linkedId && linkedData ? { [linkedId]: applicationCvRevision(linkedData) } : {};
+
+  const openApplicationDocument = (item: Application, target: "cv" | "letter" | "ats", run?: boolean) => {
+    const slug = item.documentId ? profile.openLinkedDocument(item.documentId) : profile.selectedProfile;
+    if (slug === false) {
+      toast.error(ta("document_missing"));
+      return;
+    }
+    setWorkingApplicationId(item.id);
+    setJobByProfile((old) => ({ ...old, [slug]: item.posting }));
+    setPostingKey((n) => n + 1);
+    goToRightTab(target);
+    if (run) setAtsRunKey((n) => n + 1);
+  };
+
+  const saveApplicationFromAts = (posting: string, audit: ApplicationAudit | null) => {
+    const item = workingApplication?.posting === posting ? workingApplication :
+      applications.items.find((entry) => entry.posting === posting && entry.documentId === applicationDocumentId);
+    if (item) {
+      setSelectedApplicationId(item.id);
+      if (audit && item.documentId === applicationDocumentId) {
+        void applications.saveAudit(item, audit).catch(() => toast.error(ta("audit_save_failed")));
+      }
+    } else {
+      setApplicationDraft({ id: uuidv4(), fields: newApplication(posting, applicationDocumentId), audit });
+    }
+    goToRightTab("applications");
+  };
+
+  const recordApplicationAudit = (posting: string, audit: ApplicationAudit) => {
+    if (!workingApplication || workingApplication.posting !== posting || workingApplication.documentId !== applicationDocumentId) return;
+    void applications.saveAudit(workingApplication, audit).catch(() => toast.error(ta("audit_save_failed")));
+  };
+
+  const rememberApplicationExport = (kind: RecentApplicationExport["kind"]) => {
+    if (!workingApplication || workingApplication.documentId !== applicationDocumentId) return undefined;
+    const applicationId = workingApplication.id;
+    return (file: File) => {
+      if (!file.size || file.size > MAX_APPLICATION_FILE_BYTES || !applicationFileType(file.name)) return;
+      setRecentApplicationExports((entries) => [{ id: uuidv4(), applicationId, file, kind }, ...entries].slice(0, 12));
+    };
+  };
 
   // « Prénom Nom — Titre · nom-de-version » : ce que l'utilisateur reconnaît
   // dans le sélecteur de versions et le menu de profil, pas un identifiant DB.
@@ -636,13 +699,13 @@ export default function AdaptPage() {
     retrySnapshotRef.current = (s: AIRequestSnapshot) => {
       if (isLoading) return;
       revealAssistant();
-      void submitSnapshot({ ...s, id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, createdAt: Date.now() });
+      void submitSnapshot({ ...s, ...snapshotStamp() });
     };
   });
 
   /** Snapshot for an action started outside the composer (reply actions, cross-document shortcuts). */
   const quickSnapshot = (kind: "generate-letter" | "adapt-cv"): AIRequestSnapshot => ({
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    ...snapshotStamp(),
     kind,
     label: kind === "adapt-cv" ? "adapt_cv" : "draft_letter",
     document: kind === "adapt-cv" ? "cv" : "letter",
@@ -658,7 +721,6 @@ export default function AdaptPage() {
     content: JSON.stringify(cvForAiPrompt(profile.currentCV), null, 2),
     provider: aiConfig.provider,
     model: aiConfig.model,
-    createdAt: Date.now(),
     cv: profile.currentCV,
     letter: profile.coverLetterData,
   });
@@ -695,7 +757,7 @@ export default function AdaptPage() {
 
   const renderAIPanel = () => (
     <AssistantPanel
-      document={activeRightTab}
+      document={activeRightTab === "applications" ? "cv" : activeRightTab}
       cv={profile.currentCV}
       letter={profile.coverLetterData}
       profile={profile.selectedProfile}
@@ -783,7 +845,7 @@ export default function AdaptPage() {
   };
   /** No document could be opened (library unreadable at startup). */
   const libraryBlocked = !profile.documentReady && !!profile.libraryError && !profile.initialLoading;
-  const dockVisible = assistantOpen && !layerOpen;
+  const dockVisible = assistantOpen && !layerOpen && activeRightTab !== "applications";
 
   return (
     // A file dropped anywhere on the window opens the import (desktop-first).
@@ -814,6 +876,9 @@ export default function AdaptPage() {
             if (importOpen) closeImport();
             if (settingsOpen) setSettingsOpen(false);
             setAssistantOpen(true);
+          } else if (activeRightTab === "applications") {
+            goToRightTab("cv");
+            setAssistantOpen(true);
           } else toggleAssistant();
         }}
         assistantButtonRef={assistantButtonRef}
@@ -830,7 +895,7 @@ export default function AdaptPage() {
         {/* The document: inert while Import or Settings covers it (its scroll,
             selection and inputs are kept: nothing is unmounted). */}
         <main className={`relative flex min-w-0 flex-1 flex-col bg-workspace ${dockVisible ? "@max-6xl/workspace:invisible" : ""}`} inert={layerOpen || undefined}>
-          {libraryBlocked && profile.libraryError && <LibraryLoadError error={profile.libraryError} onRetry={profile.retryLibrary} />}
+          {activeRightTab !== "applications" && libraryBlocked && profile.libraryError && <LibraryLoadError error={profile.libraryError} onRetry={profile.retryLibrary} />}
           {!libraryBlocked && activeRightTab === "cv" && profile.initialLoading && <LoadingSpinner type="cv" />}
           {!libraryBlocked && activeRightTab === "cv" && !profile.initialLoading && (
             <div className="flex min-h-0 flex-1 flex-col">
@@ -838,6 +903,7 @@ export default function AdaptPage() {
                 data={profile.currentCV}
                 onChange={(next, docKey) => void profile.updateCV(next, docKey)}
                 documentKey={profile.documentKey}
+                onExport={rememberApplicationExport("cv")}
                 originalData={profile.isAdapted ? profile.originalCV : null}
                 template={profile.selectedTemplate}
                 onTemplateChange={profile.changeTemplate}
@@ -862,6 +928,7 @@ export default function AdaptPage() {
           {!libraryBlocked && activeRightTab === "letter" && (
             <CoverLetterPreview
               data={profile.coverLetterData || initialCoverLetter}
+              onExport={rememberApplicationExport("letter")}
               personalInfo={profile.currentCV.personalInfo}
               theme={profile.currentCV.layout?.theme}
               isAdapting={profile.loadingType === "letter"}
@@ -879,6 +946,9 @@ export default function AdaptPage() {
               jobDescription={jobDescription}
               triggerKey={atsTriggerKey}
               runKey={atsRunKey}
+              postingKey={postingKey}
+              onSaveApplication={saveApplicationFromAts}
+              onApplicationAudit={recordApplicationAudit}
               onChecked={atsChecked.markChecked}
               onApplyRefinedCV={(cv) => {
                 // The adaptation from the ATS replaces the current CV and shows it.
@@ -886,6 +956,22 @@ export default function AdaptPage() {
                 setActiveRightTab("cv");
               }}
               onOpenKeys={() => openSettings("ai")}
+            />
+          </div>
+          <div className={activeRightTab === "applications" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+            <ApplicationsView
+              active={activeRightTab === "applications"}
+              store={applications}
+              selectedId={selectedApplicationId}
+              onSelect={setSelectedApplicationId}
+              draft={applicationDraft}
+              onDraft={setApplicationDraft}
+              onCreated={(item) => { setSelectedApplicationId(item.id); setWorkingApplicationId(item.id); }}
+              currentDocumentId={applicationDocumentId}
+              currentDocumentName={cvDisplayName}
+              documentRevisions={documentRevisions}
+              onOpenDocument={openApplicationDocument}
+              recentExports={recentApplicationExports}
             />
           </div>
         </main>

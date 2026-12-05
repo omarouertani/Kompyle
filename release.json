@@ -33,6 +33,40 @@
   },
   "releases": [
     {
+      "version": "0.9.0",
+      "date": "2026-12-05",
+      "type": "feature",
+      "summary": {
+        "fr": "Gardez vos annonces, vos relances et les documents envoyés au même endroit grâce au suivi des candidatures.",
+        "en": "Keep job postings, follow-ups and the documents you sent together in the new application tracker."
+      },
+      "features": [
+        {
+          "id": "application-tracker",
+          "target": "applications",
+          "title": {
+            "fr": "Suivi des candidatures",
+            "en": "Application tracker"
+          },
+          "body": {
+            "fr": "Enregistrez une offre depuis <b>ATS</b> et retrouvez-la dans <b>Candidatures</b> avec son CV, sa lettre et sa dernière analyse. Planifiez vos relances ou entretiens et gardez une copie des fichiers envoyés à chaque envoi.",
+            "en": "Save a posting from <b>ATS</b> and find it in <b>Applications</b> with its CV, letter and latest audit. Schedule follow-ups or interviews and keep a copy of the files sent with every submission."
+          }
+        },
+        {
+          "id": "model-key-availability",
+          "title": {
+            "fr": "Disponibilité des modèles IA",
+            "en": "AI model availability"
+          },
+          "body": {
+            "fr": "Les modèles sans clé API sont grisés dans les sélecteurs. Ajoutez une clé dans <b>Paramètres › IA</b> pour activer les modèles du fournisseur. L’audit ATS local fonctionne sans clé.",
+            "en": "Models without an API key are disabled in the pickers. Add a key in <b>Settings › AI</b> to enable that provider’s models. The local ATS audit works without a key."
+          }
+        }
+      ]
+    },
+    {
       "version": "0.8.0",
       "date": "2026-12-05",
       "type": "feature",

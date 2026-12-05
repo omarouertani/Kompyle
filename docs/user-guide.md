@@ -7,6 +7,7 @@ How to build, tailor and export a CV with Kompyle. To install the app, see [Inst
 - [Edit the page](#edit-the-page)
 - [The Assistant](#the-assistant)
 - [Check your CV against a job offer (ATS)](#check-your-cv-against-a-job-offer-ats)
+- [Track your applications](#track-your-applications)
 - [Cover letters](#cover-letters)
 - [Export](#export)
 - [Profiles and versions](#profiles-and-versions)
@@ -18,12 +19,12 @@ How to build, tailor and export a CV with Kompyle. To install the app, see [Inst
 
 ## The workspace
 
-The title bar holds the active CV (with a switcher and the save state), the **CV · Letter · ATS** views, the **Assistant** button, the language, help (**?**) and **Settings**. Below it, a command row for the open document (template, version, **Export**) and the format bar. The page sits in the middle.
+The title bar holds the active CV, its save state and the **CV · Cover letter · ATS check · Applications** tabs. It also gives access to the **Assistant**, the language, help and **Settings**. The document command row and format bar sit above the page.
 
 The first time you open Kompyle, a four-step tour shows the essentials. You can skip it, and replay it anytime with **?**.
 
 <p align="center">
-  <img src="screenshots/tour-edit-step.png" alt="The guided tour's &quot;Edit the page&quot; step highlighting the first block of the sample CV" width="760">
+  <img src="screenshots/tour-edit-step.png" alt="The guided tour's Edit right on the page step highlighting part of the sample CV" width="760">
 </p>
 
 ## Start with your CV
@@ -58,6 +59,10 @@ The page you edit is the PDF you export.
 - Three templates: **Sillage** for general applications, **Aurore** for early careers, **Atlas** for experienced candidates.
 - **Undo / redo** with <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd>. Each document (profile, version and CV language) has its own history: switching never undoes another document's edits. Changing the template or deleting a page keeps every block's settings and is one Undo step.
 
+<p align="center">
+  <img src="screenshots/cv-styles-v080.png" alt="The v0.8.0 Theme panel with reusable CV text styles visible next to the sample document" width="760">
+</p>
+
 ## The Assistant
 
 Open it from **Assistant** in the title bar (<kbd>Ctrl</kbd>+<kbd>\\</kbd>). It works on the open document, and its button says what will happen: **Adapt this CV** or **Update summary** on the CV, **Draft letter** or **Revise paragraph** on the letter, **Analyze this CV** in the ATS view.
@@ -81,7 +86,25 @@ Open the **ATS** view, paste the job posting and click **Run audit**.
 - From the report, mark gaps you can confirm with *I have it* and click **Adapt this CV**.
 
 <p align="center">
-  <img src="screenshots/ats-checker.png" alt="The ATS check of the sample CV against a fictional job offer: the posting on the left, a score of 87 out of 100 with its breakdown on the right, marked as a local analysis without an AI key" width="760">
+  <img src="screenshots/ats-checker.png" alt="The local ATS audit for Jane Doe, with the fictional job posting on the left and the results and requirement matches on the right" width="760">
+</p>
+
+## Track your applications
+
+Paste an offer in **ATS** and click **Save application**, or use **New application** in the **Applications** tab. Enter the role, company and optional original link. Kompyle keeps a copy of the posting and can reopen the linked CV and letter or run an ATS audit with the saved text.
+
+- Use the search and filters to find applications to prepare, follow up on, interview for or close. Open a card and select **Edit tracking** under **Application tracking** to change the stage, add a contact or notes, or schedule a follow-up or interview.
+- Open a CV or letter from the application to make its new exports available in the send form for the current session. After sending, use **Mark as sent** or **Add a submission**, confirm the date and select the exact files from recent exports or your device. Each submission keeps its own downloadable copies, even when the working document changes.
+- A linked ATS audit keeps its score and requirement results. Changes to the linked CV are flagged in the application so you can run it again.
+
+Tracking, follow-ups and file archives work without an AI key. Applications and file copies are stored in the same database as your CVs, on your computer in the desktop app or in your own PostgreSQL instance when self-hosted.
+
+<p align="center">
+  <img src="screenshots/applications-v090.png" alt="The v0.9.0 Applications workspace with search, status filters and a fictional candidature showing its follow-up, interview, ATS audit and sent file" width="900">
+</p>
+
+<p align="center">
+  <img src="screenshots/application-tracking-v090.png" alt="The v0.9.0 Edit tracking form with stage, recruiter, follow-up date, interview time and notes" width="760">
 </p>
 
 ## Cover letters
@@ -108,7 +131,11 @@ Hidden content (hidden blocks, layers or sections) is left out of every format.
 Letters export to PDF, DOCX (signature included) and TXT. In the desktop app, **Show in folder** opens the saved file.
 
 <p align="center">
-  <img src="screenshots/export-menu.png" alt="The Export menu open under the Export button, with PDF, DOCX and TXT options" width="282">
+  <img src="screenshots/export-menu.png" alt="The Export menu with PDF, DOCX, TXT and the Word and text preview" width="282">
+</p>
+
+<p align="center">
+  <img src="screenshots/export-preview-v080.png" alt="The v0.8.0 Word and text export preview showing the CV text before download" width="760">
 </p>
 
 ## Profiles and versions
@@ -117,13 +144,17 @@ Keep several CVs, each in French and English, each with its own cover letter. Ad
 
 **Revisions** (button above the page) saves the current CV under a name so you can **restore** it later. Each profile, version and language keeps its own revisions (up to 50; automatic ones are removed first). Revisions are not versions: they never appear in the version list. Restoring first saves the current state as an automatic revision, and **Undo** also brings it back.
 
+<p align="center">
+  <img src="screenshots/named-revisions-v080.png" alt="The v0.8.0 Revisions menu showing a saved revision named CV before tailoring" width="760">
+</p>
+
 ## Languages
 
 The interface and the CV follow the language you pick (English or French). Section titles printed in the CV come from the CV's own language, and titles you renamed are kept. When you import a CV, its language is detected and the other version is generated by the AI.
 
 ## AI providers
 
-Kompyle has no AI account of its own. Add a key for the provider you prefer in **Settings › AI keys**:
+Kompyle uses the API key you add in **Settings › AI keys**. A provider’s models become selectable as soon as you enter its key.
 
 | Provider | Free tier | Get a key |
 | --- | --- | --- |

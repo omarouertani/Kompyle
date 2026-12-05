@@ -939,6 +939,26 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
     [allRows, loadRow, resetStatus]
   );
 
+  /** Opens the exact document linked to a candidature, even from another profile. */
+  const openLinkedDocument = (id: string) => {
+    if (currentProfileId === id) return selectedProfile;
+    const row = allRows.find((entry) => entry.id === id);
+    const main = row?.is_adaptation ? allRows.find((entry) => entry.id === row.parent_id) : row;
+    if (!row || !main) return false;
+    if (selectedProfile !== main.slug) {
+      loadedSlugRef.current = main.slug;
+      resyncSkipRef.current = `${main.slug}::${locale}`;
+      setSelectedProfile(main.slug);
+    }
+    setMainProfileId(main.id);
+    selectVersion(id);
+    return main.slug;
+  };
+
+  const linkedDocumentData = (id: string) => currentProfileId === id
+    ? currentCV
+    : allRows.find((entry) => entry.id === id)?.cv_data;
+
   /**
    * L'adaptation IA devient une NOUVELLE version liée au profil principal (le
    * CV original n'est jamais écrasé). Elle reste « non enregistrée » tant que
@@ -1201,6 +1221,8 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
     mainProfileId,
     currentProfileId,
     selectVersion,
+    openLinkedDocument,
+    linkedDocumentData,
     applyAdaptation,
     saveStatus: save.status,
     saveError: save.error,

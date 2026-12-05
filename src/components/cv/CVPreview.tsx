@@ -31,14 +31,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-function downloadPdf(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+import { downloadFile } from "@/lib/download-file";
 
 const emptySubscribe = () => () => {};
 
@@ -71,6 +64,7 @@ interface CVPreviewProps {
   onImportSample?: () => void;
   /** Status of the AI operation on the documents, shown in the command row. */
   statusSlot?: React.ReactNode;
+  onExport?: (file: File) => void;
   /** Named revisions of the open document (saved, restorable). */
   revisions?: {
     savedDocumentId: () => Promise<string | null>;
@@ -171,12 +165,13 @@ export default function CVPreview({
   statusSlot,
   revisions,
   documentKey,
+  onExport,
 }: CVPreviewProps) {
   const t = useTranslations("CVPreview");
   const ti = useTranslations("CVImport");
   const [sideBySide, setSideBySide] = useState(false);
   const [mode, setMode] = useState<"canvas" | "pdf">("canvas");
-  const [pendingPdf, setPendingPdf] = useState<{ blob: Blob; filename: string; pages: number } | null>(null);
+  const [pendingPdf, setPendingPdf] = useState<{ blob: Blob; filename: string; pages: number; onExport?: (file: File) => void } | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isOverflowing, setIsOverflowing] = useState(false);
   const [exportError, setExportError] = useState<ExportFailure | null>(null);
@@ -227,14 +222,14 @@ export default function CVPreview({
       const filename = `${safeFileName(["CV", data.personalInfo.name, data.personalInfo.role])}.pdf`;
       const pages = Number(res.headers.get("X-PDF-Pages"));
       if (!Number.isInteger(pages) || pages < 1 || blob.size === 0) throw new ApiError("render_failed");
-      if (pages > 1) setPendingPdf({ blob, filename, pages });
-      else downloadPdf(blob, filename);
+      if (pages > 1) setPendingPdf({ blob, filename, pages, onExport });
+      else downloadFile(blob, filename, onExport);
     } catch (err) {
       setExportError(exportFailure("pdf", err));
     } finally {
       setIsDownloading(false);
     }
-  }, [data, template]);
+  }, [data, template, onExport]);
 
   // DOCX (une colonne, ordre de lecture) généré côté serveur par /api/render-docx.
   const handleDownloadDocx = useCallback(async () => {
@@ -249,34 +244,24 @@ export default function CVPreview({
       if (!res.ok) throw await readApiError(res);
       const blob = await res.blob();
       if (blob.size === 0) throw new ApiError("render_failed");
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${safeFileName(["CV", data.personalInfo.name, data.personalInfo.role])}.docx`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadFile(blob, `${safeFileName(["CV", data.personalInfo.name, data.personalInfo.role])}.docx`, onExport);
     } catch (err) {
       setExportError(exportFailure("docx", err));
     } finally {
       setIsDownloadingDocx(false);
     }
-  }, [data, template]);
+  }, [data, template, onExport]);
 
   const handleDownloadText = useCallback(() => {
     setExportError(null);
     try {
       // BOM UTF-8 : les accents s'affichent correctement dans le Bloc-notes Windows.
       const blob = new Blob(["﻿", cvToPlainText(data)], { type: "text/plain;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${safeFileName(["CV", data.personalInfo.name, data.personalInfo.role])}.txt`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadFile(blob, `${safeFileName(["CV", data.personalInfo.name, data.personalInfo.role])}.txt`, onExport);
     } catch (err) {
       setExportError(exportFailure("txt", err));
     }
-  }, [data]);
+  }, [data, onExport]);
 
   return (
     <div className="@container flex min-h-0 min-w-0 flex-col flex-1 h-full w-full">
@@ -295,7 +280,7 @@ export default function CVPreview({
           <AlertDialogDescription>{t("pdf_pages_help")}</AlertDialogDescription>
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => { setSideBySide(false); setMode("canvas"); }}>{t("pdf_pages_edit")}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => pendingPdf && downloadPdf(pendingPdf.blob, pendingPdf.filename)}>
+            <AlertDialogAction onClick={() => pendingPdf && downloadFile(pendingPdf.blob, pendingPdf.filename, pendingPdf.onExport)}>
               {t("pdf_pages_download", { count: pendingPdf?.pages ?? 0 })}
             </AlertDialogAction>
           </AlertDialogFooter>
