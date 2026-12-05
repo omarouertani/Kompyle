@@ -17,14 +17,7 @@ import { safeFileName } from "@/utils/strip-html";
 import { letterContent, letterToPlainText } from "@/lib/letter-content";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 
-function saveBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+import { downloadFile } from "@/lib/download-file";
 
 const emptySubscribe = () => () => {};
 
@@ -38,6 +31,7 @@ interface CoverLetterPreviewProps {
   onChange?: (data: CoverLetterData) => void;
   /** Status of the AI operation on the documents, shown in the command row. */
   statusSlot?: React.ReactNode;
+  onExport?: (file: File) => void;
 }
 
 export default function CoverLetterPreview({
@@ -46,11 +40,12 @@ export default function CoverLetterPreview({
   theme,
   onChange,
   statusSlot,
+  onExport,
 }: CoverLetterPreviewProps) {
   const t = useTranslations("LetterPreview");
   const locale = useLocale();
   const pagesText = useTranslations("CVPreview");
-  const [pending, setPending] = useState<{ blob: Blob; filename: string; pages: number } | null>(null);
+  const [pending, setPending] = useState<{ blob: Blob; filename: string; pages: number; onExport?: (file: File) => void } | null>(null);
 
   const [mode, setMode] = useState<"editor" | "pdf">(onChange ? "editor" : "pdf");
   const [isDownloading, setIsDownloading] = useState(false);
@@ -88,14 +83,14 @@ export default function CoverLetterPreview({
       const document = await getDocumentProxy(new Uint8Array(await blob.arrayBuffer()));
       const pages = document.numPages;
       await document.loadingTask.destroy();
-      if (pages > 1 && onChange) setPending({ blob, filename, pages });
-      else saveBlob(blob, filename);
+      if (pages > 1 && onChange) setPending({ blob, filename, pages, onExport });
+      else downloadFile(blob, filename, onExport);
     } catch (err) {
       setExportError(exportFailure("pdf", err));
     } finally {
       setIsDownloading(false);
     }
-  }, [data, personalInfo, labels, theme, t, onChange]);
+  }, [data, personalInfo, labels, theme, t, onChange, onExport]);
 
   const fileBase = useCallback(() => safeFileName([t("file_prefix"), personalInfo.role]), [t, personalInfo.role]);
 
@@ -114,19 +109,19 @@ export default function CoverLetterPreview({
         title: content.sender.name ? `${labels.documentTitle} - ${content.sender.name}` : labels.documentTitle,
         locale,
       });
-      saveBlob(blob, `${fileBase()}.docx`);
+      downloadFile(blob, `${fileBase()}.docx`, onExport);
     } catch (err) {
       setExportError(exportFailure("docx", err));
     } finally {
       setIsDownloadingDocx(false);
     }
-  }, [data, personalInfo, labels, theme, locale, fileBase]);
+  }, [data, personalInfo, labels, theme, locale, fileBase, onExport]);
 
   const handleDownloadText = useCallback(() => {
     // BOM UTF-8 : les accents s'affichent correctement dans le Bloc-notes Windows.
     const text = letterToPlainText(letterContent(data, personalInfo, labels));
-    saveBlob(new Blob(["\uFEFF", text], { type: "text/plain;charset=utf-8" }), `${fileBase()}.txt`);
-  }, [data, personalInfo, labels, fileBase]);
+    downloadFile(new Blob(["\uFEFF", text], { type: "text/plain;charset=utf-8" }), `${fileBase()}.txt`, onExport);
+  }, [data, personalInfo, labels, fileBase, onExport]);
 
   return (
     <div className="flex flex-col flex-1 h-full w-full">
@@ -137,7 +132,7 @@ export default function CoverLetterPreview({
         description={t("multi_help")}
         cancelLabel={t("mode_editor")}
         confirmLabel={pagesText("pdf_pages_download", { count: pending?.pages ?? 0 })}
-        onConfirm={() => { if (pending) saveBlob(pending.blob, pending.filename); }}
+        onConfirm={() => { if (pending) downloadFile(pending.blob, pending.filename, pending.onExport); }}
       />
       {/* Document command row: mode, operation status, export. */}
       <div className="@container shrink-0 border-b border-divider bg-chrome">

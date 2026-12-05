@@ -3,13 +3,10 @@
 Scripts that regenerate the ~1.5 minute demo video of Kompyle (16:9, 1:1 and
 9:16) and screenshots, so both can be refreshed after the UI changes.
 
-> [!NOTE]
-> The images in `docs/screenshots/` used by the README and the user guide
-> (v0.7.0) were captured from the packaged Windows desktop app with the
-> fictional sample data: hero at 1440×900, light theme, English.
-> `scripts/screenshots.cjs` predates the v0.6 workspace (it looks for buttons
-> and file names that no longer exist) and needs updating before it can
-> refresh them.
+The images in `docs/screenshots/` show the English workspace at 1440×900.
+The editor feature captures cover v0.8.0, and the application tracking captures
+cover v0.9.0. The screenshot script uses the built-in Jane Doe CV and fictional
+applications. ATS runs locally without an API key.
 
 Everything runs against an **isolated Kompyle instance** with its own empty
 database (only the fictional *Jane Doe* sample), never against your real
@@ -33,7 +30,7 @@ npx playwright install chromium
 docker compose -f docker-compose.demo.yml down -v
 docker compose -f docker-compose.demo.yml up -d
 
-# 2. Screenshots → ../docs/screenshots/ (see the note above)
+# 2. Screenshots → ../docs/screenshots/
 npm run screenshots
 
 # 3. Demo video: record the app, then compose the three formats
@@ -44,12 +41,17 @@ npm run build           # → out/video/kompyle-demo-{16x9,1x1,9x16}.mp4 + .png 
 Rebuild the image first (`docker compose up -d --build` at the repo root) if the
 app changed.
 
-Without Docker, point the scripts at a running dev server and keep profiles in
-the browser instead of the database (nothing is read from or written to it):
+For screenshots, use a disposable database. The script saves revisions,
+applications and a fictional sent file. `EDITOR_BASE_URL` optionally points to
+a separate isolated instance built from v0.8.0 for the three editor captures.
+Use `SCREENSHOT_BROWSER=msedge` to capture with an installed Edge browser, or
+omit it to use Playwright Chromium.
 
 ```bash
-BASE_URL=http://localhost:3000 STUB_PROFILES=1 npm run screenshots
-``` `node scripts/render.cjs 16x9 --preview` renders one format at
+BASE_URL=http://localhost:3100 EDITOR_BASE_URL=http://localhost:3108 npm run screenshots
+```
+
+`node scripts/render.cjs 16x9 --preview` renders one format at
 half the frame rate, for a quick check, and `scripts/contact-sheet.sh <video>`
 tiles frames into a contact sheet.
 
@@ -66,7 +68,7 @@ tiles frames into a contact sheet.
 | `scripts/lib/story.cjs` | Chapter cards, subtitles, intro/outro text, transitions, colours, output formats |
 | `scripts/render.cjs` | Compositor (canvas in headless Chromium → ffmpeg) |
 | `scripts/thumbs.cjs` | Thumbnails for the square and vertical videos |
-| `scripts/screenshots.cjs` | Screenshots (outdated, see the note above) |
+| `scripts/screenshots.cjs` | Screenshots for the README and user guide |
 | `design.md` | Visual decisions for the video |
 
 - **Recording.** `record.cjs` drives the real app at 2048×1152 (at 1920 px the

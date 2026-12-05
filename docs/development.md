@@ -30,7 +30,7 @@ The backend is chosen by `DATABASE_URL` ([`src/lib/db.ts`](../src/lib/db.ts)):
 - **Not set**: embedded PostgreSQL ([PGlite](https://pglite.dev/), WebAssembly) in the server process, stored in `.kompyle-data/` (or `KOMPYLE_DATA_DIR`). Nothing to install. The desktop app uses this.
 - **Set**: a regular PostgreSQL server, for example `npm run db:up` with `DATABASE_URL` from [`.env.example`](../.env.example) in `.env.local`. `npm run db:seed` loads the fictional "Jane Doe" profile.
 
-Both run the same schema ([`scripts/init.sql`](../scripts/init.sql)) and the same SQL. Docker applies `init.sql` only to a new database, so a table added later is also created by its route on first use (`cv_revisions`: [`src/lib/revisions-db.ts`](../src/lib/revisions-db.ts)); keep both statements idempotent.
+Both run the same schema ([`scripts/init.sql`](../scripts/init.sql)) and the same SQL. Docker applies `init.sql` only to a new database, so the revisions and application routes also create their tables on first use. Keep those statements idempotent. [Revisions storage](../src/lib/revisions-db.ts) · [Application storage](../src/lib/applications-db.ts)
 
 ## Desktop app
 
@@ -61,6 +61,7 @@ npm run desktop:dist        # build + installer for the current OS in desktop/di
 | `npm run lint` | ESLint |
 | `npm run db:up` / `db:down` | Start / stop the PostgreSQL container |
 | `npm run db:seed` | Insert the fictional sample profile ([`scripts/seed_profiles.sql`](../scripts/seed_profiles.sql)) |
+| `npm run applications:check` | Check application edits, audit invalidation and exact file recovery with an isolated PGlite database |
 | `npm run desktop:dev` | Run the desktop app on the current production build |
 | `npm run desktop:dist` | Build the app and the desktop installer for the current OS (`desktop/dist/`) |
 | `npm run release:check` | Validate [`release.json`](../release.json): versions in sync, FR/EN texts, `data-tour` targets |

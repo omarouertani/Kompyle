@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { ChevronDown, FileText, ScanText } from "@/components/icons";
+import { Briefcase, ChevronDown, FileText, ScanText } from "@/components/icons";
 import type { CVData } from "@/types/cv";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -15,6 +15,7 @@ import { useApiKeys } from "@/hooks/use-api-keys";
 import { ATSResultsView } from "./ATSResultsView";
 import { ATSAdaptPanel } from "./ATSAdaptPanel";
 import { ATSAIError } from "./ATSAIError";
+import { applicationCvRevision, type ApplicationAudit } from "@/lib/applications";
 
 interface ATSCheckerProps {
   /** The ATS view is shown (kept for callers; the view stays mounted when hidden). */
@@ -29,6 +30,9 @@ interface ATSCheckerProps {
   triggerKey: number;
   /** Incremented by the parent to audit the selected version against `jobDescription` (explicit action from the assistant). */
   runKey?: number;
+  postingKey: number;
+  onSaveApplication: (posting: string, audit: ApplicationAudit | null) => void;
+  onApplicationAudit: (posting: string, audit: ApplicationAudit) => void;
   /** Notifie le parent qu'un audit s'est terminé avec succès (pour le marquage). */
   onChecked: (versionId: string | null) => void;
   /** Le panneau « Adapter ce CV » applique le CV raffiné via cette callback. */
@@ -52,12 +56,16 @@ export function ATSChecker({
   jobDescription,
   triggerKey,
   runKey,
+  postingKey,
+  onSaveApplication,
+  onApplicationAudit,
   onChecked,
   onApplyRefinedCV,
   onOpenKeys,
 }: ATSCheckerProps) {
   const t = useTranslations("ATS");
   const tOp = useTranslations("Operation");
+  const ta = useTranslations("Applications");
 
   const [adapting, setAdapting] = useState(false);
   const { keys } = useApiKeys();
@@ -85,6 +93,19 @@ export function ATSChecker({
   const notifiedReportRef = useRef<typeof hybrid>(null);
   const lastVersionRef = useRef(cvVersionId);
   const auditVersionRef = useRef(cvVersionId);
+  const [completedAudit, setCompletedAudit] = useState<{ posting: string; versionId: string | null; audit: ApplicationAudit } | null>(null);
+  const [seenPostingKey, setSeenPostingKey] = useState(postingKey);
+  if (seenPostingKey !== postingKey) {
+    setSeenPostingKey(postingKey);
+    setPosting(jobDescription);
+    setCompletedAudit(null);
+  }
+  const lastPostingKey = useRef(postingKey);
+  useEffect(() => {
+    if (lastPostingKey.current === postingKey) return;
+    lastPostingKey.current = postingKey;
+    reset();
+  }, [postingKey, reset]);
 
   // The posting written in the Assistant fills an empty field (adjusted
   // during render when the Assistant's posting changes).
@@ -129,21 +150,43 @@ export function ATSChecker({
     if (jobDescription.trim().length >= MIN_POSTING) setPosting(jobDescription);
   }
   const handledRunKeyRef = useRef(runKey);
+  const performAudit = useCallback(async (text: string) => {
+    const posting = text.trim();
+    if (posting.length < MIN_POSTING) return;
+    const checkedAt = new Date().toISOString();
+    auditVersionRef.current = cvVersionId;
+    const result = await run({ cvData, jobDescription: posting, provider, model, apiKey });
+    if (!result.success || !result.hybrid) return;
+    const audit: ApplicationAudit = {
+      checkedAt,
+      cvRevision: applicationCvRevision(cvData),
+      score: result.hybrid.scores.hybrid ?? result.report?.overallScore ?? null,
+      requirements: result.hybrid.requirements.slice(0, 200).map((r) => ({
+        label: r.name.slice(0, 300),
+        status: r.status,
+        postingLine: r.jdEvidence?.slice(0, 800) ?? null,
+        evidence: r.cvEvidence.slice(0, 3).map((entry) => entry.excerpt.slice(0, 500)),
+      })),
+    };
+    setCompletedAudit({ posting, versionId: cvVersionId, audit });
+    onApplicationAudit(posting, audit);
+  }, [run, cvData, cvVersionId, provider, model, apiKey, onApplicationAudit]);
+
   useEffect(() => {
     if (handledRunKeyRef.current === runKey || status === "loading") return;
-    handledRunKeyRef.current = runKey;
-    if (jobDescription.trim().length < MIN_POSTING) return;
-    auditVersionRef.current = cvVersionId;
-    void run({ cvData, jobDescription, provider, model, apiKey });
-  }, [runKey, jobDescription, status, cvData, cvVersionId, run, provider, model, apiKey]);
+    const timer = window.setTimeout(() => {
+      handledRunKeyRef.current = runKey;
+      void performAudit(jobDescription);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [runKey, jobDescription, status, performAudit]);
 
   const canRun = posting.trim().length >= MIN_POSTING && status !== "loading" && !adapting;
 
-  const runAudit = useCallback(() => {
-    if (posting.trim().length < MIN_POSTING) return;
-    auditVersionRef.current = cvVersionId;
-    void run({ cvData, jobDescription: posting, provider, model, apiKey });
-  }, [run, cvData, cvVersionId, posting, provider, model, apiKey]);
+  const runAudit = () => void performAudit(posting);
+  const savedAudit = completedAudit?.posting === posting.trim() && completedAudit.versionId === cvVersionId ? completedAudit.audit : null;
+  const changedAfterAudit = !!hybrid && (lastJobDescription !== posting.trim() ||
+    (!!savedAudit && savedAudit.cvRevision !== applicationCvRevision(cvData)));
 
   const opState: OperationState | null =
     status === "loading"
@@ -221,6 +264,11 @@ export function ATSChecker({
                 <ScanText size={14} />
                 {hybrid ? t("btn_run_again") : t("btn_run")}
               </Button>
+              <Button variant="outline" size="sm" disabled={!posting.trim() || posting.trim().length > 60_000}
+                onClick={() => onSaveApplication(posting.trim(), savedAudit)} className="h-8 gap-1.5 px-3 text-xs">
+                <Briefcase size={14} />
+                {ta("save_application")}
+              </Button>
               {hybrid && status !== "loading" && (
                 <Button variant="ghost" size="sm" className="h-8 px-2.5 text-xs text-muted-foreground" onClick={reset}>
                   {t("btn_reset")}
@@ -289,14 +337,14 @@ export function ATSChecker({
 
               {hybrid && (
                 <>
-                  {isPrevious && (
+                  {(isPrevious || changedAfterAudit) && (
                     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-b border-divider pb-2 text-xs text-muted-foreground">
                       <span className="font-semibold text-foreground">{t("previous_label")}</span>
-                      <span>{t("previous_hint")}</span>
+                      <span>{changedAfterAudit ? ta("stale_audit") : t("previous_hint")}</span>
                     </div>
                   )}
                   <ATSResultsView report={report} hybrid={hybrid} aiError={aiError} onRetry={canRun ? runAudit : undefined} onOpenKeys={onOpenKeys} />
-                  {!isPrevious && (
+                  {!isPrevious && !changedAfterAudit && (
                     <>
                       <Separator />
                       <ATSAdaptPanel

@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/select";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
+import { useApiKeys } from "@/hooks/use-api-keys";
 import { PROVIDER_META, PROVIDER_MODELS, providerForModel } from "@/hooks/use-ai-provider-config";
 import type { AIProvider } from "@/types/cv";
 
@@ -47,44 +48,57 @@ interface ModelSelectProps {
 export function ModelSelect({ model, onModelChange, disabled, label, className, elevated, menuContainer, compact }: ModelSelectProps) {
   const provider = providerForModel(model);
   const tKeys = useTranslations("ApiKeys");
+  const { hasKey } = useApiKeys();
+  const selectedModel = hasKey(provider) ? model : null;
+  const missingKeyHint = tKeys("model_key_missing");
+  const chooseModel = tKeys("choose_model");
+  const changeModel = (value: string | null) => {
+    if (value && hasKey(providerForModel(value))) onModelChange(value);
+  };
 
   // Liste de groupes provider/modèles — identique aux deux modes (source unique).
-  const options = (
-    <>
-      {(Object.keys(PROVIDER_MODELS) as AIProvider[]).map((prov) => (
-        <SelectGroup key={prov}>
-          <SelectLabel className="flex items-center gap-1.5">
-            <span className="size-1.5 rounded-full" style={{ backgroundColor: PROVIDER_META[prov].color }} />
-            {PROVIDER_META[prov].label}
-            {PROVIDER_META[prov].free && (
-              <span className="ml-auto rounded px-1 text-[10px] font-normal text-muted-foreground">
-                {tKeys("free_badge")}
-              </span>
-            )}
-          </SelectLabel>
-          {PROVIDER_MODELS[prov].map((m) => (
-            <SelectItem key={m.model} value={m.model}>
-              {m.name}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      ))}
-    </>
-  );
+  const options = (Object.keys(PROVIDER_MODELS) as AIProvider[]).map((prov) => {
+    const unavailable = !hasKey(prov);
+    return (
+      <SelectGroup key={prov}>
+        <SelectLabel className="flex items-center gap-1.5">
+          <span className="size-1.5 rounded-full" style={{ backgroundColor: PROVIDER_META[prov].color }} />
+          {PROVIDER_META[prov].label}
+          {PROVIDER_META[prov].free && (
+            <span className="ml-auto rounded px-1 text-[10px] font-normal text-muted-foreground">
+              {tKeys("free_badge")}
+            </span>
+          )}
+        </SelectLabel>
+        {PROVIDER_MODELS[prov].map((m) => (
+          <SelectItem
+            key={m.model}
+            value={m.model}
+            disabled={unavailable}
+            title={unavailable ? missingKeyHint : undefined}
+            aria-description={unavailable ? missingKeyHint : undefined}
+            className={unavailable ? "data-disabled:pointer-events-auto data-disabled:cursor-not-allowed" : undefined}
+          >
+            {m.name}
+          </SelectItem>
+        ))}
+      </SelectGroup>
+    );
+  });
 
   // ── Mode icône seule (barre de PromptInput) ──
   if (compact) {
     return (
-      <Select value={model} items={MODEL_LABELS} onValueChange={(v) => v && onModelChange(v)} disabled={disabled}>
+      <Select value={selectedModel} items={MODEL_LABELS} onValueChange={changeModel} disabled={disabled}>
         <SelectTrigger
           size="xs"
           className={cn("min-w-[5.5rem] max-w-[150px]", className)}
-          title={PROVIDER_META[provider].label}
-          aria-label={PROVIDER_META[provider].label}
+          title={selectedModel ? PROVIDER_META[provider].label : missingKeyHint}
+          aria-label={chooseModel}
         >
-          <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: PROVIDER_META[provider].color }} />
+          {selectedModel && <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: PROVIDER_META[provider].color }} />}
           {/* Nom du modèle sélectionné, tronqué si trop long. */}
-          <SelectValue className="truncate" />
+          <SelectValue className="truncate" placeholder={chooseModel} />
         </SelectTrigger>
         <SelectContent
           side="top"
@@ -108,16 +122,17 @@ export function ModelSelect({ model, onModelChange, disabled, label, className, 
           {label}
         </span>
       )}
-      <Select value={model} items={MODEL_LABELS} onValueChange={(v) => v && onModelChange(v)} disabled={disabled}>
-        <SelectTrigger className="h-10 w-full px-3">
+      <Select value={selectedModel} items={MODEL_LABELS} onValueChange={changeModel} disabled={disabled}>
+        <SelectTrigger className="h-10 w-full px-3" aria-label={label ?? chooseModel}
+          title={selectedModel ? undefined : missingKeyHint}>
           <span className="flex items-center gap-2.5 min-w-0">
-            <span
+            {selectedModel && <span
               className="size-2 shrink-0 rounded-full"
               style={{ backgroundColor: PROVIDER_META[provider].color }}
-            />
+            />}
             <span className="flex flex-col items-start min-w-0 leading-tight">
-              <span className="text-[10px] text-muted-foreground truncate">{PROVIDER_META[provider].label}</span>
-              <SelectValue className="text-[13px] font-medium" />
+              {selectedModel && <span className="text-[10px] text-muted-foreground truncate">{PROVIDER_META[provider].label}</span>}
+              <SelectValue className="text-[13px] font-medium" placeholder={chooseModel} />
             </span>
           </span>
         </SelectTrigger>
