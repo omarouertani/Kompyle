@@ -4,8 +4,8 @@ import { apiError } from "@/lib/api-response";
 import { applicationFileType, MAX_APPLICATION_FILES } from "@/lib/applications";
 import { applicationStorageFailure, ensureApplicationTables } from "@/lib/applications-db";
 
-export async function GET(_request: Request, context: RouteContext<"/api/applications/[id]/submissions/[submissionId]/[file]">) {
-  const { id, submissionId, file } = await context.params;
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string; submissionId: string; file: string }> }) {
+  const { id, submissionId, file } = await params;
   const index = Number(file);
   if (!z.uuid().safeParse(id).success || !z.uuid().safeParse(submissionId).success ||
       !/^\d+$/.test(file) || index < 0 || index >= MAX_APPLICATION_FILES) return apiError("invalid_request", 400);

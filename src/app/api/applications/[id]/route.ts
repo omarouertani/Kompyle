@@ -14,8 +14,10 @@ const editSchema = z.discriminatedUnion("action", [
   }),
 ]);
 
-export async function PATCH(request: Request, context: RouteContext<"/api/applications/[id]">) {
-  const { id } = await context.params;
+type Context = { params: Promise<{ id: string }> };
+
+export async function PATCH(request: Request, { params }: Context) {
+  const { id } = await params;
   const input = editSchema.safeParse(await readJsonBody(request));
   if (!z.uuid().safeParse(id).success || !input.success) return apiError("invalid_request", 400);
   try {
@@ -45,8 +47,8 @@ export async function PATCH(request: Request, context: RouteContext<"/api/applic
   }
 }
 
-export async function DELETE(_request: Request, context: RouteContext<"/api/applications/[id]">) {
-  const { id } = await context.params;
+export async function DELETE(_request: Request, { params }: Context) {
+  const { id } = await params;
   if (!z.uuid().safeParse(id).success) return apiError("invalid_request", 400);
   try {
     await ensureApplicationTables();

@@ -4,7 +4,7 @@ import { apiError } from "@/lib/api-response";
 import { applicationFileType, MAX_APPLICATION_FILES, MAX_APPLICATION_FILE_BYTES, type Submission } from "@/lib/applications";
 import { applicationStorageFailure, ensureApplicationTables } from "@/lib/applications-db";
 
-type Context = RouteContext<"/api/applications/[id]/submissions">;
+type Context = { params: Promise<{ id: string }> };
 
 export async function GET(_request: Request, { params }: Context) {
   const { id } = await params;
