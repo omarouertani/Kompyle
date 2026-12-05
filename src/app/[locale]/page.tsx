@@ -260,12 +260,16 @@ export default function AdaptPage() {
     setActiveRightTab("cv");
   };
 
-  /** Guided tour: CV view shown, Assistant open (its targets are visible). */
+  /** The tour shows the document view (the Assistant is left as it is), then
+   *  gives the user back the tab they were on. */
   const prepareTour = () => {
+    const previousTab = activeRightTab;
     if (importOpen) closeImport();
     if (settingsOpen) setSettingsOpen(false);
     setActiveRightTab("cv");
-    if (!assistantOpen) setAssistantOpenState(true);
+    return () => {
+      if (previousTab !== "cv") setActiveRightTab(previousTab);
+    };
   };
 
   const openImport = (file: File | null = null) => {

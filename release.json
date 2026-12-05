@@ -37,8 +37,8 @@
       "date": "2026-12-05",
       "type": "feature",
       "summary": {
-        "fr": "L’app de bureau se met à jour toute seule : elle vérifie les nouvelles versions, les télécharge pendant que vous travaillez, enregistre vos modifications puis redémarre sur le même profil. Installez une dernière fois cette version 0.7.0 à la main depuis la page de la version ; les suivantes s’installeront depuis l’app. Un CV sans expérience professionnelle (premier stage, projets, bénévolat, autodidacte) s’importe et fonctionne partout, sans qu’aucun poste ni aucune durée ne soit inventé, et le cadre orange « Déposez votre CV » ne reste plus affiché après un import par glisser-déposer.",
-        "en": "The desktop app now updates itself: it checks for new versions, downloads them while you work, saves your edits and restarts on the same profile. Install this version 0.7.0 manually one last time from its release page; later versions install from the app. A CV without professional experience (first internship, projects, volunteering, self-taught) now imports and works everywhere, with no job or duration ever invented, and the orange “Drop your CV” frame no longer stays visible after a drag-and-drop import."
+        "fr": "L’app de bureau se met à jour toute seule : elle vérifie les nouvelles versions, les télécharge pendant que vous travaillez, enregistre vos modifications puis redémarre sur le même profil. Installez une dernière fois cette version 0.7.0 à la main depuis la page de la version ; les suivantes s’installeront depuis l’app. Un CV sans expérience professionnelle (premier stage, projets, bénévolat, autodidacte) s’importe et fonctionne partout, sans qu’aucun poste ni aucune durée ne soit inventé, et le cadre orange « Déposez votre CV » ne reste plus affiché après un import par glisser-déposer. La visite guidée tient en quatre étapes, les nouveautés s’affichent dans un court résumé après une mise à jour, et la documentation est réorganisée en guides.",
+        "en": "The desktop app now updates itself: it checks for new versions, downloads them while you work, saves your edits and restarts on the same profile. Install this version 0.7.0 manually one last time from its release page; later versions install from the app. A CV without professional experience (first internship, projects, volunteering, self-taught) now imports and works everywhere, with no job or duration ever invented, and the orange “Drop your CV” frame no longer stays visible after a drag-and-drop import. The guided tour now takes four steps, what’s new appears in a short summary after an update, and the documentation is reorganized into guides."
       },
       "features": [
         {
@@ -51,6 +51,19 @@
           "body": {
             "fr": "Kompyle vérifie les nouvelles versions au démarrage puis toutes les 6 heures. Ouvrez <b>Paramètres › Mises à jour</b> pour voir les nouveautés, <b>télécharger</b> la mise à jour et continuer à travailler.<br>Quand elle est prête, <b>Redémarrer et mettre à jour</b> enregistre vos modifications et rouvre votre profil.",
             "en": "Kompyle checks for new versions at startup and every 6 hours. Open <b>Settings › Updates</b> to read what’s new, <b>download</b> the update and keep working.<br>When it is ready, <b>Restart and update</b> saves your edits and reopens your profile."
+          },
+          "desktopOnly": true
+        },
+        {
+          "id": "essentials-tour",
+          "target": "help",
+          "title": {
+            "fr": "Visite rapide en quatre étapes",
+            "en": "A four-step quick tour"
+          },
+          "body": {
+            "fr": "La visite guidée tient maintenant en quatre étapes : importer, modifier, comparer à une offre, exporter. Relancez-la avec le bouton <b>?</b>.",
+            "en": "The guided tour now takes four steps: import, edit, check against a job offer, export. Replay it with the <b>?</b> button."
           }
         }
       ]

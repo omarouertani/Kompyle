@@ -1,7 +1,9 @@
 // Vérifie release.json avant une publication : `npm run release:check`.
 //  - versions « x.y.z », la plus récente EN HAUT, sans doublon ;
 //  - type "feature" ou "fix", résumé FR + EN ;
-//  - fonctionnalités : id unique, titre / texte FR + EN, cible data-tour existante ;
+//  - fonctionnalités (résumé « Nouveautés ») : id unique, titre / texte FR + EN,
+//    cible data-tour existante, desktopOnly booléen ;
+//  - la visite guidée (src/lib/onboarding.ts) est vérifiée par onboarding:check.
 //  - version de package.json = version la plus récente de release.json.
 import fs from "node:fs";
 import path from "node:path";
@@ -46,6 +48,7 @@ releases.forEach((r, i) => {
     ids.add(f.id);
     localized(f.title, `${at}.${f.id}.title`);
     localized(f.body, `${at}.${f.id}.body`);
+    if (f.desktopOnly !== undefined && typeof f.desktopOnly !== "boolean") errors.push(`${at}.${f.id}: desktopOnly doit être un booléen`);
     if (f.target && !targets.has(f.target)) errors.push(`${at}.${f.id}: cible data-tour="${f.target}" introuvable dans src/`);
   }
 });
