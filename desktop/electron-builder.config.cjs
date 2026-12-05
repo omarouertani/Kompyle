@@ -74,7 +74,7 @@ module.exports = {
     category: "public.app-category.productivity",
     hardenedRuntime: true,
     // Signing comes from CSC_LINK / CSC_KEY_PASSWORD; notarization from
-    // APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID (README › Desktop releases).
+    // APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID (docs/releasing.md › Code signing).
     notarize,
   },
   linux: {
