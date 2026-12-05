@@ -60,7 +60,7 @@ export function cloneFreeElement(el: FreeElement, pos: ElementPosition, offset =
   const id = `${FREE_PREFIX}${globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)}`;
   const next: ElementPosition = { ...pos, x: pos.x + offset, y: pos.y + offset, locked: undefined, hidden: undefined, groupId: undefined };
   return {
-    el: { ...el, id, x: next.x, y: next.y, w: next.w ?? el.w, h: next.h ?? el.h, page: next.page ?? 0, hidden: undefined },
+    el: { ...el, id, x: next.x, y: next.y, w: next.w ?? el.w, h: next.h ?? el.h, page: next.page ?? 0, hidden: undefined, locked: undefined, groupId: undefined },
     pos: next,
   };
 }
@@ -71,7 +71,7 @@ export function freeElementPos(el: FreeElement, saved?: Record<string, ElementPo
   const p = saved?.[el.id];
   return p
     ? { ...p, page: p.page ?? 0 }
-    : { x: el.x, y: el.y, w: el.w, h: el.h, page: el.page, z: el.z, hidden: el.hidden };
+    : { x: el.x, y: el.y, w: el.w, h: el.h, page: el.page, z: el.z, hidden: el.hidden, locked: el.locked, groupId: el.groupId };
 }
 
 /** Éléments libres d'une page, avec leur position courante. */
@@ -98,7 +98,7 @@ export function bakeFreeElementPositions(layout: CVLayout): FreeElement[] | unde
   if (!layout.freeElements?.length) return layout.freeElements;
   return layout.freeElements.map((el) => {
     const p = freeElementPos(el, layout.absolutePositions);
-    return { ...el, x: p.x, y: p.y, w: p.w ?? el.w, h: p.h ?? el.h, page: p.page ?? 0, z: p.z, hidden: p.hidden };
+    return { ...el, x: p.x, y: p.y, w: p.w ?? el.w, h: p.h ?? el.h, page: p.page ?? 0, z: p.z, hidden: p.hidden, locked: p.locked, groupId: p.groupId };
   });
 }
 

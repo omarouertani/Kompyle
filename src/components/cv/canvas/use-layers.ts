@@ -2,7 +2,7 @@
 
 import { useCallback } from "react";
 import type { CVData, CVLayout, ElementPosition } from "@/types/cv";
-import { getPageBlockIds } from "@/lib/cv-layout";
+import { fragmentBase, getPageBlockIds, isFragmentId } from "@/lib/cv-layout";
 import { freeElementPos, freeElementsOnPage, isFreeElementId } from "@/lib/free-elements";
 import { moveInStack, reorderStack, writeStackZ, type ZAction } from "@/lib/z-order";
 import { pageStack } from "./CanvasPage";
@@ -81,7 +81,10 @@ export function useLayers({ data, layout, headerBlockIds, defaultPositions, onCh
   /** Bascule un drapeau (`hidden` / `locked`) sur les ids : tous à vrai si un
    *  seul est faux, sinon tous à faux. */
   const toggleFlag = useCallback(
-    (ids: string[], flag: "hidden" | "locked") => {
+    (targets: string[], flag: "hidden" | "locked") => {
+      // A long experience continued on another page: its continuations follow.
+      const saved = layout.absolutePositions ?? {};
+      const ids = [...new Set(targets.flatMap((id) => [id, ...Object.keys(saved).filter((k) => isFragmentId(k) && fragmentBase(k) === id)]))];
       const anyOff = ids.some((id) => !resolve(id)?.[flag]);
       const positions: Record<string, ElementPosition> = { ...(layout.absolutePositions ?? defaultPositions) };
       for (const id of ids) {

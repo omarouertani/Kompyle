@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { CVData, CVLang, CoverLetterData } from "@/types/cv";
 import { isCVLang } from "@/lib/cv-i18n";
 import { isSampleCV } from "@/lib/cv-import/apply";
@@ -11,6 +11,9 @@ import { getModelName, DEFAULT_MODEL } from "@/lib/ai-models";
 import { ApiError, fetchJson, toApiError } from "@/lib/api-error";
 import { getDesktop } from "@/lib/desktop";
 import { v4 as uuidv4 } from "uuid";
+import { aliasDocKey, dropDocHistory, sameDocument } from "@/lib/document-history";
+import { commitActiveEditor, hasPendingTyping, subscribePendingTyping } from "@/lib/editor-commit";
+import { markUndoableChange } from "@/lib/undoable-change";
 
 const injectIds = (data: CVData): CVData => ({
   ...data,
@@ -133,6 +136,8 @@ interface CreateSpec {
 
 interface DocTrack {
   key: string;
+  /** Stable identity of the document for its undo history (`row:<id>` or `draft:<key>`). */
+  docKey: string;
   id: string | null;
   create?: CreateSpec;
   cv: { rev: number; ack: number; data: CVData; template: string; savedJson: string };
@@ -212,6 +217,20 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
   // ── Save tracks ──
   const tracks = useRef(new Map<string, DocTrack>());
   const currentKeyRef = useRef<string>("");
+  /** Identity of the open document (undo history, late-callback guard). */
+  const [documentKey, setDocumentKeyState] = useState("");
+  const documentKeyRef = useRef("");
+  /** Model shown, readable from callbacks without re-creating them. */
+  const selectedTemplateRef = useRef(selectedTemplate);
+  useEffect(() => {
+    selectedTemplateRef.current = selectedTemplate;
+  }, [selectedTemplate]);
+  /** Records a CV edit in the open document's save track (set below). */
+  const recordCVRef = useRef<(cv: CVData, template: string | null) => void>(() => {});
+  const setDocumentKey = useCallback((key: string) => {
+    documentKeyRef.current = key;
+    setDocumentKeyState(key);
+  }, []);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   const [save, setSave] = useState<SaveSummary>({ status: "idle", dirty: false, error: null, otherFailed: false });
@@ -258,8 +277,10 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
     (init: { id: string | null; cv: CVData; template: string; letter: CoverLetterData | null; create?: CreateSpec; dirtyCV?: boolean }): string => {
       const key = uuidv4();
       const cvJson = JSON.stringify(init.cv);
+      const docKey = init.id ? `row:${init.id}` : `draft:${key}`;
       tracks.current.set(key, {
         key,
+        docKey,
         id: init.id,
         create: init.create,
         cv: { rev: init.dirtyCV ? 1 : 0, ack: 0, data: init.cv, template: init.template, savedJson: init.dirtyCV ? "" : cvJson },
@@ -269,9 +290,10 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
         retries: 0,
       });
       currentKeyRef.current = key;
+      setDocumentKey(docKey);
       return key;
     },
-    [],
+    [setDocumentKey],
   );
 
   const enqueue = useCallback(<T,>(task: () => Promise<T>): Promise<T> => {
@@ -361,7 +383,12 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
             );
             tr.id = row.id;
             tr.create = undefined;
+            // The draft became a row: its undo history follows it.
+            const rowKey = `row:${row.id}`;
+            aliasDocKey(tr.docKey, rowKey);
+            tr.docKey = rowKey;
             if (currentKeyRef.current === key) {
+              setDocumentKey(rowKey);
               setCurrentProfileId(row.id);
               if (spec.kind === "main") {
                 setMainProfileId(row.id);
@@ -414,7 +441,7 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
           return false;
         }
       }),
-    [enqueue, publish, resolveParent, setRows, locale],
+    [enqueue, publish, resolveParent, setRows, locale, setDocumentKey],
   );
 
   const schedule = useCallback(
@@ -435,6 +462,30 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
     scheduleRef.current = schedule;
   }, [schedule]);
 
+  /**
+   * Editor change of the CV, bound to the document it was made in. A change
+   * for a document that is no longer open (late callback, undo of a document
+   * left) is refused: it never replaces the open CV nor reaches its autosave.
+   */
+  const updateCV = useCallback((next: CVData, docKey?: string): boolean => {
+    if (docKey && !sameDocument(docKey, documentKeyRef.current)) return false;
+    // Undo / redo across a model change: the layout names its model.
+    // Only a change OF that mark switches the model (an old CV may carry a
+    // stale mark that its ordinary edits simply keep).
+    const template = next.layout?.template;
+    const shown = tracks.current.get(currentKeyRef.current)?.cv.data;
+    const switchModel = !!template && template !== selectedTemplateRef.current && template !== shown?.layout?.template;
+    if (switchModel) {
+      selectedTemplateRef.current = template;
+      setSelectedTemplate(template);
+    }
+    // Recorded in the save track NOW (not after the next render), so a save
+    // requested in the same event (Ctrl+S right after a keystroke) sends it.
+    recordCVRef.current(next, switchModel ? template : null);
+    setCurrentCV(next);
+    return true;
+  }, []);
+
   /** Saves every document with pending edits; true once ALL of them are confirmed. */
   const flushPending = useCallback(async (): Promise<boolean> => {
     const keys = [...tracks.current.values()].filter(isDirty).map((tr) => tr.key);
@@ -444,10 +495,45 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
     return results.every(Boolean);
   }, [saveDoc]);
 
+  /**
+   * Explicit save (Ctrl+S / Cmd+S, Save button, desktop close): the focused
+   * text field is committed first (its last keystrokes, caret kept), then every
+   * pending document is saved. Saves run in one queue and always send the
+   * latest data, so an autosave already in flight cannot overwrite this one.
+   */
+  const saveNow = useCallback((): Promise<boolean> => {
+    commitActiveEditor();
+    return flushPending();
+  }, [flushPending]);
+
+  /** Saves now and answers the open document's row id (null when it could not be saved). Revisions hang on it. */
+  const savedDocumentId = useCallback(async (): Promise<string | null> => {
+    await saveNow();
+    return tracks.current.get(currentKeyRef.current)?.id ?? null;
+  }, [saveNow]);
+
+  /**
+   * Puts a revision back in the open document: one change (one Undo brings the
+   * state from just before back), saved like any edit. Older revisions go
+   * through the same normalisation as a document read from the database.
+   */
+  const restoreRevision = useCallback(
+    (cv: CVData, template: string) => {
+      const prev = tracks.current.get(currentKeyRef.current)?.cv.data;
+      if (!prev) return;
+      const to = normalizeTemplate(template);
+      const loaded = injectIds(currentTemplateData(cv, to));
+      const restored: CVData = { ...loaded, layout: { ...(loaded.layout ?? defaultLayout()), template: to } };
+      const before: CVData = { ...prev, layout: { ...(prev.layout ?? defaultLayout()), template: selectedTemplateRef.current } };
+      updateCV(markUndoableChange(restored, before));
+    },
+    [updateCV],
+  );
+
   /** Manual save / Retry: CV and letter, current document and any that failed in the background. */
   const handleSave = useCallback(() => {
-    void flushPending();
-  }, [flushPending]);
+    void saveNow();
+  }, [saveNow]);
 
   /** Profils principaux (un par slug, en privilégiant la langue courante). */
   const profiles = useMemo(() => {
@@ -498,6 +584,7 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
         isInitialLoad.current = false;
       } else if (pending) {
         currentKeyRef.current = pending.key;
+        setDocumentKey(pending.docKey);
         setCurrentCV(pending.cv.data);
         setSelectedTemplate(normalizeTemplate(pending.cv.template));
         setCoverLetterData(pending.letter.data);
@@ -512,7 +599,7 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
       setCurrentProfileId(row.id);
       publish();
     },
-    [leaveCurrent, openTrack, publish],
+    [leaveCurrent, openTrack, publish, setDocumentKey],
   );
 
   /** Opens a document that has no row yet (sample, or sample shown in the other language). */
@@ -721,11 +808,20 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
   }, []);
 
   /** Change de template ET aligne la structure du layout. */
+  /**
+   * Model change: ONE undo step. Undo brings back the previous model with its
+   * exact layout; redo the new model (the layout carries its model, see
+   * `updateCV`). Content and per-block settings are kept (`switchCVTemplate`).
+   */
   const changeTemplate = useCallback((template: string) => {
     const from = selectedTemplate;
+    if (from === template) return;
+    const prev = currentCV;
+    const before: CVData = { ...prev, layout: { ...(prev.layout ?? defaultLayout()), template: from } };
+    const next = markUndoableChange(switchCVTemplate(prev, from, template), before);
     setSelectedTemplate(template);
-    setCurrentCV((prev) => switchCVTemplate(prev, from, template));
-  }, [selectedTemplate]);
+    setCurrentCV(next);
+  }, [selectedTemplate, currentCV]);
 
   /** A slug that no main profile uses yet. */
   const uniqueSlug = useCallback((name: string) => {
@@ -884,19 +980,31 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
 
   // Edits of the CV (and template) → revision + auto-save 2 s after the last one.
   // PERF : pas de JSON.stringify ici (photo base64) : la comparaison a lieu au save.
+  const recordCV = useCallback(
+    (cv: CVData, template: string | null) => {
+      const tr = tracks.current.get(currentKeyRef.current);
+      if (!tr) return;
+      const nextTemplate = template ?? tr.cv.template;
+      // Already recorded synchronously by `updateCV` (same object): no second revision.
+      if (tr.cv.data === cv && tr.cv.template === nextTemplate) return;
+      tr.cv.rev++;
+      tr.cv.data = cv;
+      tr.cv.template = nextTemplate;
+      publish();
+      schedule(tr.key, 2000);
+    },
+    [publish, schedule],
+  );
+  useEffect(() => {
+    recordCVRef.current = recordCV;
+  }, [recordCV]);
   useEffect(() => {
     if (isInitialLoad.current) {
       isInitialLoad.current = false;
       return;
     }
-    const tr = tracks.current.get(currentKeyRef.current);
-    if (!tr) return;
-    tr.cv.rev++;
-    tr.cv.data = currentCV;
-    tr.cv.template = selectedTemplate;
-    publish();
-    schedule(tr.key, 2000);
-  }, [currentCV, selectedTemplate, publish, schedule]);
+    recordCV(currentCV, selectedTemplate);
+  }, [currentCV, selectedTemplate, recordCV]);
 
   // Edits of the letter → its own revision (letter-only changes are saved too).
   useEffect(() => {
@@ -985,6 +1093,7 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
       } catch (err) {
         if (toApiError(err).code !== "not_found") return false;
       }
+      dropDocHistory(`row:${id}`);
       for (const [key, tr] of tracks.current) {
         if (tr.id === id) {
           if (key === currentKeyRef.current) markSettled(tr);
@@ -1004,9 +1113,11 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
   // Leaving the page: save what is pending. Only a confirmed answer acknowledges it.
   useEffect(() => {
     const onVisibility = () => {
-      if (document.visibilityState === "hidden") void flushPending();
+      if (document.visibilityState === "hidden") void saveNow();
     };
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      // Keystrokes still in the focused field join the last save attempt.
+      commitActiveEditor();
       const dirty = [...tracks.current.values()].filter(isDirty);
       if (dirty.length === 0) return;
       // Last attempt, best effort (keepalive bodies are limited to 64 KB and the
@@ -1033,13 +1144,15 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
       window.removeEventListener("beforeunload", onBeforeUnload);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [flushPending]);
+  }, [saveNow]);
 
-  // Desktop window: knows when edits are pending, and asks to save them before closing.
+  // Desktop window: knows when edits are pending (keystrokes not committed yet
+  // included), and asks to save them before closing.
+  const typingPending = useSyncExternalStore(subscribePendingTyping, hasPendingTyping, () => false);
   useEffect(() => {
-    getDesktop()?.setUnsaved?.(save.dirty);
-  }, [save.dirty]);
-  useEffect(() => getDesktop()?.onSaveRequest?.(flushPending), [flushPending]);
+    getDesktop()?.setUnsaved?.(save.dirty || typingPending);
+  }, [save.dirty, typingPending]);
+  useEffect(() => getDesktop()?.onSaveRequest?.(saveNow), [saveNow]);
 
   useEffect(() => {
     const timerMap = timers.current;
@@ -1057,6 +1170,8 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
     changeTemplate,
     currentCV,
     setCurrentCV,
+    updateCV,
+    documentKey,
     originalCV,
     setOriginalCV,
     isAdapted,
@@ -1092,6 +1207,9 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
     saveOtherFailed: save.otherFailed,
     hasUnsavedChanges: save.dirty,
     handleSave,
+    saveNow,
+    savedDocumentId,
+    restoreRevision,
     flushPending,
   };
 }

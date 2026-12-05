@@ -11,7 +11,7 @@ import { PhotoCropDialog } from "../PhotoCropDialog";
 import { EditableText, ptsToPx } from "../cv-canvas-primitives";
 import { ExperienceDatePicker } from "../ExperienceDatePicker";
 import { CanvasSectionHeading } from "../canvas-section-heading";
-import { getSectionLabel, renameSection, withProfilePhoto } from "@/lib/cv-layout";
+import { fragmentRange, getSectionLabel, renameSection, withProfilePhoto } from "@/lib/cv-layout";
 import { photoFrame } from "@/lib/photo-frame";
 import { SKILL_BAR_CELL_GAP, SKILL_BAR_COLUMNS, SKILL_BAR_ROW_GAP, SKILL_CATEGORY_GAP, SKILL_CATEGORY_WIDTH, SKILL_TAG } from "@/lib/skill-layout";
 import { ITEM_SPACING, SEPARATOR_HEIGHT, SEPARATOR_LINE_TOP, separatorSpec } from "@/lib/item-separator";
@@ -19,6 +19,7 @@ import { getSkillLevel, renameSkillLevel, setSkillLevel, skillFill } from "@/lib
 import { stripHtml } from "@/utils/strip-html";
 import { SkillLevelBar } from "./SkillLevelBar";
 import { headingSizeOf, withHeadingSize } from "@/lib/heading-size";
+import { canvasTextStyle, DEFAULT_BASE_FONT_SIZE, textStyleOf } from "@/lib/cv-text-styles";
 
 export interface BlockTheme {
   collection?: boolean;
@@ -50,6 +51,8 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
   const { isChaima, primaryColor, baseFontSize, headingFontSize, lineHeight: lh, photoSize, skillMode, cvTheme } = theme;
   const { personalInfo } = data;
   const toPx = ptsToPx;
+  // Reusable CV styles (Theme › Styles); empty objects for CVs that have none.
+  const roleStyle = (role: "sectionHeading" | "jobTitle" | "date" | "body") => canvasTextStyle(cvTheme, role, baseFontSize, toPx);
   // Indications de saisie : langue de l'interface. Texte inséré dans le CV : langue du CV.
   const tf = useTranslations("CanvasFields");
   const doc = cvDocText(cvLanguage(data));
@@ -217,7 +220,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
         value={cs.title}
         onChange={(v) => updateCustom({ title: v })}
         className="font-bold uppercase tracking-wide block w-full border-b pb-0.5"
-        style={{ fontSize: toPx(headingFontSize), color: primaryColor, borderColor: primaryColor }}
+        style={{ fontSize: toPx(headingFontSize), color: primaryColor, borderColor: primaryColor, ...roleStyle("sectionHeading") }}
         placeholder={tf("section_title")}
       />
     ) : (
@@ -225,7 +228,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
         value={cs.content}
         onChange={(v) => updateCustom({ content: v })}
         className="text-zinc-700 w-full text-left"
-        style={{ fontSize: toPx(baseFontSize), lineHeight: lh }}
+        style={{ fontSize: toPx(baseFontSize), lineHeight: lh, ...roleStyle("body") }}
         multiline
         placeholder={tf("section_content")}
       />
@@ -236,12 +239,18 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
   if (blockId.startsWith("title_")) {
     const sectionId = blockId.substring(6);
     const title = getSectionLabel(sectionId, data);
+    // Heading style size (scaled with the block); a size set on this title wins.
+    const styledSize = textStyleOf(cvTheme, "sectionHeading")?.size;
+    const styleSize = styledSize !== undefined ? styledSize * (baseFontSize / (cvTheme?.fontSize ?? DEFAULT_BASE_FONT_SIZE)) : headingFontSize;
+    const { fontSize: _ignored, ...headingStyle } = roleStyle("sectionHeading");
+    void _ignored;
     return (
       <CanvasSectionHeading
         title={title}
         blockId={blockId}
-        headingFontSize={headingSizeOf(title, headingFontSize)}
+        headingFontSize={headingSizeOf(title, styleSize)}
         primaryColor={primaryColor}
+        textStyle={headingStyle}
         // −/+ du titre : CE titre seulement (taille de tous les titres : panneau Thème).
         onFontSizeChange={(s) => { onChange(renameSection(data, sectionId, withHeadingSize(title, s))); onThemeReflow?.(); }}
         onTitleChange={(title) => onChange(renameSection(data, sectionId, title))}
@@ -442,27 +451,34 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
       <div className="flex flex-col w-full text-left">
         <EditableText value={edu.degree} onChange={(v) => updateEducation(idx, "degree", v)} className="font-bold text-zinc-900 leading-snug break-words" style={{ fontSize: toPx(baseFontSize) }} placeholder={tf("degree")} />
         <EditableText value={edu.institution} onChange={(v) => updateEducation(idx, "institution", v)} className="text-zinc-600 italic leading-snug mt-0.5 break-words" style={{ fontSize: toPx(baseFontSize) }} placeholder={tf("institution")} />
-        <EditableText value={edu.date ?? ""} onChange={(v) => updateEducation(idx, "date", v)} className="text-zinc-500 leading-snug mt-0.5" style={{ fontSize: toPx(baseFontSize - 1) }} placeholder="2020 — 2023" />
+        <EditableText value={edu.date ?? ""} onChange={(v) => updateEducation(idx, "date", v)} className="text-zinc-500 leading-snug mt-0.5" style={{ fontSize: toPx(baseFontSize - 1), ...roleStyle("date") }} placeholder="2020 — 2023" />
       </div>
     );
   }
 
   if (blockId === "content_summary") {
     return (
-      <EditableText value={personalInfo.summary} onChange={(v) => updatePersonalInfo("summary", v)} className="text-justify text-zinc-700 w-full" style={{ fontSize: toPx(baseFontSize), lineHeight: lh }} multiline placeholder={tf("summary")} />
+      <EditableText value={personalInfo.summary} onChange={(v) => updatePersonalInfo("summary", v)} className="text-justify text-zinc-700 w-full" style={{ fontSize: toPx(baseFontSize), lineHeight: lh, ...roleStyle("body") }} multiline placeholder={tf("summary")} />
     );
   }
 
   if (blockId.startsWith("experience_")) {
     const idx = parseInt(blockId.split("_")[1]);
     const exp = data.experiences[idx];
-    if (!exp) return null;
+    // Long entry continued on another page: this block shows a range of bullets
+    // (a continuation has no heading). Edits always go to the same experience.
+    const range = fragmentRange(data, blockId);
+    if (!exp || !range) return null;
+    const continuation = range.part > 0;
+    const isLastPart = range.to >= exp.bullets.length;
     return (
-      <div className="flex flex-col w-full text-left group/exp relative">
+      <div className="flex flex-col w-full text-left group/exp relative" data-entry-part={continuation ? "continuation" : "head"}>
+        {!continuation && (
+        <>
         {idx > 0 && <ItemSeparatorLine theme={cvTheme} accent={primaryColor} />}
         <div className="flex justify-between items-start leading-snug">
           <div className="flex-1 font-bold text-zinc-900 pr-4">
-            <EditableText value={exp.title} onChange={(v) => updateExperience(idx, "title", v)} placeholder={tf("position")} style={{ fontSize: toPx(baseFontSize + 0.5) }} />
+            <EditableText value={exp.title} onChange={(v) => updateExperience(idx, "title", v)} placeholder={tf("position")} style={{ fontSize: toPx(baseFontSize + 0.5), ...roleStyle("jobTitle") }} />
             <span className="text-zinc-400 mx-1">—</span>
             <EditableText value={exp.org} onChange={(v) => updateExperience(idx, "org", v)} placeholder={tf("company")} style={{ fontSize: toPx(baseFontSize + 0.5), color: primaryColor !== "#1a1a1a" ? primaryColor : undefined }} />
           </div>
@@ -470,12 +486,14 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
             value={exp.date}
             onChange={(v) => updateExperience(idx, "date", v)}
             triggerClassName="text-zinc-500 font-medium shrink-0 px-0.5 hover:bg-primary/5 hover:ring-1 hover:ring-primary/10 cursor-pointer"
-            triggerStyle={{ fontSize: toPx(baseFontSize - 1.5) }}
+            triggerStyle={{ fontSize: toPx(baseFontSize - 1.5), ...roleStyle("date") }}
           />
         </div>
-        <ul className="flex flex-col list-none pl-0" style={{ marginTop: 0, gap: ptsToPx(1) }}>
-          {exp.bullets.map((bullet, bulletIdx) => (
-            <li key={bulletIdx} className="group/bullet flex items-start gap-1.5 relative text-justify">
+        </>
+        )}
+        <ul className="flex flex-col list-none pl-0" data-entry-bullets style={{ marginTop: 0, gap: ptsToPx(1) }}>
+          {exp.bullets.map((bullet, bulletIdx) => bulletIdx < range.from || bulletIdx >= range.to ? null : (
+            <li key={bulletIdx} data-bullet-of={`experience_${idx}`} data-bullet-index={bulletIdx} className="group/bullet flex items-start gap-1.5 relative text-justify">
               <span className="font-bold select-none shrink-0" style={{ color: primaryColor, fontSize: toPx(baseFontSize) }}>•</span>
               <EditableText
                 value={bullet}
@@ -485,7 +503,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
                   updateBullets(idx, next);
                 }}
                 className="text-zinc-700 flex-1 leading-relaxed"
-                style={{ fontSize: toPx(baseFontSize), lineHeight: lh }}
+                style={{ fontSize: toPx(baseFontSize), lineHeight: lh, ...roleStyle("body") }}
                 multiline
               />
               <button
@@ -499,6 +517,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
             </li>
           ))}
         </ul>
+        {isLastPart && (
         <button
           type="button"
           onClick={() => updateBullets(idx, [...exp.bullets, doc.new_bullet])}
@@ -506,6 +525,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
         >
           <PlusCircle size={10} /> {tf("add_bullet")}
         </button>
+        )}
       </div>
     );
   }
@@ -517,7 +537,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
     return (
       <div className="flex flex-col w-full text-left">
         <EditableText value={proj.title} onChange={(v) => updateProject(idx, "title", v)} className="font-bold text-zinc-950 leading-snug" style={{ fontSize: toPx(baseFontSize + 0.5) }} placeholder={tf("project_name")} />
-        <EditableText value={proj.description} onChange={(v) => updateProject(idx, "description", v)} className="text-zinc-700 text-justify leading-relaxed mt-0.5" style={{ fontSize: toPx(baseFontSize), lineHeight: lh }} multiline placeholder={tf("description")} />
+        <EditableText value={proj.description} onChange={(v) => updateProject(idx, "description", v)} className="text-zinc-700 text-justify leading-relaxed mt-0.5" style={{ fontSize: toPx(baseFontSize), lineHeight: lh, ...roleStyle("body") }} multiline placeholder={tf("description")} />
         {proj.stack && (
           <div className="text-zinc-500 mt-0.5" style={{ fontSize: toPx(baseFontSize - 0.5) }}>
             <span className="font-bold text-zinc-800">{doc.stack}</span>

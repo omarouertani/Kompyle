@@ -126,6 +126,20 @@ export interface CVTheme {
   recentColors?: string[];
   /** Dernières polices utilisées dans la barre d’outils (5 max). */
   recentFonts?: CVFontFamily[];
+  /** Styles réutilisables (panneau Thème › Styles) par type de texte. Absent = rendu du modèle. */
+  textStyles?: Partial<Record<CVTextStyleRole, CVTextStyle>>;
+}
+
+/** Types de texte stylables : titres de section, intitulés de poste, dates, texte courant. */
+export type CVTextStyleRole = "sectionHeading" | "jobTitle" | "date" | "body";
+
+export interface CVTextStyle {
+  color?: string;
+  weight?: "normal" | "semibold" | "bold";
+  italic?: boolean;
+  uppercase?: boolean;
+  /** Taille en pt (à la taille de base du thème). */
+  size?: number;
 }
 
 export interface ElementPosition {
@@ -141,6 +155,18 @@ export interface ElementPosition {
   align?: BlockTextAlign; // alignement du texte du bloc (toolbar, bloc sélectionné sans éditeur actif)
   z?: number;         // ordre de superposition sur la page (plus grand = devant) ; défaut : sections 0, éléments libres 1
   hidden?: boolean;   // masqué (panneau de calques) : invisible dans le canvas, absent du PDF
+  /** Expérience continuée sur plusieurs pages : indice de la 1re puce de chaque
+   *  suite (`experience_N~1`, `~2`…). Posé sur le bloc `experience_N`. */
+  bulletCuts?: number[];
+  /** Pagination choices of the user, stored with the block (undoable, saved,
+   *  kept across model changes) and applied by the automatic layout:
+   *  - start the block on a new page; */
+  breakBefore?: boolean;
+  /** - keep the block on the same page as the next one (section titles do by
+   *    default; `false` lets a title end a page); */
+  keepWithNext?: boolean;
+  /** - start the block on this page (0-based) or later. */
+  startPage?: number;
 }
 
 export type BlockTextAlign = "left" | "center" | "right" | "justify";
@@ -162,7 +188,17 @@ export interface CVLayout {
   autoPaginated?: boolean; // les blocs sont répartis sur plusieurs pages via ElementPosition.page
   /** Éléments libres posés sur les pages (texte, ligne, rectangle). */
   freeElements?: FreeElement[];
+  /** Réglages par bloc (masqué, verrou, groupe, alignement, taille, plan)
+   *  gardés pendant que la géométrie est recalculée (changement de modèle,
+   *  suppression de page) : la pagination les ré-applique puis l'efface. */
+  pendingBlockState?: Record<string, BlockState>;
+  /** Modèle pour lequel cette mise en page a été faite (annuler / rétablir un
+   *  changement de modèle). Absent sur les anciens CV. */
+  template?: string;
 }
+
+/** Réglages d'un bloc indépendants de sa place sur la page. */
+export type BlockState = Pick<ElementPosition, "fontScale" | "locked" | "groupId" | "align" | "z" | "hidden" | "breakBefore" | "keepWithNext" | "startPage">;
 
 export type FreeElementKind = "text" | "line" | "rect" | "ellipse" | "image" | "icon";
 
@@ -196,9 +232,11 @@ export interface FreeElement {
   radius?: number;
   /** Image : data URL PNG/JPEG redimensionnée (jamais une URL distante). */
   src?: string;
-  /** Ordre de superposition et masquage recopiés de la position (voir `bakeFreeElementPositions`). */
+  /** Ordre de superposition, masquage, verrou et groupe recopiés de la position (voir `bakeFreeElementPositions`). */
   z?: number;
   hidden?: boolean;
+  locked?: boolean;
+  groupId?: string;
 }
 
 /** Section libre créée par l'utilisateur (titre + texte).

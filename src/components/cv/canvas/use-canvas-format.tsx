@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { DEFAULT_FORMAT_STATE as DEFAULT_STATE, type FormatCommand, type FormatState, type RichEditorHandle } from "./format-types";
 
@@ -45,6 +45,16 @@ export function CanvasFormatProvider({ children }: { children: React.ReactNode }
 
   const refresh = useCallback(() => {
     setState(computeState());
+  }, [computeState]);
+
+  // Focus moving into a toolbar control keeps the text selection as the target:
+  // re-read the state once the focus has landed there.
+  useEffect(() => {
+    const onFocusIn = (e: FocusEvent) => {
+      if ((e.target as HTMLElement | null)?.closest?.("[data-canvas-toolbar]")) setState(computeState());
+    };
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
   }, [computeState]);
 
   const registerActiveEditor = useCallback((el: HTMLElement | null, handle?: RichEditorHandle | null) => {

@@ -1,6 +1,7 @@
 import { SKILL_BAR_WIDTH } from "@/lib/skill-layout";
 import { StyleSheet } from "@/components/pdf-primitives";
 import type { CVTheme } from "@/types/cv";
+import { pdfTextStyle } from "@/lib/cv-text-styles";
 
 export type CVTemplateVariant = "classic" | "canadian";
 
@@ -18,6 +19,11 @@ export const getStyles = (theme?: CVTheme, sidebarWidth = 165, variant: CVTempla
   const headingFontSize = theme?.headingSize !== undefined ? theme.headingSize : 12;
   const sectionMarginBottom = theme?.sectionMargin !== undefined ? theme.sectionMargin : 5;
   const lh = theme?.lineHeight !== undefined ? theme.lineHeight : 1.15;
+  // Reusable CV styles (Theme › Styles); empty for CVs that have none.
+  const headingStyle = pdfTextStyle(theme, "sectionHeading");
+  const jobTitleStyle = pdfTextStyle(theme, "jobTitle");
+  const dateStyle = pdfTextStyle(theme, "date");
+  const bodyStyle = pdfTextStyle(theme, "body");
 
   return StyleSheet.create({
     page: {
@@ -111,6 +117,7 @@ export const getStyles = (theme?: CVTheme, sidebarWidth = 165, variant: CVTempla
       borderBottomColor: primaryColor,
       lineHeight: 1.15,
       color: primaryColor,
+      ...headingStyle,
     },
 
     /* ---------- Contact ---------- */
@@ -220,6 +227,12 @@ export const getStyles = (theme?: CVTheme, sidebarWidth = 165, variant: CVTempla
       color: "#555555",
       lineHeight: lh,
     },
+    eduDate: {
+      fontSize: baseFontSize,
+      color: "#555555",
+      lineHeight: lh,
+      ...dateStyle,
+    },
 
     /* ---------- Summary ---------- */
     summary: {
@@ -227,6 +240,7 @@ export const getStyles = (theme?: CVTheme, sidebarWidth = 165, variant: CVTempla
       fontSize: baseFontSize,
       lineHeight: lh,
       color: textColor,
+      ...bodyStyle,
     },
 
     /* ---------- Experience entries ---------- */
@@ -251,6 +265,7 @@ export const getStyles = (theme?: CVTheme, sidebarWidth = 165, variant: CVTempla
       fontWeight: "bold",
       fontSize: baseFontSize + 0.5,
       color: textColor,
+      ...jobTitleStyle,
     },
     entryOrg: {
       fontWeight: "bold",
@@ -264,6 +279,7 @@ export const getStyles = (theme?: CVTheme, sidebarWidth = 165, variant: CVTempla
     entryDate: {
       fontSize: baseFontSize - 1.5,
       color: "#555555",
+      ...dateStyle,
     },
 
     /* ---------- Bullet list ---------- */
@@ -287,6 +303,7 @@ export const getStyles = (theme?: CVTheme, sidebarWidth = 165, variant: CVTempla
       lineHeight: lh,
       textAlign: "justify",
       color: textColor,
+      ...bodyStyle,
     },
 
     /* ---------- Projects ---------- */
@@ -302,6 +319,7 @@ export const getStyles = (theme?: CVTheme, sidebarWidth = 165, variant: CVTempla
       marginBottom: 1,
       lineHeight: lh,
       textAlign: "justify",
+      ...bodyStyle,
     },
     projStack: {
       color: "#555555",

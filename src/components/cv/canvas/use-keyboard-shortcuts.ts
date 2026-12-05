@@ -3,7 +3,6 @@
 import { useEffect, useRef } from "react";
 import type { CVData, CVLayout } from "@/types/cv";
 import type { BlockPos } from "./snap";
-import { isSectionBlock } from "./block-helpers";
 
 interface UseKeyboardShortcutsArgs {
   selectedIds: string[];
@@ -11,7 +10,6 @@ interface UseKeyboardShortcutsArgs {
   data: CVData;
   defaultPositions: Record<string, BlockPos>;
   onChange: (newData: CVData, coalesceKey?: string) => void;
-  hideSectionOf: (blockId: string) => void;
   clearSelection: () => void;
   canDuplicate: (blockId: string) => boolean;
   duplicateItem: (blockId: string) => string | undefined;
@@ -20,10 +18,8 @@ interface UseKeyboardShortcutsArgs {
   /** Ids des blocs de la page active (Ctrl+A). */
   getActivePageBlockIds: () => string[];
   setSelectedIds: (ids: string[]) => void;
-  /** Un bloc représente-t-il un ÉLÉMENT supprimable individuellement ? */
-  canDeleteBlock: (blockId: string) => boolean;
-  /** Supprime UNIQUEMENT l'élément (jamais la section entière). */
-  deleteBlock: (blockId: string) => void;
+  /** Supprime tous les éléments éligibles de la sélection (une étape d'annulation). */
+  deleteSelected: (blockIds: string[]) => void;
   undo: () => void;
   redo: () => void;
   fitToScreen: () => void;
@@ -41,15 +37,13 @@ export function useKeyboardShortcuts({
   data,
   defaultPositions,
   onChange,
-  hideSectionOf,
   clearSelection,
   canDuplicate,
   duplicateItem,
   pasteItems,
   getActivePageBlockIds,
   setSelectedIds,
-  canDeleteBlock,
-  deleteBlock,
+  deleteSelected,
   undo,
   redo,
   fitToScreen,
@@ -129,20 +123,10 @@ export function useKeyboardShortcuts({
       }
 
       if (e.key === "Delete" || e.key === "Backspace") {
-        // Priorité à la suppression d'un ÉLÉMENT individuel (une expérience, une
-        // compétence, une formation, un contenu optionnel…) — jamais la section
-        // entière. Avant, tout élément sélectionné masquait toute sa section car
-        // `isSectionBlock` est vrai pour un item comme pour un titre.
-        const deletable = selectedIds.find(canDeleteBlock);
-        if (deletable) {
-          deleteBlock(deletable);
-          clearSelection();
-          return;
-        }
-        // Sinon (un TITRE de section sélectionné, un contenu non-supprimable) :
-        // masquer la section parente. Une seule par appel (chaque appel commit).
-        const section = selectedIds.find(isSectionBlock);
-        if (section) hideSectionOf(section);
+        // Tous les éléments éligibles de la sélection, en une étape d'annulation
+        // (verrouillés et titres de section conservés, voir deleteSelected).
+        e.preventDefault();
+        deleteSelected(selectedIds);
         clearSelection();
         return;
       }
@@ -201,5 +185,5 @@ export function useKeyboardShortcuts({
       window.removeEventListener("keydown", handler);
       window.removeEventListener("beforeinput", onBeforeInput);
     };
-  }, [selectedIds, layout, data, defaultPositions, onChange, hideSectionOf, clearSelection, canDuplicate, duplicateItem, pasteItems, getActivePageBlockIds, setSelectedIds, canDeleteBlock, deleteBlock, undo, redo, fitToScreen, groupSelected, ungroupSelected]);
+  }, [selectedIds, layout, data, defaultPositions, onChange, clearSelection, canDuplicate, duplicateItem, pasteItems, getActivePageBlockIds, setSelectedIds, deleteSelected, undo, redo, fitToScreen, groupSelected, ungroupSelected]);
 }

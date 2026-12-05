@@ -3,7 +3,9 @@
 import { useCallback, useMemo } from "react";
 import { v4 as uuidv4 } from "uuid";
 import type { CVData } from "@/types/cv";
-import { defaultLayout, removeCustomSection, getParentSectionId } from "@/lib/cv-layout";
+import { defaultLayout } from "@/lib/cv-layout";
+import { ITEM_BLOCK, ITEM_KEYS, deleteSelection, hideSections, isDeletableBlock, reindexFamily, sectionsOf, type DeleteResult } from "@/lib/canvas-delete";
+import { isSectionBlock } from "./block-helpers";
 import type { BlockPos } from "./snap";
 import { cloneFreeElement, freeElementPos, isFreeElementId } from "@/lib/free-elements";
 import { withFirstEntry } from "@/lib/section-entry";
@@ -18,47 +20,8 @@ const ADDABLE_SECTIONS = {
 export type AddableSection = keyof typeof ADDABLE_SECTIONS;
 export const isAddableSection = (id: string): id is AddableSection => id in ADDABLE_SECTIONS;
 
-const DUPLICABLE = /^(skill|experience|project|education)_(\d+)$/;
-
-const SECTION_KEYS = {
-  skill: "skills",
-  experience: "experiences",
-  project: "projects",
-  education: "education",
-} as const;
-
-/**
- * Réindexe les positions manuelles d'une famille indexée (`skill_`, `experience_`…)
- * après insertion ou suppression d'un élément, en PRÉSERVANT le placement des
- * autres éléments. Avant, on purgeait toute la famille → tous les frères
- * revenaient à leur position par défaut. Les blocs sont indexés par position
- * (`experience_2`) : au retrait de l'index i, les suivants décalent de -1 ; à
- * l'insertion en i, les >= i décalent de +1 (le nouvel emplacement reste libre →
- * le bloc inséré prend sa position par défaut, sous ses frères).
- */
-function reindexFamily(
-  saved: Record<string, BlockPos>,
-  prefix: string,
-  op: { type: "delete"; index: number } | { type: "insert"; index: number },
-): Record<string, BlockPos> {
-  const next: Record<string, BlockPos> = {};
-  const re = new RegExp(`^${prefix}_(\\d+)$`);
-  for (const [k, v] of Object.entries(saved)) {
-    const m = k.match(re);
-    if (!m) {
-      next[k] = v;
-      continue;
-    }
-    const i = parseInt(m[1], 10);
-    if (op.type === "delete") {
-      if (i === op.index) continue; // l'élément supprimé
-      next[`${prefix}_${i > op.index ? i - 1 : i}`] = v;
-    } else {
-      next[`${prefix}_${i >= op.index ? i + 1 : i}`] = v;
-    }
-  }
-  return next;
-}
+const DUPLICABLE = ITEM_BLOCK;
+const SECTION_KEYS = ITEM_KEYS;
 
 interface UseBlockActionsArgs {
   data: CVData;
@@ -226,92 +189,34 @@ export function useBlockActions({ data, defaultPositions, onChange }: UseBlockAc
 
   /** Un bloc représente-t-il un ÉLÉMENT supprimable individuellement (sans
    *  toucher au reste de sa section) ? */
-  const canDeleteBlock = useCallback((blockId: string) => {
-    if (isFreeElementId(blockId)) return true;
-    if (DUPLICABLE.test(blockId)) return true; // skill/experience/project/education item
-    return [
-      "content_summary",
-      "content_certifications",
-      "content_interests",
-      "content_languages",
-      "techLine",
-      "photo",
-    ].includes(blockId);
-  }, []);
+  const canDeleteBlock = useCallback((blockId: string) => isDeletableBlock(blockId), []);
 
-  /** Supprime UNIQUEMENT l'élément sélectionné (l'item de liste, ou le contenu
-   *  d'un bloc optionnel) — jamais la section entière. La donnée disparaît donc
-   *  aussi de l'export PDF et de l'envoi IA (tout reste synchronisé). */
-  const deleteBlock = useCallback(
-    (blockId: string) => {
-      if (isFreeElementId(blockId)) {
-        const nextSaved = { ...saved };
-        delete nextSaved[blockId];
-        onChange({
-          ...data,
-          layout: {
-            ...layout,
-            freeElements: (layout.freeElements ?? []).filter((f) => f.id !== blockId),
-            ...(layout.absolutePositions ? { absolutePositions: nextSaved } : {}),
-          },
-        });
-        return;
-      }
-      const m = blockId.match(DUPLICABLE);
-      if (m) {
-        const key = SECTION_KEYS[m[1] as keyof typeof SECTION_KEYS];
-        const idx = parseInt(m[2]);
-        const list = data[key] as { id?: string }[];
-        if (!list || idx < 0 || idx >= list.length) return;
-        const nextList = list.filter((_, i) => i !== idx);
-        // Les positions sont indexées par position (`experience_2`…) : au retrait
-        // de l'index idx, on RÉINDEXE (décalage -1 des suivants) au lieu de purger
-        // toute la famille → les autres éléments gardent leur placement manuel.
-        const nextSaved = reindexFamily(saved, m[1], { type: "delete", index: idx });
-        onChange({ ...data, [key]: nextList, layout: { ...layout, absolutePositions: nextSaved } });
-        return;
-      }
-      const pi = data.personalInfo;
-      switch (blockId) {
-        case "content_summary":
-          onChange({ ...data, personalInfo: { ...pi, summary: "" } });
-          return;
-        case "content_certifications":
-          onChange({ ...data, personalInfo: { ...pi, certifications: undefined } });
-          return;
-        case "content_interests":
-          onChange({ ...data, personalInfo: { ...pi, interests: undefined } });
-          return;
-        case "techLine":
-          onChange({ ...data, personalInfo: { ...pi, techLine: "" } });
-          return;
-        case "photo":
-          onChange({ ...data, personalInfo: { ...pi, photo: undefined } });
-          return;
-        case "content_languages":
-          onChange({ ...data, spokenLanguages: [] });
-          return;
-      }
+  /** Supprime en UNE modification (une étape d'annulation) tous les éléments
+   *  éligibles : les éléments verrouillés et les blocs qui ne sont pas des
+   *  éléments (titres de section, nom…) sont conservés et renvoyés. */
+  const deleteBlocks = useCallback(
+    (blockIds: string[]): DeleteResult => {
+      const result = deleteSelection(data, blockIds);
+      if (result.deleted.length) onChange(result.data);
+      return result;
     },
-    [data, layout, saved, onChange]
+    [data, onChange]
   );
 
-  /** Masque la section parente d'un bloc (suppression définitive si custom). */
-  const hideSectionOf = useCallback(
-    (blockId: string) => {
-      const sectionId = getParentSectionId(blockId);
-      if (sectionId.startsWith("custom_")) {
-        onChange(removeCustomSection(data, sectionId));
-        return;
-      }
-      const pages = layout.pages.map((p) => ({
-        main: p.main.filter((s) => s !== sectionId),
-        sidebar: p.sidebar.filter((s) => s !== sectionId),
-      }));
-      onChange({ ...data, layout: { ...layout, pages } });
+  /** Supprime UNIQUEMENT l'élément (l'item de liste, ou le contenu d'un bloc
+   *  optionnel) — jamais la section entière. */
+  const deleteBlock = useCallback((blockId: string) => { deleteBlocks([blockId]); }, [deleteBlocks]);
+
+  /** Masque les sections indiquées (suppression définitive si custom), une seule modification. */
+  const hideSectionsOf = useCallback(
+    (blockIds: string[]) => {
+      const sections = sectionsOf(blockIds.filter(isSectionBlock));
+      if (sections.length) onChange(hideSections(data, sections));
+      return sections;
     },
-    [data, layout, onChange]
+    [data, onChange]
   );
+  const hideSectionOf = useCallback((blockId: string) => { hideSectionsOf([blockId]); }, [hideSectionsOf]);
 
   /** Ajoute un élément VIDE en fin de section (seul moyen d'en créer un quand
    *  la section est vide — dupliquer exige un élément existant). Les champs
@@ -353,5 +258,5 @@ export function useBlockActions({ data, defaultPositions, onChange }: UseBlockAc
     [data, onChange]
   );
 
-  return { autoHeight, resetPosition, canDuplicate, duplicateItem, pasteItems, canDeleteBlock, deleteBlock, hideSectionOf, addItem, canMoveItem, moveItem };
+  return { autoHeight, resetPosition, canDuplicate, duplicateItem, pasteItems, canDeleteBlock, deleteBlock, deleteBlocks, hideSectionOf, hideSectionsOf, addItem, canMoveItem, moveItem };
 }

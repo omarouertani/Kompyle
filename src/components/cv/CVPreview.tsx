@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import CVInteractiveCanvas from "./CVInteractiveCanvas";
 import { Spinner } from "@/components/ui/motion";
 import { DownloadMenu } from "./DownloadMenu";
+import { ExportPreviewDialog, type TextExportFormat } from "./ExportPreviewDialog";
 import { ExportErrorNotice, exportFailure, type ExportFailure } from "./ExportErrorNotice";
 import { ApiError, readApiError } from "@/lib/api-error";
 import type { CVData } from "@/types/cv";
@@ -19,6 +20,8 @@ import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescripti
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
 import { cvToPlainText } from "@/lib/cv-text";
+import { RevisionsMenu } from "./RevisionsMenu";
+import { cvLanguage } from "@/lib/cv-i18n";
 import {
   Select,
   SelectContent,
@@ -46,7 +49,10 @@ interface CVVersion {
 
 interface CVPreviewProps {
   data: CVData;
-  onChange?: (newData: CVData) => void;
+  /** Changement du canvas ; `docKey` = document dans lequel il a été fait. */
+  onChange?: (newData: CVData, docKey?: string) => void;
+  /** Identité du document affiché (historique d'annulation du canvas). */
+  documentKey?: string;
   originalData?: CVData | null;
   template: string;
   onTemplateChange: (template: string) => void;
@@ -65,6 +71,11 @@ interface CVPreviewProps {
   onImportSample?: () => void;
   /** Status of the AI operation on the documents, shown in the command row. */
   statusSlot?: React.ReactNode;
+  /** Named revisions of the open document (saved, restorable). */
+  revisions?: {
+    savedDocumentId: () => Promise<string | null>;
+    onRestore: (data: CVData, template: string) => void;
+  };
 }
 
 /**
@@ -158,6 +169,8 @@ export default function CVPreview({
   atsButtonShine = false,
   onImportSample,
   statusSlot,
+  revisions,
+  documentKey,
 }: CVPreviewProps) {
   const t = useTranslations("CVPreview");
   const ti = useTranslations("CVImport");
@@ -168,6 +181,8 @@ export default function CVPreview({
   const [isOverflowing, setIsOverflowing] = useState(false);
   const [exportError, setExportError] = useState<ExportFailure | null>(null);
   const [isDownloadingDocx, setIsDownloadingDocx] = useState(false);
+  // Word / TXT preview (same projection as the files), opened from Export.
+  const [textPreview, setTextPreview] = useState<TextExportFormat | null>(null);
   const [confirmDeleteVersion, setConfirmDeleteVersion] = useState(false);
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
 
@@ -179,8 +194,8 @@ export default function CVPreview({
   // Older profiles open in the default collection template.
   const tpl = normalizeTemplate(template);
   const TEMPLATE_OPTIONS = TEMPLATES.map((tp) => ({ id: tp.id, label: t(`template_${tp.id}`) }));
-  const handleCanvasChange = (newData: CVData) => {
-    if (onChange) onChange(newData);
+  const handleCanvasChange = (newData: CVData, docKey?: string) => {
+    if (onChange) onChange(newData, docKey);
   };
 
   // Server-side PDF generation. Un contenu qui déborde reste exportable :
@@ -265,6 +280,15 @@ export default function CVPreview({
 
   return (
     <div className="@container flex min-h-0 min-w-0 flex-col flex-1 h-full w-full">
+      <ExportPreviewDialog
+        open={textPreview !== null}
+        onOpenChange={(open) => { if (!open) setTextPreview(null); }}
+        data={data}
+        format={textPreview ?? "docx"}
+        onFormatChange={setTextPreview}
+        busy={isDownloadingDocx}
+        onDownload={(format) => (format === "docx" ? handleDownloadDocx() : handleDownloadText())}
+      />
       <AlertDialog open={!!pendingPdf} onOpenChange={open => { if (!open) setPendingPdf(null); }}>
         <AlertDialogContent>
           <AlertDialogTitle>{t("pdf_pages_title", { count: pendingPdf?.pages ?? 0 })}</AlertDialogTitle>
@@ -395,6 +419,18 @@ export default function CVPreview({
               </>
             )}
 
+            {revisions && (
+              <RevisionsMenu
+                documentId={currentProfileId}
+                savedDocumentId={revisions.savedDocumentId}
+                data={data}
+                template={template}
+                scopeLabel={`${selectedVersionId === mainProfileId || !selectedVersionName ? t("version_main") : selectedVersionName} · ${cvLanguage(data).toUpperCase()}`}
+                onRestore={revisions.onRestore}
+                disabled={isAdapting}
+              />
+            )}
+
             {onOpenATS && (
               <Button
                 variant="ghost"
@@ -449,6 +485,7 @@ export default function CVPreview({
                     { id: "pdf", label: "PDF", description: t("format_pdf_desc"), onSelect: handleDownload, busy: isDownloading },
                     { id: "docx", label: "DOCX", description: t("format_docx_desc"), onSelect: handleDownloadDocx, busy: isDownloadingDocx },
                     { id: "txt", label: "TXT", description: t("format_txt_desc"), onSelect: handleDownloadText },
+                    { id: "preview", label: t("format_preview_badge"), description: t("format_preview_desc"), onSelect: () => setTextPreview("docx") },
                   ]}
                 />
               </span>
@@ -484,6 +521,7 @@ export default function CVPreview({
                       <CVInteractiveCanvas
                         data={data}
                         onChange={handleCanvasChange}
+                        documentKey={documentKey}
                         template={template}
                         originalData={originalData}
                         onOverflowChange={setIsOverflowing}
@@ -496,6 +534,7 @@ export default function CVPreview({
                   <CVInteractiveCanvas
                     data={data}
                     onChange={handleCanvasChange}
+                    documentKey={documentKey}
                     template={template}
                     originalData={originalData}
                     onOverflowChange={setIsOverflowing}
@@ -515,6 +554,7 @@ export default function CVPreview({
               <CVInteractiveCanvas
                 data={data}
                 onChange={handleCanvasChange}
+                documentKey={documentKey}
                 template={template}
                 onOverflowChange={setIsOverflowing}
               />

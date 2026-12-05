@@ -45,14 +45,18 @@ Kompyle opens on a **fictional sample CV (Jane Doe)**, so you can try everything
 
 The page you edit is the PDF you export.
 
-- **Click any text** to type. The format bar sets bold, italic, lists, links, alignment, fonts, sizes and spacing.
+- **Click any text** to type. The format bar sets bold, semibold, italic, lists, links, alignment, fonts, sizes and spacing. The label at its left says what the formatting will change: the selected **text**, the selected **blocks** or the **whole CV** (theme). Commands with nothing to change are greyed out. Sizes accept `10.5` or `10,5`.
 - **Drag, resize and align** blocks; guides help them snap. Select several with a lasso or <kbd>Shift</kbd>-click. Zoom and pan freely.
 - **Right-click** an item to add a new one, duplicate it, move it up or down, delete it or hide its section. The page re-arranges itself: no overlaps, no gaps.
+- **Delete** removes every selected element in one step (one Undo brings them back). Locked elements and section titles are kept; to remove whole sections, use **Hide section**.
+- **Page breaks** (toolbar, with a block selected): **Start on a new page**, **Move to page N** or **Keep with the next block**. The choice is saved with the CV and used in the PDF.
+- A **long experience** that does not fit continues on the next page between two bullets; its heading stays with at least its first bullet. Editing the continued part edits the same experience.
 - **Sections** shows, hides and renames sections, or adds a free one. **Layers** reorders them.
 - **Insert** adds text boxes, lines, shapes, images, icons or a profile photo.
 - **Theme** sets palettes, colors, fonts, sizes, spacing, the skill style (text, tags or 1–5 bars) and an optional separator between experiences.
+- **Theme › Styles** gives each kind of text (section headings, job titles, dates, body text) one style for the whole CV: weight, italic, capitals, size and colour. Formatting applied to a selection still wins. **Reset style** returns to the template's look; **Remove inline formatting** clears formatting applied by hand to that kind of text. The PDF follows every setting; Word keeps colour, weight, italic and capitals.
 - Three templates: **Sillage** for general applications, **Aurore** for early careers, **Atlas** for experienced candidates.
-- **Undo / redo** with <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd>.
+- **Undo / redo** with <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd>. Each document (profile, version and CV language) has its own history: switching never undoes another document's edits. Changing the template or deleting a page keeps every block's settings and is one Undo step.
 
 ## The Assistant
 
@@ -97,6 +101,9 @@ Click **Export** above the page (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>).
 - **PDF**: a vector PDF identical to the page. Multi-page documents show their page count before saving.
 - **Word (DOCX)**: single column, editable, formatting kept.
 - **Text (TXT)**: plain text for application forms and ATS portals.
+- **Word / TXT preview**: shows exactly what the Word and text files will contain, lists the visible elements these formats leave out (shapes, images, the photo), and downloads either file.
+
+Hidden content (hidden blocks, layers or sections) is left out of every format.
 
 Letters export to PDF, DOCX (signature included) and TXT. In the desktop app, **Show in folder** opens the saved file.
 
@@ -106,7 +113,9 @@ Letters export to PDF, DOCX (signature included) and TXT. In the desktop app, **
 
 ## Profiles and versions
 
-Keep several CVs, each in French and English, each with its own cover letter. Adapting a CV to a job offer creates a **version** for that offer; switch between versions, or compare one with the original. Everything is saved automatically.
+Keep several CVs, each in French and English, each with its own cover letter. Adapting a CV to a job offer creates a **version** for that offer; switch between versions, or compare one with the original. Everything is saved automatically, and <kbd>Ctrl</kbd>+<kbd>S</kbd> saves at once, including the last letter you typed.
+
+**Revisions** (button above the page) saves the current CV under a name so you can **restore** it later. Each profile, version and language keeps its own revisions (up to 50; automatic ones are removed first). Revisions are not versions: they never appear in the version list. Restoring first saves the current state as an automatic revision, and **Undo** also brings it back.
 
 ## Languages
 

@@ -30,7 +30,7 @@ The backend is chosen by `DATABASE_URL` ([`src/lib/db.ts`](../src/lib/db.ts)):
 - **Not set**: embedded PostgreSQL ([PGlite](https://pglite.dev/), WebAssembly) in the server process, stored in `.kompyle-data/` (or `KOMPYLE_DATA_DIR`). Nothing to install. The desktop app uses this.
 - **Set**: a regular PostgreSQL server, for example `npm run db:up` with `DATABASE_URL` from [`.env.example`](../.env.example) in `.env.local`. `npm run db:seed` loads the fictional "Jane Doe" profile.
 
-Both run the same schema ([`scripts/init.sql`](../scripts/init.sql)) and the same SQL.
+Both run the same schema ([`scripts/init.sql`](../scripts/init.sql)) and the same SQL. Docker applies `init.sql` only to a new database, so a table added later is also created by its route on first use (`cv_revisions`: [`src/lib/revisions-db.ts`](../src/lib/revisions-db.ts)); keep both statements idempotent.
 
 ## Desktop app
 
@@ -69,6 +69,7 @@ npm run desktop:dist        # build + installer for the current OS in desktop/di
 | `npm run desktop-update:check` | Desktop updates with a simulated updater: offline and failed checks, broken downloads, cancelled installs, read-only AppImage, timing, and the release-asset validator |
 | `npm run desktop-update:assets -- <folder> <version>` | Validate the update files of a desktop release (manifests, names, architectures, sizes, SHA-512, blockmaps) |
 | `npm run ats:check` | PDF and Word text extraction for the three templates in French and English |
+| `npm run editor:check` | CV editor regressions with Jane Doe fixtures (1 and 2 columns, multi-page, French and English): hidden content in PDF/Word/TXT, undo per document, template switch and page delete, long experiences split across pages, delete and font size parsing, page breaks, CV styles, revisions API (temporary embedded database) |
 | `npm run ats:hybrid-check` | ATS matching, scoring, engine failures and the adaptation safeguards (simulated AI, no network) |
 | `npm run experience:check` | Month-based experience calculation and its guards on CV and letter text |
 | `npm run facts:check` | Invented figures and unsupported skills never reach the adapted CV or the letter |
@@ -89,7 +90,7 @@ src/
 │  ├─ [locale]/            The workspace (English / French): title bar, document views,
 │  │                       Assistant dock, Import and Settings views
 │  └─ api/                 Route handlers: adapt-cv, refine-cv, import-cv, translate-cv, ats-check,
-│                          generate-cover-letter, refine-cover-letter, cv-profiles,
+│                          generate-cover-letter, refine-cover-letter, cv-profiles, cv-revisions,
 │                          render-pdf, render-docx, update-check
 ├─ components/
 │  ├─ cv/                  Canvas editor, templates (PDF), import, ATS, cover letter editor

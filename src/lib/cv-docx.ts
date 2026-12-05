@@ -8,11 +8,12 @@ import {
   type IParagraphOptions,
   type ParagraphChild,
 } from "docx";
-import type { CVData } from "@/types/cv";
+import type { CVData, CVTextStyleRole } from "@/types/cv";
+import { docxTextStyle } from "@/lib/cv-text-styles";
 import { getPageDims } from "@/lib/page-size";
 import { getSectionLabel } from "@/lib/cv-layout";
 import { cvDocText, cvLanguage } from "@/lib/cv-i18n";
-import { headerContact, readingOrderSectionIds } from "@/lib/cv-text";
+import { buildExportModel, exportHeaderContact, type CVExportModel } from "@/lib/cv-export-model";
 import { parseInlineHtml, type RichTextRun } from "@/utils/inline-html";
 import { stripHtml } from "@/utils/strip-html";
 
@@ -47,7 +48,11 @@ interface RunBase {
   bold?: boolean;
   italics?: boolean;
   color?: string;
+  allCaps?: boolean;
 }
+
+/** Base run with a CV style applied (Word subset; inline formatting still wins). */
+const styled = (base: RunBase, data: CVData, role: CVTextStyleRole): RunBase => ({ ...base, ...docxTextStyle(data.layout?.theme, role) });
 
 /** Un run du parseur → TextRun(s) Word ; les « \n » deviennent des sauts de ligne. */
 function toTextRuns(run: RichTextRun, base: RunBase): TextRun[] {
@@ -67,6 +72,7 @@ function toTextRuns(run: RichTextRun, base: RunBase): TextRun[] {
         underline: deco.includes("underline") || st.href ? {} : undefined,
         strike: deco.includes("line-through") || undefined,
         color: cssColorToHex(st.color) ?? (st.href ? "1D4ED8" : base.color),
+        allCaps: base.allCaps,
       }),
   );
 }
@@ -99,33 +105,35 @@ function richPara(html: string | undefined, base: RunBase, opts?: Omit<IParagrap
 }
 
 /** Ligne « Titre — Organisation » en gras + date grisée à la ligne. */
-function entryHeader(main: string[], date: string | undefined, base: RunBase): Paragraph[] {
+function entryHeader(main: string[], date: string | undefined, base: RunBase, roles?: { title?: RunBase; date?: RunBase }): Paragraph[] {
   const children: ParagraphChild[] = [];
   main.filter((m) => plain(m)).forEach((m, i) => {
     if (i > 0) children.push(new TextRun({ text: " — ", font: base.font, size: base.size, bold: true }));
-    children.push(...richChildren(m, { ...base, bold: true }));
+    children.push(...richChildren(m, i === 0 && roles?.title ? { bold: true, ...roles.title } : { ...base, bold: true }));
   });
   const out = children.length ? [para(children, { spacing: { before: 100, after: 20 }, keepNext: true })] : [];
-  if (plain(date)) out.push(para([new TextRun({ text: plain(date), font: base.font, size: base.size - 2, italics: true, color: MUTED })], { spacing: { after: 40 }, keepNext: true }));
+  const d = { italics: true, color: MUTED, ...(roles?.date ?? {}) };
+  if (plain(date)) out.push(para([new TextRun({ text: plain(date), font: base.font, size: base.size - 2, italics: d.italics, color: d.color, bold: d.bold, allCaps: d.allCaps })], { spacing: { after: 40 }, keepNext: true }));
   return out;
 }
 
-function sectionParagraphs(id: string, data: CVData, base: RunBase): Paragraph[] {
+function sectionParagraphs(id: string, data: CVData, base: RunBase, model?: CVExportModel): Paragraph[] {
   const pi = data.personalInfo;
   switch (id) {
     case "summary":
-      return richPara(pi.summary, base);
+      return richPara(pi.summary, styled(base, data, "body"));
     case "contact":
+      if (model?.contactHidden) return [];
       return [pi.email, pi.phone, pi.location, pi.linkedin, pi.portfolio].flatMap((v) => richPara(v, base, { spacing: { after: 20 } }));
     case "experience":
       return data.experiences.flatMap((e) => [
-        ...entryHeader([e.title, e.org], e.date, base),
-        ...e.bullets.flatMap((b) => richPara(b, base, { bullet: { level: 0 }, spacing: { after: 20 } })),
+        ...entryHeader([e.title, e.org], e.date, base, { title: styled(base, data, "jobTitle"), date: docxTextStyle(data.layout?.theme, "date") as RunBase }),
+        ...e.bullets.flatMap((b) => richPara(b, styled(base, data, "body"), { bullet: { level: 0 }, spacing: { after: 20 } })),
       ]);
     case "projects":
       return data.projects.flatMap((p) => [
         ...entryHeader([p.title], undefined, base),
-        ...richPara(p.description, base),
+        ...richPara(p.description, styled(base, data, "body")),
         ...(plain(p.stack)
           ? [para([new TextRun({ text: cvDocText(cvLanguage(data)).stack, font: base.font, size: base.size, bold: true }), ...richChildren(p.stack, base)])]
           : []),
@@ -150,42 +158,73 @@ function sectionParagraphs(id: string, data: CVData, base: RunBase): Paragraph[]
     default:
       if (id.startsWith("custom_")) {
         const cs = data.customSections?.find((c) => `custom_${c.id}` === id);
-        return richPara(cs?.content, base);
+        return richPara(cs?.content, styled(base, data, "body"));
       }
       return [];
   }
 }
 
-/** Construit le document Word du CV. */
-export function buildCvDocx(data: CVData): Document {
+/** Paragraphes du document Word, dans l'ordre de `buildExportModel`. */
+export function cvDocxParagraphs(source: CVData, model: CVExportModel = buildExportModel(source)): Paragraph[] {
+  const data = model.data;
   const theme = data.layout?.theme ?? {};
-  const page = getPageDims(data.layout);
-  const font = theme.fontFamily === "merriweather" ? "Merriweather" : theme.fontFamily === "lato" ? "Lato" : "Calibri";
-  const base: RunBase = { font, size: Math.round((theme.fontSize ?? 10.5) * 2), color: cssColorToHex(theme.textColor) };
+  const base = docxBase(data);
   const accent = cssColorToHex(theme.primaryColor) ?? "1F2937";
   const pi = data.personalInfo;
 
   const children: Paragraph[] = [];
-  if (plain(pi.name)) {
+  if (model.header.name && plain(pi.name)) {
     children.push(para(richChildren(pi.name, { ...base, size: 40, bold: true, color: accent }), { spacing: { after: 40 } }));
   }
-  children.push(...richPara(pi.role, { ...base, size: base.size + 6 }, { spacing: { after: 40 } }));
-  children.push(...richPara(headerContact(data), base));
-  children.push(...richPara(pi.techLine, { ...base, color: MUTED }, { spacing: { after: 120 } }));
+  if (model.header.role) children.push(...richPara(pi.role, { ...base, size: base.size + 6 }, { spacing: { after: 40 } }));
+  children.push(...richPara(exportHeaderContact(model, source), base));
+  if (model.header.techLine) children.push(...richPara(pi.techLine, { ...base, color: MUTED }, { spacing: { after: 120 } }));
 
-  for (const id of readingOrderSectionIds(data)) {
-    const body = sectionParagraphs(id, data, base);
+  for (const block of model.blocks) {
+    if (block.kind === "free") {
+      children.push(...richPara(block.html, base));
+      continue;
+    }
+    const body = sectionParagraphs(block.id, data, base, model);
     if (!body.length) continue;
-    children.push(
-      new Paragraph({
-        spacing: { before: (theme.sectionMargin ?? 12) * 20, after: 80 },
-        keepNext: true,
-        border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: accent, space: 2 } },
-        children: [new TextRun({ text: plain(getSectionLabel(id, data)).toUpperCase(), font: base.font, size: base.size + 4, bold: true, color: accent })],
-      }),
-      ...body,
-    );
+    if (block.showTitle) {
+      children.push(
+        new Paragraph({
+          spacing: { before: (theme.sectionMargin ?? 12) * 20, after: 80 },
+          keepNext: true,
+          border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: accent, space: 2 } },
+          children: [(() => {
+            const h = docxTextStyle(theme, "sectionHeading");
+            const label = plain(getSectionLabel(block.id, data));
+            return new TextRun({
+              text: h.allCaps === false ? label : label.toUpperCase(),
+              font: base.font,
+              size: base.size + 4,
+              bold: h.bold ?? true,
+              italics: h.italics,
+              color: h.color ?? accent,
+            });
+          })()],
+        }),
+      );
+    }
+    children.push(...body);
   }
+  return children;
+}
+
+function docxBase(data: CVData): RunBase {
+  const theme = data.layout?.theme ?? {};
+  const font = theme.fontFamily === "merriweather" ? "Merriweather" : theme.fontFamily === "lato" ? "Lato" : "Calibri";
+  return { font, size: Math.round((theme.fontSize ?? 10.5) * 2), color: cssColorToHex(theme.textColor) };
+}
+
+/** Construit le document Word du CV (contenu visible seulement). */
+export function buildCvDocx(data: CVData): Document {
+  const page = getPageDims(data.layout);
+  const base = docxBase(data);
+  const pi = data.personalInfo;
+  const children = cvDocxParagraphs(data);
 
   return new Document({
     creator: plain(pi.name) || "Kompyle",

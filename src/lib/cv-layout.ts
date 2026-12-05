@@ -1,5 +1,5 @@
-import { bakeFreeElementPositions } from "@/lib/free-elements";
-import type { CVData, CVLayout, LayoutPage, SectionId } from "@/types/cv";
+import { bakeFreeElementPositions, freePositionsOf } from "@/lib/free-elements";
+import type { BlockState, CVData, CVLayout, ElementPosition, LayoutPage, SectionId } from "@/types/cv";
 import { getPageDims, PAGE_BOTTOM_MARGIN_PT } from "@/lib/page-size";
 import { applyTemplateTheme, DEFAULT_TEMPLATE, isCollectionTemplate, getTemplateDef, getTemplateEngine } from "@/lib/cv-templates";
 import { builtInSectionTitle, cvDocText, cvLanguage, sectionLabels } from "@/lib/cv-i18n";
@@ -142,16 +142,25 @@ export function currentTemplateData(data: CVData, template: string): CVData {
   return isCollectionTemplate(template) ? data : switchCVTemplate(data, template, DEFAULT_TEMPLATE);
 }
 
+/**
+ * Model change: the content, section order, free elements and every block's
+ * own settings (hidden, locked, groups, alignment, text size, stacking) are
+ * kept; only the geometry is reset, and recomputed by the canvas from measured
+ * heights (`buildPaginatedLayout` re-applies `pendingBlockState`).
+ */
 export function switchCVTemplate(data: CVData, from: string, to: string): CVData {
   const migrated = migrateLayoutForTemplate(data, to);
   const layout = migrated.layout ?? layoutForTemplate(to);
+  const source = data.layout ?? layout;
   return { ...migrated, layout: {
     ...layout,
     theme: applyTemplateTheme(layout.theme, from, to),
-    freeElements: bakeFreeElementPositions(data.layout ?? layout),
+    freeElements: bakeFreeElementPositions(source),
+    pendingBlockState: collectBlockState(source),
     absolutePositions: undefined,
     useAbsolutePositioning: undefined,
     autoPaginated: false,
+    template: to,
   } };
 }
 
@@ -162,7 +171,7 @@ export function withProfilePhoto(data: CVData, photo: string): CVData {
   const layout = data.layout;
   if (!layout?.absolutePositions || Boolean(photo) === Boolean(data.personalInfo.photo)) return next;
   if (layout.autoPaginated) {
-    return { ...next, layout: { ...layout, freeElements: bakeFreeElementPositions(layout), absolutePositions: undefined } };
+    return { ...next, layout: { ...layout, freeElements: bakeFreeElementPositions(layout), pendingBlockState: collectBlockState(layout), absolutePositions: undefined } };
   }
   const positions = { ...layout.absolutePositions };
   const portrait = getDefaultPhotoPosition(DEFAULT_TEMPLATE, layout.sidebarWidth, getPageDims(layout).widthPt);
@@ -325,7 +334,7 @@ export function estimateAbsolutePageHeightPt(
     else if (id.startsWith("skill_")) h = 32;
     else if (id.startsWith("education_")) h = 34;
     else if (id.startsWith("experience_")) {
-      const idx = Number(id.split("_")[1]);
+      const idx = parseInt(id.split("_")[1]);
       const bullets = data.experiences?.[idx]?.bullets?.length ?? 2;
       h = 24 + bullets * 14;
     } else if (id.startsWith("project_")) {
@@ -665,15 +674,31 @@ export function getColumnSections(layout: CVLayout): { sidebar: string[]; main: 
  * chaque bloc est stockée dans `position.page`. Garantit qu'AUCUN bloc ne
  * dépasse la hauteur d'une page → plus de boucle infinie au rendu PDF.
  */
+/** Position written by the pagination. */
+export type FlowPos = { x: number; y: number; w: number; h?: number; page: number; contentScale?: number; bulletCuts?: number[] };
+
+/** An entry taller than this share of a page continues on the next page
+ *  rather than moving whole. */
+export const LONG_ENTRY_RATIO = 0.5;
+
+/** Full height of an entry from its measured parts (pt). */
+export function entryHeight(parts: EntryParts): number {
+  return parts.head + parts.bullets.reduce((t, b) => t + b, 0) + BULLET_GAP_PT * Math.max(0, parts.bullets.length - 1);
+}
+
 export function computePaginatedFlow(
   template: string,
   data: CVData,
   measureHeightPt: (blockId: string) => number | null,
   fitSinglePage = false,
-): { positions: Record<string, { x: number; y: number; w: number; h?: number; page: number; contentScale?: number }>; pageCount: number } {
+  /** Measured heading and bullets of an experience (all its parts), to
+   *  continue a long entry on the next page at a bullet boundary. */
+  measureParts?: (blockId: string) => EntryParts | null,
+): { positions: Record<string, FlowPos>; pageCount: number } {
   const base = computeDefaultPositions(template, data);
-  const positions: Record<string, { x: number; y: number; w: number; h?: number; page: number; contentScale?: number }> = {};
-  for (const [k, v] of Object.entries(base)) positions[k] = { ...v, page: 0 };
+  const positions: Record<string, FlowPos> = {};
+  // Continuations are recomputed below: the previous ones are dropped.
+  for (const [k, v] of Object.entries(base)) if (!isFragmentId(k)) positions[k] = { ...v, page: 0 };
 
   const isChaima = isModernTemplate(template);
   const isCanadian = isCanadianTemplate(template);
@@ -714,10 +739,15 @@ export function computePaginatedFlow(
   let maxPage = 0;
 
   const paginate = (sectionIds: string[], firstStart: number) => {
-    const blocks: { id: string; h: number }[] = [];
+    const blocks: { id: string; h: number; parts: EntryParts | null }[] = [];
     sectionIds.forEach((sectionId) => {
       getSectionBlockIds(sectionId, data).forEach((id) => {
-        if (positions[id]) blocks.push({ id, h: measureHeightPt(id) ?? 20 });
+        if (isFragmentId(id) || !positions[id]) return;
+        const parts = id.startsWith("experience_") ? measureParts?.(id) ?? null : null;
+        // A split entry is measured from all its parts (its first block only
+        // holds the first bullets).
+        const h = parts && parts.bullets.length ? entryHeight(parts) : measureHeightPt(id) ?? 20;
+        blocks.push({ id, h, parts });
       });
     });
     if (blocks.length === 0) return;
@@ -735,6 +765,7 @@ export function computePaginatedFlow(
     };
 
     const capacityFirst = PAGE_BOTTOM - firstStart;
+    const freshCapacity = PAGE_BOTTOM - NEXT_START;
 
     // Compression adaptative : si la colonne déborde d'une page, on resserre
     // l'espacement inter-sections (jusqu'à MIN_SECTION_GAP) pour tenter de
@@ -749,26 +780,99 @@ export function computePaginatedFlow(
     }
 
     const height = columnHeight(sectionGap);
-    const fitsOnePage = height <= capacityFirst + OVERFLOW_TOL;
+    // Pagination choices stored on the blocks (page break, start page, keep with next).
+    const choice = (id: string) => blockStateOf(layout, id);
+    const forcedBreaks = blocks.some((blk) => choice(blk.id)?.breakBefore || (choice(blk.id)?.startPage ?? 0) > 0);
+    const fitsOnePage = !forcedBreaks && height <= capacityFirst + OVERFLOW_TOL;
     // Preserve the entire column of a dense one-page original, including its gaps.
     const scale = fitSinglePage && !fitsOnePage ? Math.min(1, capacityFirst / height) : 1;
 
     let page = 0;
     let y = firstStart;
     const startOf = (p: number) => (p === 0 ? firstStart : NEXT_START);
+    const limit = PAGE_BOTTOM + OVERFLOW_TOL;
+    /** A long entry (over half a page) continues on the next page instead of
+     *  leaving a large gap; a shorter one moves whole. */
+    const splittable = (blk: { h: number; parts: EntryParts | null }) =>
+      !!blk.parts && blk.parts.bullets.length >= 2 && blk.h > freshCapacity * LONG_ENTRY_RATIO;
+    /** Heading + first bullet: the least an entry keeps together. */
+    const minimalHead = (blk: { h: number; parts: EntryParts | null }) =>
+      blk.parts && splittable(blk) ? blk.parts.head + blk.parts.bullets[0] : blk.h;
 
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i];
-      const gb = gapBefore(i, sectionGap);
+      let gb = gapBefore(i, sectionGap);
+
+      // Page break asked by the user: new page (or the chosen page) first.
+      const st = choice(b.id);
+      const target = st?.startPage ?? 0;
+      if ((st?.breakBefore && y > startOf(page)) || target > page) {
+        page = Math.max(page + (st?.breakBefore && y > startOf(page) ? 1 : 0), target);
+        y = NEXT_START;
+        gb = 0;
+      }
 
       // Saut de page uniquement si la colonne ne tient PAS sur une page.
       if (!fitsOnePage && !fitSinglePage) {
         const isTitle = b.id.startsWith("title_");
-        // Anti-orphelin : un titre entraîne le bloc suivant sur la même page.
+        // Anti-orphelin : un titre entraîne le bloc suivant (ou, pour une longue
+        // expérience, son intitulé et sa 1re puce) sur la même page. Any block
+        // can ask for it ("keep with next"); a title can opt out.
+        const keepNext = st?.keepWithNext ?? isTitle;
         let needed = gb + b.h;
-        if (isTitle && i + 1 < blocks.length) needed += BLOCK_GAP + blocks[i + 1].h;
+        if (keepNext && i + 1 < blocks.length) needed += BLOCK_GAP + minimalHead(blocks[i + 1]);
 
-        if (y + needed > PAGE_BOTTOM + OVERFLOW_TOL && y > startOf(page)) {
+        if (y + needed > limit && splittable(b)) {
+          const parts = b.parts!;
+          // The heading stays with at least its first bullet: new page if even
+          // that does not fit here.
+          // Bullets stop at the bottom margin (no overflow tolerance: the rest
+          // continues on the next page).
+          const splitLimit = PAGE_BOTTOM;
+          if (y + gb + parts.head + parts.bullets[0] > splitLimit && y > startOf(page)) {
+            page++;
+            y = NEXT_START;
+          } else {
+            y += gb;
+          }
+          const cuts: number[] = [];
+          const x = positions[b.id].x;
+          const w = positions[b.id].w;
+          positions[b.id] = { ...positions[b.id], y: Math.round(y), h: undefined, page };
+          let k = 0;
+          let used = parts.head;
+          while (k < parts.bullets.length) {
+            const add = (k > 0 ? BULLET_GAP_PT : 0) + parts.bullets[k];
+            if (k > 0 && y + used + add > splitLimit) break;
+            used += add;
+            k++;
+          }
+          y += used;
+          // Continuations, each starting at the top of a new page. A single
+          // bullet taller than a page still gets its own page (it overflows
+          // there, flagged by the canvas) and is never dropped.
+          while (k < parts.bullets.length) {
+            page++;
+            y = NEXT_START;
+            cuts.push(k);
+            const id = `${b.id}${FRAGMENT_SEP}${cuts.length}`;
+            used = 0;
+            let first = true;
+            while (k < parts.bullets.length) {
+              const add = (first ? 0 : BULLET_GAP_PT) + parts.bullets[k];
+              if (!first && y + used + add > splitLimit) break;
+              used += add;
+              k++;
+              first = false;
+            }
+            positions[id] = { x, w, y: Math.round(y), page };
+            y += used;
+          }
+          if (cuts.length) positions[b.id].bulletCuts = cuts;
+          continue;
+        }
+
+        if (y + needed > limit && y > startOf(page)) {
           page++;
           y = NEXT_START;
           positions[b.id] = { ...positions[b.id], y: Math.round(y), h: undefined, page };
@@ -791,6 +895,84 @@ export function computePaginatedFlow(
 
   return { positions, pageCount: maxPage + 1 };
 }
+
+/** Sections listed on each page of an auto-paginated layout. A section is
+ *  listed once, on the page where its first block is (blocks carry their own
+ *  page): listing it on every page it spans read as a corrupt layout and
+ *  started a dedupe / re-paginate loop. */
+export function pagesFromPositions(
+  layout: CVLayout,
+  data: CVData,
+  positions: Record<string, { page?: number }>,
+  pageCount: number,
+): CVLayout["pages"] {
+  const cols = getColumnSections(layout);
+  const firstPage = (s: string) => {
+    const pages = getSectionBlockIds(s, data)
+      .filter((b) => !isFragmentId(b) && positions[b])
+      .map((b) => positions[b].page ?? 0);
+    return pages.length ? Math.min(...pages) : 0;
+  };
+  return Array.from({ length: pageCount }, (_, p) => ({
+    sidebar: cols.sidebar.filter((s) => firstPage(s) === p),
+    main: cols.main.filter((s) => firstPage(s) === p),
+  }));
+}
+
+// ─── Experiences continued across pages ─────────────────────────────────────
+
+/** Separator of a continuation block id: `experience_3~1` continues `experience_3`. */
+export const FRAGMENT_SEP = "~";
+
+export const isFragmentId = (id: string): boolean => id.includes(FRAGMENT_SEP);
+
+/** The block a continuation belongs to (itself for an ordinary block). */
+export const fragmentBase = (id: string): string => id.split(FRAGMENT_SEP)[0];
+
+export interface EntryFragment {
+  id: string;
+  /** 0 = the entry itself (heading + first bullets), then continuations. */
+  part: number;
+  from: number;
+  to: number;
+}
+
+/**
+ * Blocks of experience `i`: the entry, then one continuation per cut stored on
+ * it (`bulletCuts`). Ranges are derived from the cuts and clamped to the
+ * current bullets, so every bullet is shown exactly once whatever was edited
+ * since the last pagination (an added bullet joins the last part).
+ */
+export function experienceFragments(data: CVData, i: number): EntryFragment[] {
+  const base = `experience_${i}`;
+  const count = data.experiences[i]?.bullets.length ?? 0;
+  const raw = data.layout?.absolutePositions?.[base]?.bulletCuts ?? [];
+  const cuts: number[] = [];
+  for (const c of raw) if (Number.isInteger(c) && c > (cuts.at(-1) ?? 0) && c < count) cuts.push(c);
+  const bounds = [0, ...cuts, count];
+  return bounds.slice(0, -1).map((from, part) => ({
+    id: part === 0 ? base : `${base}${FRAGMENT_SEP}${part}`,
+    part,
+    from,
+    to: bounds[part + 1],
+  }));
+}
+
+/** Bullet range a block shows (undefined: not an experience block). */
+export function fragmentRange(data: CVData, blockId: string): EntryFragment | undefined {
+  const m = /^experience_(\d+)/.exec(blockId);
+  if (!m) return undefined;
+  return experienceFragments(data, Number(m[1])).find((f) => f.id === blockId);
+}
+
+/** Measured parts of an entry, in pt: heading (with its separator) and each bullet. */
+export interface EntryParts {
+  head: number;
+  bullets: number[];
+}
+
+/** Space between two bullets of an entry (pt), as rendered. */
+export const BULLET_GAP_PT = 1;
 
 /** IDs de blocs (titre + items) à rendre pour une page donnée, par colonne.
  *  En mode `autoPaginated`, filtre par `position.page` ; sinon, conserve le
@@ -916,7 +1098,7 @@ export function getSectionBlockIds(sectionId: string, data: CVData): string[] {
     case "interests": return ["title_interests", "content_interests"];
     case "skills": return ["title_skills", ...data.skills.map((_, i) => `skill_${i}`)];
     case "education": return ["title_education", ...data.education.map((_, i) => `education_${i}`)];
-    case "experience": return ["title_experience", ...data.experiences.map((_, i) => `experience_${i}`)];
+    case "experience": return ["title_experience", ...data.experiences.flatMap((_, i) => experienceFragments(data, i).map((f) => f.id))];
     case "projects": return ["title_projects", ...data.projects.map((_, i) => `project_${i}`)];
     default: return [];
   }
@@ -930,4 +1112,151 @@ export function getParentSectionId(blockId: string): string {
   if (blockId.startsWith("education_")) return "education";
   if (blockId.startsWith("project_")) return "projects";
   return blockId;
+}
+
+// ─── Per-block state that survives a geometry reset ─────────────────────────
+
+const BLOCK_STATE_KEYS = ["fontScale", "locked", "groupId", "align", "z", "hidden", "breakBefore", "keepWithNext", "startPage"] as const;
+
+/** Settings of a block that do not depend on where the model puts it. */
+export function pickBlockState(pos: ElementPosition | undefined): BlockState | undefined {
+  if (!pos) return undefined;
+  const out: BlockState = {};
+  for (const k of BLOCK_STATE_KEYS) if (pos[k] !== undefined) (out as Record<string, unknown>)[k] = pos[k];
+  return Object.keys(out).length ? out : undefined;
+}
+
+/**
+ * Per-block settings of a layout (visibility, lock, group, alignment, text
+ * size, stacking), for every section block. Free elements keep their own
+ * settings in the element (`bakeFreeElementPositions`).
+ */
+export function collectBlockState(layout: CVLayout): Record<string, BlockState> | undefined {
+  const source = { ...(layout.pendingBlockState ?? {}), ...(layout.absolutePositions ?? {}) } as Record<string, ElementPosition>;
+  const out: Record<string, BlockState> = {};
+  for (const [id, pos] of Object.entries(source)) {
+    if (id.startsWith("free_")) continue;
+    const state = pickBlockState(pos);
+    if (state) out[id] = state;
+  }
+  // Groups are checked once the new positions exist (`buildPaginatedLayout`),
+  // with the free elements that may belong to them.
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** Removes `groupId` from groups that have fewer than two members left. */
+export function validateGroups<T extends { groupId?: string }>(positions: Record<string, T>, alive?: (id: string) => boolean): Record<string, T> {
+  const members = new Map<string, number>();
+  for (const [id, p] of Object.entries(positions)) {
+    if (p.groupId && (!alive || alive(id))) members.set(p.groupId, (members.get(p.groupId) ?? 0) + 1);
+  }
+  const out: Record<string, T> = {};
+  for (const [id, p] of Object.entries(positions)) {
+    if (p.groupId && (members.get(p.groupId) ?? 0) < 2) {
+      const { groupId: _drop, ...rest } = p;
+      void _drop;
+      out[id] = rest as T;
+    } else out[id] = p;
+  }
+  return out;
+}
+
+/** Saved settings of a block, from its position or from the pending state. */
+export function blockStateOf(layout: CVLayout | undefined, id: string): BlockState | undefined {
+  const own = layout?.absolutePositions?.[id] ?? layout?.pendingBlockState?.[id];
+  // A continuation is hidden with the entry it continues.
+  if (isFragmentId(id) && blockStateOf(layout, fragmentBase(id))?.hidden) return { ...own, hidden: true };
+  return own;
+}
+
+/**
+ * Deletes page `idx` of a layout. Its sections move to the previous page (the
+ * next one when the first page is deleted) and the whole CV is re-paginated by
+ * the canvas from measured heights; every block keeps its settings (hidden,
+ * locked, groups, alignment, size). Free elements of the deleted page move to
+ * that same page at the same place; those of later pages move up one page.
+ */
+export function removeLayoutPage(layout: CVLayout, idx: number): CVLayout {
+  if (layout.pages.length <= 1 || idx < 0 || idx >= layout.pages.length) return layout;
+  const removed = layout.pages[idx];
+  const survivors = layout.pages.filter((_, i) => i !== idx);
+  const mergeInto = idx > 0 ? idx - 1 : 0;
+  if (removed && survivors[mergeInto]) {
+    survivors[mergeInto] = {
+      main: [...survivors[mergeInto].main, ...removed.main],
+      sidebar: [...survivors[mergeInto].sidebar, ...removed.sidebar],
+    };
+  }
+  const freeElements = bakeFreeElementPositions(layout)?.map((el) => {
+    const page = el.page ?? 0;
+    if (page === idx) return { ...el, page: mergeInto };
+    if (page > idx) return { ...el, page: page - 1 };
+    return el;
+  });
+  return {
+    ...layout,
+    pages: dedupePages(survivors),
+    freeElements,
+    pendingBlockState: collectBlockState(layout),
+    absolutePositions: undefined,
+    useAbsolutePositioning: false,
+    autoPaginated: false,
+  };
+}
+
+/**
+ * New section positions (from `computePaginatedFlow`) with each block's own
+ * settings re-applied from the previous layout — its positions, or the
+ * `pendingBlockState` kept by a model change / page deletion — plus the free
+ * elements at their place. Groups left with one member are dissolved.
+ */
+export function settleBlockState(
+  positions: Record<string, FlowPos>,
+  layout: CVLayout,
+): Record<string, ElementPosition> {
+  const saved = { ...(layout.pendingBlockState ?? {}), ...(layout.absolutePositions ?? {}) } as Record<string, ElementPosition>;
+  const out: Record<string, ElementPosition> = {};
+  for (const [id, pos] of Object.entries(positions)) {
+    const old = saved[id];
+    // A continuation shares the settings of its entry (hidden, locked…).
+    const state = pickBlockState(isFragmentId(id) ? saved[fragmentBase(id)] : old);
+    out[id] = { ...pos, ...(old?.contentScale !== undefined ? { contentScale: old.contentScale } : {}), ...(state ?? {}) };
+  }
+  return validateGroups({ ...out, ...freePositionsOf(layout) });
+}
+
+// ─── Pagination choices (page break, start page, keep with next) ────────────
+
+export type PaginationChoice = Pick<BlockState, "breakBefore" | "keepWithNext" | "startPage">;
+
+/**
+ * Stores pagination choices on a block (a continuation stands for its entry).
+ * `undefined` removes a choice. Automatic layouts apply them at the next
+ * pagination; a layout placed by hand moves the block to the chosen page now.
+ */
+export function setPaginationChoice(data: CVData, blockId: string, patch: PaginationChoice): CVData {
+  const id = fragmentBase(blockId);
+  const layout = data.layout ?? defaultLayout();
+  const apply = <T extends object>(cur: T): T => {
+    const next = { ...cur } as Record<string, unknown>;
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === undefined) delete next[k];
+      else next[k] = v;
+    }
+    return next as T;
+  };
+  const saved = layout.absolutePositions?.[id];
+  if (saved) {
+    let pos = apply(saved);
+    if (!layout.autoPaginated && patch.startPage !== undefined) pos = { ...pos, page: patch.startPage };
+    return { ...data, layout: { ...layout, absolutePositions: { ...layout.absolutePositions, [id]: pos } } };
+  }
+  const pending = layout.pendingBlockState ?? {};
+  return { ...data, layout: { ...layout, pendingBlockState: { ...pending, [id]: apply(pending[id] ?? {}) } } };
+}
+
+/** Pagination choices of a block (a continuation reports its entry's). */
+export function paginationChoiceOf(layout: CVLayout | undefined, blockId: string): PaginationChoice {
+  const st = blockStateOf(layout, fragmentBase(blockId));
+  return { breakBefore: st?.breakBefore, keepWithNext: st?.keepWithNext, startPage: st?.startPage };
 }

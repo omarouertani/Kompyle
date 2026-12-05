@@ -2,12 +2,12 @@
 
 import { useState, useEffect, useCallback } from "react";
 import type { CVData, CVLayout } from "@/types/cv";
-import { emptyLayoutPage, dedupePages } from "@/lib/cv-layout";
+import { emptyLayoutPage, removeLayoutPage } from "@/lib/cv-layout";
 
 interface UsePageManagementArgs {
   layout: CVLayout;
   data: CVData;
-  onChange: (newData: CVData) => void;
+  onChange: (newData: CVData, coalesceKey?: string) => void;
 }
 
 /** Gestion des pages du CV : index actif (clampé), ajout / suppression de page,
@@ -42,29 +42,9 @@ export function usePageManagement({ layout, data, onChange }: UsePageManagementA
       const idx = pageIndex ?? activePageIndex;
       if (idx < 0 || idx >= layout.pages.length) return;
 
-      const removed = layout.pages[idx];
-      const survivors = layout.pages.filter((_, i) => i !== idx);
-      // Page cible pour les sections orphelines : la précédente, ou (si on
-      // supprime la 1re page) la nouvelle 1re page.
-      const mergeInto = idx > 0 ? idx - 1 : 0;
-      if (removed && survivors[mergeInto]) {
-        survivors[mergeInto] = {
-          main: [...survivors[mergeInto].main, ...removed.main],
-          sidebar: [...survivors[mergeInto].sidebar, ...removed.sidebar],
-        };
-      }
-
-      onChange({
-        ...data,
-        layout: {
-          ...layout,
-          pages: dedupePages(survivors),
-          absolutePositions: undefined,
-          useAbsolutePositioning: false,
-          autoPaginated: false,
-        },
-      });
-      setActivePageIndex(Math.min(idx, survivors.length - 1));
+      // ONE undo step; the reflow that follows is derived (no extra step).
+      onChange({ ...data, layout: removeLayoutPage(layout, idx) }, "page-delete");
+      setActivePageIndex(Math.min(idx, layout.pages.length - 2));
     },
     [layout, data, onChange, activePageIndex]
   );

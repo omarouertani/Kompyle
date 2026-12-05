@@ -9,11 +9,13 @@ import {
   getColumnSections,
   getParentSectionId,
   isModernTemplate,
+  pagesFromPositions,
+  settleBlockState,
+  type EntryParts,
 } from "@/lib/cv-layout";
 import { PT_TO_PX } from "../cv-canvas-primitives";
 import { getPageDims, PAGE_BOTTOM_MARGIN_PT } from "@/lib/page-size";
 import type { BlockPos } from "./snap";
-import { freePositionsOf } from "@/lib/free-elements";
 import { AUTO_REFLOW_KEY } from "./constants";
 
 /** Bumped when block heights change for every CV (saved Y must be re-stacked). */
@@ -94,44 +96,31 @@ export function useCanvasPagination({
     return el ? el.offsetHeight / PT_TO_PX : null;
   }, []);
 
+  // Parts of an experience (heading, then each bullet, across all its
+  // continuation blocks), so the pagination can continue it on the next page.
+  const measureParts = useCallback((blockId: string): EntryParts | null => {
+    const el = document.querySelector(`[data-block-id="${blockId}"]`) as HTMLElement | null;
+    if (!el) return null;
+    const list = el.querySelector("[data-entry-bullets]") as HTMLElement | null;
+    const head = (el.offsetHeight - (list?.offsetHeight ?? 0)) / PT_TO_PX;
+    const items = [...document.querySelectorAll<HTMLElement>(`[data-bullet-of="${blockId}"]`)]
+      .sort((a, b) => Number(a.dataset.bulletIndex) - Number(b.dataset.bulletIndex));
+    return { head, bullets: items.map((li) => li.offsetHeight / PT_TO_PX) };
+  }, []);
+
   // Construit un layout paginé : positions reflowées + blocs répartis sur
   // autant de pages que nécessaire (aucun bloc ne dépasse la hauteur A4).
   const buildPaginatedLayout = useCallback(
     (d: CVData, l: CVLayout, tpl: string, fitSinglePage = false): CVLayout | null => {
-      const { positions, pageCount } = computePaginatedFlow(tpl, d, measureHeightPt, fitSinglePage);
+      const { positions, pageCount } = computePaginatedFlow(tpl, d, measureHeightPt, fitSinglePage, measureParts);
       if (Object.keys(positions).length === 0) return null;
-      const cols = getColumnSections(l);
-      const pages = Array.from({ length: pageCount }, (_, p) => ({
-        sidebar: cols.sidebar.filter((s) =>
-          getSectionBlockIds(s, d).some((b) => (positions[b]?.page ?? 0) === p)
-        ),
-        main: cols.main.filter((s) =>
-          getSectionBlockIds(s, d).some((b) => (positions[b]?.page ?? 0) === p)
-        ),
-      }));
-      // Réglages propres à chaque bloc conservés (avant : perdus à chaque
-      // remise en page — un bloc masqué réapparaissait, un texte agrandi
-      // revenait à sa taille). Seule la place (x, y, page) est recalculée.
-      const saved = l.absolutePositions ?? {};
-      for (const [id, pos] of Object.entries(positions)) {
-        const old = saved[id];
-        if (!old) continue;
-        const { contentScale, fontScale, locked, groupId, align, z, hidden } = old;
-        positions[id] = {
-          ...pos,
-          ...(contentScale !== undefined ? { contentScale } : {}),
-          ...(fontScale !== undefined ? { fontScale } : {}),
-          ...(locked !== undefined ? { locked } : {}),
-          ...(groupId !== undefined ? { groupId } : {}),
-          ...(align !== undefined ? { align } : {}),
-          ...(z !== undefined ? { z } : {}),
-          ...(hidden !== undefined ? { hidden } : {}),
-        };
-      }
-      // Les éléments libres gardent leur place : la pagination ne range que les sections.
-      return { ...l, useAbsolutePositioning: true, autoPaginated: true, absolutePositions: { ...positions, ...freePositionsOf(l) }, pages };
+      const pages = pagesFromPositions(l, d, positions, pageCount);
+      // Réglages propres à chaque bloc conservés (masqué, verrou, groupe, taille…) :
+      // seule la place (x, y, page) est recalculée — voir `settleBlockState`.
+      const settled = settleBlockState(positions, l);
+      return { ...l, useAbsolutePositioning: true, autoPaginated: true, absolutePositions: settled, pages, pendingBlockState: undefined };
     },
-    [measureHeightPt]
+    [measureHeightPt, measureParts]
   );
 
   // Snapshots pour les effets d'auto-reflow : on lit les dernières valeurs via
@@ -294,14 +283,22 @@ export function useCanvasPagination({
   const realignPreservingAfterRender = useCallback(() => {
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
-        const { data: d, layout: l, onChange: oc } = reflowRefs.current;
+        const { data: d, layout: l, template: tpl, onChange: oc } = reflowRefs.current;
+        // Automatic layout (nothing placed by hand): paginate again from the
+        // measured heights, so long entries are split where they now end.
+        // Derived layout of the change just made: part of the same undo step.
+        if (l.autoPaginated && !l.fitImportedPage) {
+          const nextLayout = buildPaginatedLayout(d, l, tpl);
+          if (nextLayout) oc({ ...d, layout: nextLayout }, AUTO_REFLOW_KEY);
+          return;
+        }
         const positions = relaxPreservingPositions();
         if (positions) {
-          oc({ ...d, layout: { ...l, useAbsolutePositioning: true, absolutePositions: positions } });
+          oc({ ...d, layout: { ...l, useAbsolutePositioning: true, absolutePositions: positions } }, AUTO_REFLOW_KEY);
         }
       })
     );
-  }, [relaxPreservingPositions]);
+  }, [relaxPreservingPositions, buildPaginatedLayout]);
 
   // Ré-empilement AUTOMATIQUE quand la structure du contenu change (élément
   // ajouté / supprimé / dupliqué / déplacé, puce, langue, compétence, section
@@ -332,7 +329,11 @@ export function useCanvasPagination({
         const { data: d, layout: l, template: tpl, onChange: oc } = reflowRefs.current;
         if (l.fitImportedPage) return;
         const hasSaved = !!(l.absolutePositions && Object.keys(l.absolutePositions).length > 0);
-        if (hasSaved) {
+        if (hasSaved && l.autoPaginated) {
+          // Automatic layout: paginate again (long entries split where they now end).
+          const nextLayout = buildPaginatedLayout(d, l, tpl);
+          if (nextLayout) oc({ ...d, layout: nextLayout }, AUTO_REFLOW_KEY);
+        } else if (hasSaved) {
           // Placement manuel conservé (X, ordre, pages) ; seuls les Y sont recalculés.
           const positions = relaxPreservingPositions();
           if (positions) oc({ ...d, layout: { ...l, useAbsolutePositioning: true, absolutePositions: positions } }, AUTO_REFLOW_KEY);

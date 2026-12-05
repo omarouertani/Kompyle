@@ -1,12 +1,13 @@
 import type { CVData } from "@/types/cv";
-import { dedupePages, defaultLayout, getSectionLabel } from "@/lib/cv-layout";
+import { defaultLayout, getSectionLabel } from "@/lib/cv-layout";
+import { buildExportModel, exportHeaderContact, placedSectionIds, type CVExportModel } from "@/lib/cv-export-model";
 import { stripHtml } from "@/utils/strip-html";
 
 /**
  * Export texte brut du CV (C11) : une seule colonne, dans l'ordre de lecture
- * (pour chaque page : colonne principale puis colonne latérale), sans mise en
- * forme. C'est le format que les ATS lisent le plus sûrement, et il sert aussi
- * à copier-coller le CV dans un formulaire de candidature.
+ * de `buildExportModel` (en-tête, sections page par page, zones de texte
+ * libres à leur place), sans mise en forme ni objets décoratifs. Le contenu
+ * masqué (calques, sections retirées) n'y figure jamais.
  */
 
 const clean = (s?: string): string =>
@@ -18,13 +19,13 @@ const clean = (s?: string): string =>
 
 const lines = (...parts: Array<string | undefined>): string => parts.map(clean).filter(Boolean).join("\n");
 
-function sectionBody(id: string, data: CVData): string {
+export function sectionBody(id: string, data: CVData, model?: CVExportModel): string {
   const pi = data.personalInfo;
   switch (id) {
     case "summary":
       return clean(pi.summary);
     case "contact":
-      return lines(pi.email, pi.phone, pi.location, pi.linkedin, pi.portfolio);
+      return model?.contactHidden ? "" : lines(pi.email, pi.phone, pi.location, pi.linkedin, pi.portfolio);
     case "experience":
       return data.experiences
         .map((e) =>
@@ -67,37 +68,60 @@ function sectionBody(id: string, data: CVData): string {
 }
 
 /**
- * Sections du CV dans l'ordre de lecture d'une seule colonne : pour chaque
- * page, colonne principale puis colonne latérale, sans doublon. Partagé par
- * l'export texte et l'export DOCX.
+ * Sections du CV placées sur une page, dans l'ordre de lecture d'une seule
+ * colonne (pour chaque page : colonne principale puis colonne latérale).
  */
 export function readingOrderSectionIds(data: CVData): string[] {
-  const layout = data.layout ?? defaultLayout();
-  const seen = new Set<string>();
-  for (const page of dedupePages(layout.pages)) {
-    for (const id of [...page.main, ...page.sidebar]) seen.add(id);
-  }
-  return [...seen];
+  return placedSectionIds(data.layout ?? defaultLayout());
 }
 
 /** Single-column layouts carry contact details in the first body paragraph. */
 export function headerContact(data: CVData): string {
-  if (readingOrderSectionIds(data).includes("contact")) return "";
-  const p = data.personalInfo;
-  return [p.phone, p.email, p.linkedin, p.portfolio, p.location].map(value => clean(value ?? "")).filter(Boolean).join(" · ");
+  return exportHeaderContact(buildExportModel(data), data);
+}
+
+/** One entry of the text projection (also used by the export preview). */
+export interface TextExportPart {
+  kind: "header" | "section" | "free";
+  id: string;
+  /** Section heading as the CV prints it (absent when hidden, and for header/free text). */
+  title?: string;
+  body: string;
+  /** Plain-text rendering (TXT file). */
+  text: string;
+}
+
+export function cvToTextParts(source: CVData, model: CVExportModel = buildExportModel(source)): TextExportPart[] {
+  const data = model.data;
+  const pi = data.personalInfo;
+  const out: TextExportPart[] = [];
+  const header = lines(
+    model.header.name ? pi.name : "",
+    model.header.role ? pi.role : "",
+    exportHeaderContact(model, source),
+    model.header.techLine ? pi.techLine : "",
+  );
+  if (header) out.push({ kind: "header", id: "header", body: header, text: header });
+
+  for (const block of model.blocks) {
+    if (block.kind === "free") {
+      const text = clean(block.html);
+      if (text) out.push({ kind: "free", id: block.id, body: text, text });
+      continue;
+    }
+    const body = sectionBody(block.id, data, model);
+    if (!body) continue;
+    if (!block.showTitle) {
+      out.push({ kind: "section", id: block.id, body, text: body });
+      continue;
+    }
+    const label = clean(getSectionLabel(block.id, data));
+    const title = label.toUpperCase();
+    out.push({ kind: "section", id: block.id, title: label, body, text: `${title}\n${"-".repeat(Math.min(title.length, 40))}\n${body}` });
+  }
+  return out;
 }
 
 export function cvToPlainText(data: CVData): string {
-  const pi = data.personalInfo;
-  const out: string[] = [];
-  const header = lines(pi.name, pi.role, headerContact(data), pi.techLine);
-  if (header) out.push(header);
-
-  for (const id of readingOrderSectionIds(data)) {
-    const body = sectionBody(id, data);
-    if (!body) continue;
-    const title = clean(getSectionLabel(id, data)).toUpperCase();
-    out.push(`${title}\n${"-".repeat(Math.min(title.length, 40))}\n${body}`);
-  }
-  return out.join("\n\n") + "\n";
+  return cvToTextParts(data).map((p) => p.text).join("\n\n") + "\n";
 }
