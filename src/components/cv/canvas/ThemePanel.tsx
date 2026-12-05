@@ -2,7 +2,8 @@
 
 import React, { useRef, useState } from "react";
 import { useDismiss } from "@/hooks/use-dismiss";
-import type { CVTheme, CVFontFamily, PhotoShape, SkillMode } from "@/types/cv";
+import type { CVData, CVTheme, CVFontFamily, PhotoShape, SkillMode } from "@/types/cv";
+import { TextStylesSection } from "./TextStylesSection";
 import { Palette, Check, AlignLeft, Tags, BarChart3 } from "@/components/icons";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
@@ -308,11 +309,14 @@ interface ThemePanelProps {
   /** En mode compact (toolbar Canva-style), masque les sections déplacées
    *  inline (police, taille). Le bouton garde son rôle de "presets + dimensions". */
   compact?: boolean;
+  /** The CV (Styles › remove inline formatting). */
+  data?: CVData;
+  onDataChange?: (data: CVData) => void;
 }
 
 /** Bouton "Thème" de la toolbar canvas + popover de personnalisation
  *  (presets, couleurs, police, compétences, tailles, espacements). */
-export function ThemePanel({ theme, onThemeChange, compact = false }: ThemePanelProps) {
+export function ThemePanel({ theme, onThemeChange, compact = false, data, onDataChange }: ThemePanelProps) {
   const t = useTranslations("Theme");
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -545,6 +549,11 @@ export function ThemePanel({ theme, onThemeChange, compact = false }: ThemePanel
               </div>
               <span className="text-[10px] text-muted-foreground">{t("separator_hint")}</span>
             </div>
+          </Section>
+
+          {/* Reusable styles per kind of text */}
+          <Section title={t("styles")}>
+            <TextStylesSection theme={theme} onThemeChange={onThemeChange} data={data} onDataChange={onDataChange} />
           </Section>
 
           {/* Dimensions */}

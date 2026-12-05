@@ -27,6 +27,8 @@ interface UseContextMenuArgs {
   duplicateItem: (blockId: string) => void;
   canDeleteBlock: (blockId: string) => boolean;
   deleteBlock: (blockId: string) => void;
+  /** Deletes every eligible element of a selection in one step. */
+  deleteSelected: (blockIds: string[]) => void;
   hideSectionOf: (blockId: string) => void;
   addPage: () => void;
   removePage: (pageIndex?: number) => void;
@@ -62,6 +64,7 @@ export function useContextMenu({
   duplicateItem,
   canDeleteBlock,
   deleteBlock,
+  deleteSelected,
   hideSectionOf,
   selectionHasGroup,
   groupSelected,
@@ -216,7 +219,21 @@ export function useContextMenu({
     }
     // Supprimer UNIQUEMENT l'élément sélectionné (item de liste / contenu d'un
     // bloc optionnel) — distinct de « masquer la section ».
-    if (canDeleteBlock(menu.blockId)) {
+    // Menu opened on a block of a multiple selection: acts on the whole selection.
+    const multi = selectedIds.length > 1 && selectedIds.includes(menu.blockId);
+    if (multi && selectedIds.some(canDeleteBlock)) {
+      const ids = [...selectedIds];
+      items.push({
+        label: t("menu_delete_selection", { count: ids.filter(canDeleteBlock).length }),
+        icon: Trash2,
+        danger: true,
+        separator: true,
+        onClick: () => {
+          deleteSelected(ids);
+          clearSelection();
+        },
+      });
+    } else if (canDeleteBlock(menu.blockId)) {
       const blockId = menu.blockId;
       items.push({
         label: t("menu_delete_block"),
@@ -243,7 +260,7 @@ export function useContextMenu({
       });
     }
     return items;
-  }, [menu, selectedIds, t, onChange, data, realign, savedPositions, defaultPositions, autoHeight, resetPosition, toggleLock, canDuplicate, duplicateItem, canDeleteBlock, deleteBlock, selectionHasGroup, ungroupSelected, groupSelected, layout.pages, pageOfSection, moveSectionToPage, hideSectionOf, clearSelection, addPage, removePage, reorderZ, addItem, canMoveItem, moveItem]);
+  }, [menu, selectedIds, t, onChange, data, realign, savedPositions, defaultPositions, autoHeight, resetPosition, toggleLock, canDuplicate, duplicateItem, canDeleteBlock, deleteBlock, deleteSelected, selectionHasGroup, ungroupSelected, groupSelected, layout.pages, pageOfSection, moveSectionToPage, hideSectionOf, clearSelection, addPage, removePage, reorderZ, addItem, canMoveItem, moveItem]);
 
   return { menu, setMenu, openBlockMenu, openCanvasMenu, menuItems };
 }

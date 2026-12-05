@@ -6,6 +6,7 @@ import { freeElementsOnPage, isSafeImageSrc, isVerticalLine } from "@/lib/free-e
 import { cvIconNode, CV_ICON_VIEWBOX } from "@/lib/cv-icons";
 import type { CvIconNode } from "@/lib/cv-icons-data";
 import { sortByZ } from "@/lib/z-order";
+import { blockStateOf } from "@/lib/cv-layout";
 
 const num = (v: string | undefined): number | undefined => (v === undefined ? undefined : Number(v));
 
@@ -189,6 +190,6 @@ export function renderStackedPdf(
   const ids = [...orderedIds, ...Object.keys(freePos)];
   const getPos = (id: string) => freePos[id] ?? saved[id];
   return sortByZ(ids, getPos)
-    .filter((id) => !getPos(id)?.hidden)
+    .filter((id) => (id in freePos ? !freePos[id].hidden : !blockStateOf(layout, id)?.hidden))
     .map((id) => (id in freePos ? free[id] : <React.Fragment key={id}>{renderBlock(id)}</React.Fragment>));
 }

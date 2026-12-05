@@ -11,7 +11,7 @@ import {
 } from "@/components/pdf-primitives";
 import { registerPdfFont, ACTIVE_PDF_FONT, resolvePdfFontFamily } from "@/utils/pdf-fonts";
 import type { CVData } from "@/types/cv";
-import { defaultLayout, DEFAULT_SIDEBAR_WIDTH, getDefaultPositions, dedupePages, getPageBlockIds } from "@/lib/cv-layout";
+import { defaultLayout, DEFAULT_SIDEBAR_WIDTH, getDefaultPositions, dedupePages, getPageBlockIds, fragmentRange } from "@/lib/cv-layout";
 import { DiffText, RichText, formatUrl, displayUrl, hasInlineHtml } from "@/utils/pdf-text-utils";
 import { getStyles, type CVTemplateVariant } from "./template/classic-styles";
 import { makeScaledStyles, scaleOf } from "./template/scaled-styles";
@@ -170,10 +170,11 @@ const CVTemplate: React.FC<CVTemplateProps> = ({ data, originalData, variant = "
     } else if (blockId === "content_summary") {
       rendered = renderSummary(data, styles, originalData, "content");
     } else if (blockId.startsWith("experience_")) {
-      const match = blockId.match(/^experience_(\d+)$/);
-      if (match) {
-        const idx = parseInt(match[1]);
-        rendered = renderExperience(data, styles, originalData, "item", idx);
+      // Entry or continuation of a long entry: same bullet ranges as the canvas.
+      const range = fragmentRange(data, blockId);
+      if (range) {
+        const idx = parseInt(blockId.slice("experience_".length));
+        rendered = renderExperience(data, styles, originalData, "item", idx, range);
       }
     } else if (blockId.startsWith("project_")) {
       const match = blockId.match(/^project_(\d+)$/);

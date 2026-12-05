@@ -33,6 +33,88 @@
   },
   "releases": [
     {
+      "version": "0.8.0",
+      "date": "2026-12-05",
+      "type": "feature",
+      "summary": {
+        "fr": "L’éditeur de CV devient plus fiable et plus complet : styles réutilisables pour les titres, postes, dates et texte, révisions nommées que l’on peut restaurer, aperçu des exports Word et TXT, sauts de page réglables et longues expériences réparties sur plusieurs pages. Le contenu masqué est absent de tous les exports, Annuler ne s’applique qu’au document ouvert et Ctrl+S enregistre la dernière frappe.",
+        "en": "The CV editor becomes more reliable and more capable: reusable styles for headings, job titles, dates and body text, named revisions you can restore, a preview of the Word and TXT exports, page break controls, and long experiences split across pages. Hidden content is left out of every export, Undo only applies to the open document, and Ctrl+S saves the last keystroke."
+      },
+      "features": [
+        {
+          "id": "cv-styles",
+          "target": "canvas-toolbar",
+          "title": {
+            "fr": "Styles de CV réutilisables",
+            "en": "Reusable CV styles"
+          },
+          "body": {
+            "fr": "Dans <b>Thème › Styles</b>, choisissez un type de texte (titres de section, intitulés de poste, dates, texte courant) et réglez sa graisse, son italique, ses majuscules, sa taille et sa couleur pour tout le CV.<br>La mise en forme appliquée à une sélection reste prioritaire ; <b>Réinitialiser le style</b> et <b>Retirer la mise en forme manuelle</b> reviennent en arrière.",
+            "en": "In <b>Theme › Styles</b>, pick a kind of text (section headings, job titles, dates, body text) and set its weight, italic, capitals, size and colour for the whole CV.<br>Formatting applied to a selection still wins; <b>Reset style</b> and <b>Remove inline formatting</b> take you back."
+          }
+        },
+        {
+          "id": "named-revisions",
+          "target": "cv-controls",
+          "title": {
+            "fr": "Révisions nommées",
+            "en": "Named revisions"
+          },
+          "body": {
+            "fr": "Le bouton <b>Révisions</b> enregistre l’état actuel du CV sous un nom, puis le <b>restaure</b> plus tard. Chaque version et chaque langue a ses propres révisions.<br>Avant une restauration, l’état actuel est enregistré automatiquement, et <b>Annuler</b> le rétablit aussi.",
+            "en": "The <b>Revisions</b> button saves the current state of the CV under a name, then <b>restores</b> it later. Each version and language keeps its own revisions.<br>Before a restore, the current state is saved automatically, and <b>Undo</b> brings it back too."
+          }
+        },
+        {
+          "id": "export-text-preview",
+          "target": "export",
+          "title": {
+            "fr": "Aperçu Word et TXT",
+            "en": "Word and TXT preview"
+          },
+          "body": {
+            "fr": "Dans <b>Télécharger › Aperçu Word / TXT</b>, voyez exactement ce que contiendront les fichiers, avec la liste des éléments visibles que ces formats n’emportent pas (formes, images, photo), puis téléchargez depuis l’aperçu.",
+            "en": "In <b>Download › Word / TXT preview</b>, see exactly what the files will contain, with the list of visible elements these formats leave out (shapes, images, photo), then download from the preview."
+          }
+        },
+        {
+          "id": "page-break-controls",
+          "target": "canvas-toolbar",
+          "title": {
+            "fr": "Sauts de page",
+            "en": "Page breaks"
+          },
+          "body": {
+            "fr": "Sélectionnez un bloc puis ouvrez le menu <b>Sauts de page</b> de la barre d’outils : <b>Commencer sur une nouvelle page</b>, <b>Déplacer vers la page N</b> ou <b>Garder avec le bloc suivant</b>. Le choix est enregistré, annulable et repris dans le PDF.",
+            "en": "Select a block, then open the <b>Page breaks</b> menu in the toolbar: <b>Start on a new page</b>, <b>Move to page N</b> or <b>Keep with the next block</b>. The choice is saved, can be undone and is used in the PDF."
+          }
+        },
+        {
+          "id": "long-experiences",
+          "title": {
+            "fr": "Longues expériences sur plusieurs pages",
+            "en": "Long experiences across pages"
+          },
+          "body": {
+            "fr": "Une expérience trop longue pour la page continue sur la suivante entre deux puces, sans couper son titre ni répéter son contenu dans le PDF, le Word ou le TXT.",
+            "en": "An experience too long for the page continues on the next one between two bullets, without splitting its heading or repeating its content in the PDF, Word or TXT file."
+          }
+        },
+        {
+          "id": "toolbar-scope",
+          "target": "canvas-toolbar",
+          "title": {
+            "fr": "Barre d’outils plus claire",
+            "en": "Clearer toolbar"
+          },
+          "body": {
+            "fr": "La barre d’outils indique ce que la mise en forme va modifier (texte, blocs ou tout le CV), désactive les commandes sans cible et accepte les tailles comme <b>10,5</b>. <b>Suppr</b> supprime en une fois tous les éléments sélectionnés, sauf ceux qui sont verrouillés.",
+            "en": "The toolbar shows what formatting will change (text, blocks or the whole CV), disables commands with no target and accepts sizes such as <b>10.5</b>. <b>Delete</b> removes every selected element at once, except locked ones."
+          }
+        }
+      ]
+    },
+    {
       "version": "0.7.0",
       "date": "2026-12-05",
       "type": "feature",

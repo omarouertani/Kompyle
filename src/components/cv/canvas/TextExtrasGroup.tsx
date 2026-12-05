@@ -36,6 +36,8 @@ interface TextExtrasGroupProps {
   onBlockCommand?: (command: string, value?: string) => boolean;
   onBlockStyles?: (styles: Record<string, string>) => boolean;
   onReflow?: () => void;
+  /** No text, block or field to act on. */
+  disabled?: boolean;
   ToolButton: React.ComponentType<{
     children: React.ReactNode;
     onClick?: () => void;
@@ -48,7 +50,7 @@ interface TextExtrasGroupProps {
 
 /** Contrôles de texte supplémentaires de la barre d'outils : liste numérotée,
  *  surlignage, lien, interligne / espacement des lettres, effacer la mise en forme. */
-export function TextExtrasGroup({ fmt, applyFmt, onBlockCommand, onBlockStyles, onReflow, ToolButton }: TextExtrasGroupProps) {
+export function TextExtrasGroup({ fmt, applyFmt, onBlockCommand, onBlockStyles, onReflow, disabled = false, ToolButton }: TextExtrasGroupProps) {
   const t = useTranslations("Canvas");
   const [open, setOpen] = useState<null | "highlight" | "link" | "spacing">(null);
   const [linkDraft, setLinkDraft] = useState("");
@@ -90,11 +92,12 @@ export function TextExtrasGroup({ fmt, applyFmt, onBlockCommand, onBlockStyles, 
     <div ref={groupRef} className="relative flex items-center gap-0.5">
       <ToolButton
         title={t("format_list_ordered")}
+        disabled={!fmt.activeEditor}
         onClick={() => { if (fmt.exec("insertOrderedList")) onReflow?.(); }}
       >
         <ListOrdered size={13} />
       </ToolButton>
-      <ToolButton title={t("format_highlight")} active={open === "highlight"} onClick={() => toggle("highlight")}>
+      <ToolButton title={t("format_highlight")} disabled={disabled} active={open === "highlight"} onClick={() => toggle("highlight")}>
         <Highlighter size={13} />
       </ToolButton>
       <ToolButton
@@ -105,10 +108,10 @@ export function TextExtrasGroup({ fmt, applyFmt, onBlockCommand, onBlockStyles, 
       >
         <Link2 size={13} />
       </ToolButton>
-      <ToolButton title={t("format_spacing")} active={open === "spacing"} onClick={() => toggle("spacing")}>
+      <ToolButton title={t("format_spacing")} disabled={disabled} active={open === "spacing"} onClick={() => toggle("spacing")}>
         <MoveVertical size={13} />
       </ToolButton>
-      <ToolButton title={t("format_clear")} onClick={clear}>
+      <ToolButton title={t("format_clear")} disabled={disabled} onClick={clear}>
         <RemoveFormatting size={13} />
       </ToolButton>
 

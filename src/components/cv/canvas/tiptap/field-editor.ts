@@ -198,6 +198,13 @@ function caretComputedStyle(editor: Editor): CSSStyleDeclaration | null {
   }
 }
 
+/** True when the focus is in the canvas toolbar or one of its popovers. */
+function focusInToolbar(): boolean {
+  if (typeof document === "undefined") return false;
+  const el = document.activeElement as HTMLElement | null;
+  return !!el?.closest?.("[data-canvas-toolbar]");
+}
+
 /** Objet de commande enregistré auprès du CanvasFormatProvider. */
 export function createEditorHandle(editor: Editor, deactivate: () => void): RichEditorHandle {
   const readState = (): FormatState => {
@@ -221,7 +228,9 @@ export function createEditorHandle(editor: Editor, deactivate: () => void): Rich
       textColor: ts.color || cs?.color || null,
       fontFamily: cs?.fontFamily || null,
       fontSize: Number.isFinite(px) ? Math.round(px * 0.75 * 2) / 2 : null,
-      hasSelection: editor.isFocused && !sel.empty,
+      // The selection stays the target while the focus is in a toolbar control
+      // (size field, font search, colour, link): those take the focus.
+      hasSelection: !sel.empty && (editor.isFocused || focusInToolbar()),
       hasActiveEditor: true,
     };
   };

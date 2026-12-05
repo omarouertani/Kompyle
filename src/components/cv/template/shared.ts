@@ -2,6 +2,7 @@ import type { BlockTextAlign, CVData } from "@/types/cv";
 import type { PageDims } from "@/lib/page-size";
 import { stripHtml } from "@/utils/strip-html";
 import { builtInSectionTitle, cvDocText, cvLanguage } from "@/lib/cv-i18n";
+import { buildExportModel } from "@/lib/cv-export-model";
 
 /** Titre d'une section dans le PDF : renommage utilisateur, sinon libellé par
  *  défaut dans la langue du CV (messages/*.json). Partagé par tous les templates

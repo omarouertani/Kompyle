@@ -43,6 +43,7 @@ import { useSelectionFormat } from "./canvas/use-selection-format";
 import { useMarquee } from "./canvas/use-marquee";
 import type { BlockPos } from "./canvas/snap";
 import { useUndoRedo } from "./canvas/use-undo-redo";
+import { AUTO_REFLOW_KEY } from "./canvas/constants";
 import { useCanvasZoom } from "./canvas/use-canvas-zoom";
 import { useSpacePan } from "./canvas/use-space-pan";
 import { usePageManagement } from "./canvas/use-page-management";
@@ -61,17 +62,21 @@ import { FreeElementStyleBar } from "./canvas/FreeElementStyleBar";
 
 interface CVInteractiveCanvasProps {
   data: CVData;
-  onChange: (newData: CVData) => void;
+  /** Reçoit la clé du document visé (refus côté parent si ce n'est plus lui). */
+  onChange: (newData: CVData, docKey?: string) => void;
   template: string;
   originalData?: CVData | null;
   onOverflowChange?: (isOverflowing: boolean) => void;
+  /** Identité du document affiché (profil ou version, dans une langue) :
+   *  l'historique d'annulation lui appartient. */
+  documentKey?: string;
 }
 
-export default function CVInteractiveCanvas({ data, onChange: onChangeProp, template, onOverflowChange }: CVInteractiveCanvasProps) {
+export default function CVInteractiveCanvas({ data, onChange: onChangeProp, template, onOverflowChange, documentKey }: CVInteractiveCanvasProps) {
   const t = useTranslations("Canvas");
 
   // ── Undo / Redo ───────────────────────────────────────────────────────────
-  const { onChange, undo: undoData, redo: redoData, canUndo, canRedo } = useUndoRedo(data, onChangeProp);
+  const { onChange, undo: undoData, redo: redoData, canUndo, canRedo } = useUndoRedo(data, onChangeProp, documentKey);
   // Historique unifié texte + blocs : avant d'annuler, on commite l'éditeur de
   // texte actif (blur → onChange) pour que la frappe en cours soit un pas
   // d'historique comme les autres, puis on annule.
@@ -155,8 +160,29 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
     startSidebarResize,
   } = useCanvasInteractions({ data, template, defaultPositions, onChange, resolveDropRef, onGroupScaled: () => groupScaledRef.current?.() });
 
-  const { autoHeight, resetPosition, canDuplicate, duplicateItem, pasteItems, canDeleteBlock, deleteBlock, hideSectionOf, addItem, canMoveItem, moveItem } =
+  const { autoHeight, resetPosition, canDuplicate, duplicateItem, pasteItems, canDeleteBlock, deleteBlock, deleteBlocks, hideSectionOf, hideSectionsOf, addItem, canMoveItem, moveItem } =
     useBlockActions({ data, defaultPositions, onChange });
+
+  /** Delete key / menu on a selection: every eligible element in one undo step.
+   *  A selection made only of section blocks hides those sections (explicit);
+   *  in a mixed selection, sections are never hidden as a side effect. */
+  const deleteSelected = useCallback((ids: string[]) => {
+    const result = deleteBlocks(ids);
+    const locked = result.skipped.filter((s) => s.reason === "locked").length;
+    const kept = result.skipped.filter((s) => s.reason === "protected");
+    if (result.deleted.length === 0 && locked === 0) {
+      const hidden = hideSectionsOf(ids);
+      if (hidden.length) toast.message(t("delete_sections_hidden", { count: hidden.length }));
+      else if (kept.length) toast.message(t("delete_nothing"));
+      return;
+    }
+    const parts = [
+      result.deleted.length ? t("delete_done", { count: result.deleted.length }) : "",
+      locked ? t("delete_kept_locked", { count: locked }) : "",
+      kept.length && result.deleted.length ? t("delete_kept_sections") : "",
+    ].filter(Boolean);
+    if (locked || kept.length) toast.message(parts.join(" "));
+  }, [deleteBlocks, hideSectionsOf, t]);
 
   // Formatage au niveau bloc (sur la donnée, un seul onChange) : sélectionner un
   // bloc = styliser tout son texte. SET pour couleur/police, bascule pour gras…
@@ -200,7 +226,8 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
   // déplacement) provoque des clés dupliquées et des blocs empilés. On dé-duplique.
   useEffect(() => {
     if (hasDuplicateSections(layout.pages)) {
-      onChange({ ...data, layout: { ...layout, pages: dedupePages(layout.pages) } });
+      // A repair, not an edit: no undo step.
+      onChange({ ...data, layout: { ...layout, pages: dedupePages(layout.pages) } }, AUTO_REFLOW_KEY);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pagesKey]);
@@ -292,15 +319,13 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
     data,
     defaultPositions,
     onChange,
-    hideSectionOf,
     clearSelection,
     canDuplicate,
     duplicateItem,
     pasteItems,
     getActivePageBlockIds,
     setSelectedIds,
-    canDeleteBlock,
-    deleteBlock,
+    deleteSelected,
     undo,
     redo,
     fitToScreen,
@@ -381,6 +406,7 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
     duplicateItem,
     canDeleteBlock,
     deleteBlock,
+    deleteSelected,
     hideSectionOf,
     selectionHasGroup,
     groupSelected,
@@ -584,6 +610,7 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
         onToggleLayers={() => setLayersOpen((o) => !o)}
         data={data}
         onDataChange={onChange}
+        blockPage={homePageOf}
       />
 
       {layersOpen && (

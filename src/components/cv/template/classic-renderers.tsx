@@ -23,7 +23,7 @@ function renderSeparator(data: CVData): React.ReactNode {
 
 // ─── Section renderers ───────────────────────────────────────────────────────
 
-export type SectionRenderer = (data: CVData, styles: ClassicStyles, originalData?: CVData, part?: "title" | "content" | "item", itemIndex?: number) => React.ReactNode;
+export type SectionRenderer = (data: CVData, styles: ClassicStyles, originalData?: CVData, part?: "title" | "content" | "item", itemIndex?: number, range?: { part: number; from: number; to: number }) => React.ReactNode;
 
 export const renderContact: SectionRenderer = (data, styles, originalData, part) => {
   const { personalInfo } = data;
@@ -207,7 +207,7 @@ export const renderEducation: SectionRenderer = (data, styles, originalData, par
       >
         <Text style={styles.sideBlockLead}>{edu.degree}</Text>
         <Text style={styles.sideBlockSub}>{edu.institution}</Text>
-        {edu.date ? <Text style={styles.sideBlockSub}>{edu.date}</Text> : null}
+        {edu.date ? <Text style={styles.eduDate}>{edu.date}</Text> : null}
       </KeepTogether>
     );
   }
@@ -225,7 +225,7 @@ export const renderEducation: SectionRenderer = (data, styles, originalData, par
         >
           <Text style={styles.sideBlockLead}>{edu.degree}</Text>
           <Text style={styles.sideBlockSub}>{edu.institution}</Text>
-          {edu.date ? <Text style={styles.sideBlockSub}>{edu.date}</Text> : null}
+          {edu.date ? <Text style={styles.eduDate}>{edu.date}</Text> : null}
         </KeepTogether>
       ))}
     </>
@@ -251,7 +251,7 @@ export const renderSummary: SectionRenderer = (data, styles, originalData, part)
   );
 };
 
-export const renderExperience: SectionRenderer = (data, styles, originalData, part, itemIndex) => {
+export const renderExperience: SectionRenderer = (data, styles, originalData, part, itemIndex, range) => {
   const { experiences } = data;
   if (!experiences.length) return null;
   if (part === "title") {
@@ -261,6 +261,11 @@ export const renderExperience: SectionRenderer = (data, styles, originalData, pa
     const i = itemIndex ?? 0;
     const exp = experiences[i];
     if (!exp) return null;
+    // Long entry continued on another page (same ranges as the canvas): a
+    // continuation shows its bullets only, without the heading.
+    const from = range?.from ?? 0;
+    const to = range?.to ?? exp.bullets.length;
+    const continuation = (range?.part ?? 0) > 0;
     return (
       <View
         key={exp.id ?? i}
@@ -271,7 +276,8 @@ export const renderExperience: SectionRenderer = (data, styles, originalData, pa
           exp.customMarginBottom !== undefined ? { marginBottom: exp.customMarginBottom } : {},
         ]}
       >
-        {i > 0 && renderSeparator(data)}
+        {!continuation && i > 0 && renderSeparator(data)}
+        {!continuation && (
         <KeepTogether style={styles.entryHead}>
           <View style={styles.entryHeadLeft}>
             <Text>
@@ -284,14 +290,15 @@ export const renderExperience: SectionRenderer = (data, styles, originalData, pa
             <Text style={styles.entryDate}>{exp.date}</Text>
           </View>
         </KeepTogether>
+        )}
 
         <View style={styles.bulletList}>
-          {exp.bullets.map((bullet, j) => (
+          {exp.bullets.map((bullet, j) => j < from || j >= to ? null : (
             <View
               key={j}
               style={[
                 styles.bulletRow,
-                j === exp.bullets.length - 1 ? { marginBottom: 0 } : {},
+                j === to - 1 ? { marginBottom: 0 } : {},
               ]}
             >
               <Text style={styles.bulletMarker}>•</Text>

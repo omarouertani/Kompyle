@@ -21,6 +21,14 @@ export function makeScaledStyles<S>(
       ...theme,
       fontSize: (theme?.fontSize ?? defaultFontSize) * scale,
       headingSize: (theme?.headingSize ?? 12) * scale,
+      // CV styles with their own size grow with the block too.
+      ...(theme?.textStyles
+        ? {
+            textStyles: Object.fromEntries(
+              Object.entries(theme.textStyles).map(([role, s]) => [role, s?.size !== undefined ? { ...s, size: s.size * scale } : s]),
+            ),
+          }
+        : {}),
     });
     cache.set(scale, styles);
     return styles;

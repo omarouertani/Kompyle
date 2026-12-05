@@ -10,6 +10,8 @@ interface CanvasSectionHeadingProps {
   blockId: string;
   headingFontSize: number;
   primaryColor: string;
+  /** Section heading style (Theme › Styles), empty when none. */
+  textStyle?: React.CSSProperties;
   onFontSizeChange: (size: number) => void;
   /** Renommage du titre de section (édition inline). */
   onTitleChange?: (title: string) => void;
@@ -20,9 +22,11 @@ export const CanvasSectionHeading = React.memo(function CanvasSectionHeading({
   blockId,
   headingFontSize,
   primaryColor,
+  textStyle,
   onFontSizeChange,
   onTitleChange,
 }: CanvasSectionHeadingProps) {
+  const { fontSize: styledSize, ...styled } = textStyle ?? {};
   const tu = useTranslations("UI");
   return (
     <h2
@@ -38,6 +42,8 @@ export const CanvasSectionHeading = React.memo(function CanvasSectionHeading({
         marginBottom: ptsToPx(2),
         paddingBottom: ptsToPx(1),
         lineHeight: 1.15,
+        ...styled,
+        ...(styledSize !== undefined ? { fontSize: styledSize } : {}),
       }}
     >
       {onTitleChange ? (
@@ -46,7 +52,7 @@ export const CanvasSectionHeading = React.memo(function CanvasSectionHeading({
           onChange={onTitleChange}
           placeholder={tu("section_title")}
           className="uppercase tracking-wide"
-          style={{ color: primaryColor }}
+          style={{ color: primaryColor, ...styled }}
         />
       ) : (
         title

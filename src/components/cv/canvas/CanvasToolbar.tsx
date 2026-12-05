@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useDismiss } from "@/hooks/use-dismiss";
 import { cn } from "@/lib/utils";
 import { toolbarPill } from "./toolbar-styles";
@@ -35,7 +35,9 @@ import { InsertMenu, type InsertHandler } from "./InsertMenu";
 import { SectionsMenu } from "./SectionsMenu";
 import { ColorDrawer } from "./ColorDrawer";
 import { useCanvasFormat } from "./use-canvas-format";
+import { parseFontSize } from "@/lib/font-size";
 import { TextExtrasGroup } from "./TextExtrasGroup";
+import { PaginationMenu } from "./PaginationMenu";
 
 
 interface CanvasToolbarProps {
@@ -80,6 +82,8 @@ interface CanvasToolbarProps {
   /** Données du CV : gestionnaire de sections (afficher / renommer / ajouter). */
   data?: CVData;
   onDataChange?: (data: CVData) => void;
+  /** Page of a block (for the page break controls). */
+  blockPage?: (blockId: string) => number;
 }
 
 /** Bar widths (px): below them, groups move into the "More" menu, in a fixed
@@ -126,6 +130,7 @@ export function CanvasToolbar({
   onToggleLayers,
   data,
   onDataChange,
+  blockPage,
 }: CanvasToolbarProps) {
   const t = useTranslations("Canvas");
   const fmt = useCanvasFormat();
@@ -191,9 +196,32 @@ export function CanvasToolbar({
   };
   const currentAlign = fmt.activeEditor ? fmt.state.align : selectedAlign;
 
+  // What the formatting commands act on, shown next to them: selected text,
+  // the selected blocks, the field being edited, or (nothing selected) the
+  // theme of the whole CV — then only font, size and colour apply.
+  const scope: "text" | "block" | "field" | "theme" = fmt.state.hasSelection
+    ? "text"
+    : selectedIds.length >= 1
+      ? "block"
+      : fmt.activeEditor
+        ? "field"
+        : "theme";
+  const noTarget = scope === "theme";
+  // Selected blocks, else the block whose text is being edited.
+  const editedBlock = (fmt.activeEditor?.closest("[data-block-id]") as HTMLElement | null)?.dataset.blockId;
+  const editedBlockIds = selectedIds.length ? selectedIds : editedBlock ? [editedBlock] : [];
+  const scopeLabel =
+    scope === "text" ? t("scope_text")
+      : scope === "block" ? t("scope_blocks", { count: selectedIds.length })
+        : scope === "field" ? t("scope_field")
+          : t("scope_theme");
+
   const handlePickColor = (color: string) => {
     const c = normalizeHex(color);
-    if (applyFmt(() => fmt.exec("foreColor", color), () => onBlockCommand?.("foreColor", color) ?? false)) {
+    const applied = noTarget
+      ? (onThemeChange({ textColor: c }), true)
+      : applyFmt(() => fmt.exec("foreColor", color), () => onBlockCommand?.("foreColor", color) ?? false);
+    if (applied) {
       onThemeChange({
         recentColors: [c, ...recentColors.filter((x) => x.toLowerCase() !== c)].slice(0, 8),
       });
@@ -246,6 +274,7 @@ export function CanvasToolbar({
           <ToolGroup>
             <ToolButton
               title={t("format_align_left")}
+              disabled={noTarget}
               active={currentAlign === "left"}
               onClick={() => alignRun("justifyLeft", "left")}
             >
@@ -253,6 +282,7 @@ export function CanvasToolbar({
             </ToolButton>
             <ToolButton
               title={t("format_align_center")}
+              disabled={noTarget}
               active={currentAlign === "center"}
               onClick={() => alignRun("justifyCenter", "center")}
             >
@@ -260,6 +290,7 @@ export function CanvasToolbar({
             </ToolButton>
             <ToolButton
               title={t("format_align_right")}
+              disabled={noTarget}
               active={currentAlign === "right"}
               onClick={() => alignRun("justifyRight", "right")}
             >
@@ -267,6 +298,7 @@ export function CanvasToolbar({
             </ToolButton>
             <ToolButton
               title={t("format_align_justify")}
+              disabled={noTarget}
               active={currentAlign === "justify"}
               onClick={() => alignRun("justifyFull", "justify")}
             >
@@ -274,6 +306,7 @@ export function CanvasToolbar({
             </ToolButton>
             <ToolButton
               title={t("format_list_bullet")}
+              disabled={!fmt.activeEditor}
               onClick={() => { if (fmt.exec("insertUnorderedList")) onReflow?.(); }}
             >
               <List size={13} />
@@ -284,15 +317,16 @@ export function CanvasToolbar({
               onBlockCommand={onBlockCommand}
               onBlockStyles={onBlockStyles}
               onReflow={onReflow}
+              disabled={noTarget}
               ToolButton={ToolButton}
             />
           </ToolGroup>
 
           <ToolGroup>
-            <ToolButton title={t("format_heading_1")} onClick={() => applyHeading(1.6)}>
+            <ToolButton title={t("format_heading_1")} disabled={noTarget} onClick={() => applyHeading(1.6)}>
               <Heading1 size={13} strokeWidth={2.5} />
             </ToolButton>
-            <ToolButton title={t("format_heading_2")} onClick={() => applyHeading(1.3)}>
+            <ToolButton title={t("format_heading_2")} disabled={noTarget} onClick={() => applyHeading(1.3)}>
               <Heading2 size={13} strokeWidth={2.5} />
             </ToolButton>
           </ToolGroup>
@@ -305,13 +339,23 @@ export function CanvasToolbar({
             {/* Page controls */}
             <ToolGroup wrap={compact}>
               {Array.from({ length: pageCount }, (_, idx) => (
-                <ToolButton key={idx} onClick={() => onSelectPage(idx)} active={activePageIndex === idx} className="px-2 font-semibold">
+                <ToolButton key={idx} onClick={() => onSelectPage(idx)} active={activePageIndex === idx} title={t("page_button", { page: idx + 1 })} className="px-2 font-semibold">
                   P{idx + 1}
                 </ToolButton>
               ))}
               <ToolButton onClick={onAddPage} title={t("add_page")}>
                 <FilePlus size={12} />
               </ToolButton>
+              {data && onDataChange && (
+                <PaginationMenu
+                  data={data}
+                  selectedIds={editedBlockIds}
+                  pageCount={pageCount}
+                  pageOf={(id) => blockPage?.(id) ?? 0}
+                  onChange={onDataChange}
+                  onReflow={onReflow}
+                />
+              )}
               {/* La suppression de page se fait via le menu contextuel (clic droit
                   sur la page) — plus de bouton corbeille ici. */}
             </ToolGroup>
@@ -325,13 +369,13 @@ export function CanvasToolbar({
 
             {/* Zoom — isolated on the far right, controls the global view */}
             <ToolGroup>
-              <ToolButton onClick={() => onZoomChange(Math.max(ZOOM_MIN, zoom - 0.1))} title="−">
+              <ToolButton onClick={() => onZoomChange(Math.max(ZOOM_MIN, zoom - 0.1))} title={t("zoom_out")} disabled={zoom <= ZOOM_MIN}>
                 <Minus size={12} />
               </ToolButton>
-              <span className="text-[10px] font-mono font-medium min-w-[34px] text-center text-foreground px-0.5">
+              <span role="status" aria-label={t("zoom_level", { value: Math.round(zoom * 100) })} className="text-[10px] font-mono font-medium min-w-[34px] text-center text-foreground px-0.5">
                 {Math.round(zoom * 100)}%
               </span>
-              <ToolButton onClick={() => onZoomChange(Math.min(ZOOM_MAX, zoom + 0.1))} title="+">
+              <ToolButton onClick={() => onZoomChange(Math.min(ZOOM_MAX, zoom + 0.1))} title={t("zoom_in")} disabled={zoom >= ZOOM_MAX}>
                 <Plus size={12} />
               </ToolButton>
               <ToolButton onClick={onZoomFit} title={t("zoom_fit_tooltip")} className="px-2 font-semibold text-foreground">
@@ -369,7 +413,7 @@ export function CanvasToolbar({
             </ToolButton>
           </ToolGroup>
 
-          <ThemePanel theme={theme} onThemeChange={onThemeChange} compact />
+          <ThemePanel theme={theme} onThemeChange={onThemeChange} compact data={data} onDataChange={onDataChange} />
 
           {data && onDataChange && <SectionsMenu data={data} onChange={onDataChange} />}
 
@@ -391,6 +435,19 @@ export function CanvasToolbar({
 
           {/* ── Format group : font · size · A · B I U S · align · lists · H1 H2 ── */}
           {textTools && (<>
+          <span
+            data-format-scope={scope}
+            role="status"
+            aria-live="polite"
+            title={t("scope_title", { scope: scopeLabel })}
+            className={cn(
+              // Fixed width: the controls never shift when the scope changes.
+              "w-[7.5rem] shrink-0 truncate rounded px-1.5 py-0.5 text-center text-[10px] font-medium",
+              noTarget ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary",
+            )}
+          >
+            {scopeLabel}
+          </span>
           <ToolGroup>
             <FontFamilyPicker
               value={activeFont}
@@ -399,6 +456,10 @@ export function CanvasToolbar({
                 // Sélection de texte → applique au texte ; sinon, au(x) bloc(s)
                 // sélectionné(s). Reflow car la hauteur peut changer.
                 const stack = FONT_FAMILIES[f].stack;
+                if (noTarget) {
+                  onThemeChange({ fontFamily: f, recentFonts: [f, ...(theme.recentFonts ?? []).filter((x) => x !== f)].slice(0, 5) }, { reflow: true });
+                  return;
+                }
                 if (applyFmt(() => fmt.applyInlineStyle("font-family", stack), () => onBlockStyles?.({ "font-family": stack }) ?? false, true)) {
                   onThemeChange({ recentFonts: [f, ...(theme.recentFonts ?? []).filter((x) => x !== f)].slice(0, 5) });
                 }
@@ -408,6 +469,10 @@ export function CanvasToolbar({
               size={fmt.state.fontSize ?? pendingSize}
               onChange={(v) => {
                 setPendingSize(v);
+                if (noTarget) {
+                  onThemeChange({ fontSize: v }, { reflow: true });
+                  return;
+                }
                 // Un changement de taille modifie la hauteur du bloc → re-stack.
                 applyFmt(() => fmt.applyInlineStyle("font-size", `${v}pt`), () => onBlockStyles?.({ "font-size": `${v}pt` }) ?? false, true);
               }}
@@ -434,6 +499,7 @@ export function CanvasToolbar({
           <ToolGroup>
             <ToolButton
               title={t("format_bold")}
+              disabled={noTarget}
               active={fmt.state.bold}
               onClick={() => applyFmt(() => fmt.exec("bold"), () => onBlockCommand?.("bold", undefined, { toggle: true }) ?? false)}
             >
@@ -441,17 +507,20 @@ export function CanvasToolbar({
             </ToolButton>
             <ToolButton
               title={t("format_semibold")}
-              active={fmt.state.semibold}
+              disabled={noTarget}
+              active={fmt.state.semibold && !fmt.state.bold}
               onClick={() => {
                 // Toggle in an editor (600 ↔ normal); on selected blocks, apply 600.
                 const w = fmt.state.semibold ? "normal" : "600";
                 applyFmt(() => fmt.applyInlineStyle("font-weight", w), () => onBlockStyles?.({ "font-weight": "600" }) ?? false);
               }}
             >
-              <span className="text-[12px] leading-none" style={{ fontWeight: 600 }}>B</span>
+              {/* Distinct from Bold: a two-letter mark at weight 600. */}
+              <span aria-hidden className="text-[10px] leading-none tracking-tight" style={{ fontWeight: 600 }}>{t("format_semibold_glyph")}</span>
             </ToolButton>
             <ToolButton
               title={t("format_italic")}
+              disabled={noTarget}
               active={fmt.state.italic}
               onClick={() => applyFmt(() => fmt.exec("italic"), () => onBlockCommand?.("italic", undefined, { toggle: true }) ?? false)}
             >
@@ -459,6 +528,7 @@ export function CanvasToolbar({
             </ToolButton>
             <ToolButton
               title={t("format_underline")}
+              disabled={noTarget}
               active={fmt.state.underline}
               onClick={() => applyFmt(() => fmt.exec("underline"), () => onBlockCommand?.("underline", undefined, { toggle: true }) ?? false)}
             >
@@ -466,6 +536,7 @@ export function CanvasToolbar({
             </ToolButton>
             <ToolButton
               title={t("format_strike")}
+              disabled={noTarget}
               active={fmt.state.strike}
               onClick={() => applyFmt(() => fmt.exec("strikeThrough"), () => onBlockCommand?.("strikeThrough", undefined, { toggle: true }) ?? false)}
             >
@@ -514,7 +585,31 @@ export function CanvasToolbar({
 function MoreMenu({ title, children }: { title: string; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  useDismiss(open, () => setOpen(false), ref);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const trigger = () => ref.current?.querySelector<HTMLButtonElement>(":scope > button");
+  // Esc / outside click close it; Esc gives the focus back to "More".
+  useDismiss(open, () => {
+    const hadFocus = !!panelRef.current?.contains(document.activeElement);
+    setOpen(false);
+    if (hadFocus) trigger()?.focus();
+  }, ref);
+  // Keyboard: opening moves the focus to the first command; arrows move between commands.
+  useEffect(() => {
+    if (!open) return;
+    const fromKeyboard = document.activeElement === trigger();
+    if (fromKeyboard) panelRef.current?.querySelector<HTMLElement>("button:not(:disabled), input:not(:disabled)")?.focus();
+  }, [open]);
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+    if (e.target instanceof HTMLInputElement) return;
+    const items = [...(panelRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? [])];
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    if (i < 0 || items.length === 0) return;
+    e.preventDefault();
+    const next = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1
+      : (i + (e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1) + items.length) % items.length;
+    items[next].focus();
+  };
   return (
     <div ref={ref} className="relative shrink-0">
       <ToolButton title={title} active={open} expanded={open} onClick={() => setOpen((o) => !o)} className="gap-1 px-2">
@@ -522,7 +617,7 @@ function MoreMenu({ title, children }: { title: string; children: React.ReactNod
         <span className="text-xs">{title}</span>
       </ToolButton>
       {open && (
-        <div role="group" aria-label={title} className="absolute right-0 top-9 z-40 popover-surface p-2 flex w-max max-w-[min(420px,calc(100vw-2rem))] max-h-[55dvh] overflow-auto flex-col items-start gap-2 [&>[data-tool-group]]:border-l-0 [&>[data-tool-group]]:pl-0 [&_[data-divider]]:hidden">
+        <div ref={panelRef} onKeyDown={onKeyDown} role="group" aria-label={title} className="absolute right-0 top-9 z-40 popover-surface p-2 flex w-max max-w-[min(420px,calc(100vw-2rem))] max-h-[55dvh] overflow-auto flex-col items-start gap-2 [&>[data-tool-group]]:border-l-0 [&>[data-tool-group]]:pl-0 [&_[data-divider]]:hidden">
           {children}
         </div>
       )}
@@ -570,7 +665,8 @@ function ToolButton({ children, onClick, active, destructive, disabled, title, c
       aria-expanded={expanded}
       className={cn(
         "h-7 min-w-7 px-1 flex items-center justify-center rounded transition-colors text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        "disabled:opacity-35 disabled:pointer-events-none",
+        // Disabled commands keep their tooltip (it says why nothing happens).
+        "disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-transparent",
         active
           ? "bg-selected text-foreground"
           : destructive
@@ -680,29 +776,39 @@ function FontFamilyPicker({
 function FontSizeStepper({
   size,
   onChange,
+  disabled,
 }: {
   size: number;
   onChange: (v: number) => void;
+  disabled?: boolean;
 }) {
   const t = useTranslations("Canvas");
-  const clamp = (v: number) => Math.max(8, Math.min(72, v));
+  const locale = useLocale();
+  const clamp = (v: number) => Math.max(6, Math.min(72, Math.round(v * 10) / 10));
+  const show = (v: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(v);
   // Buffer the typed value as a string so the user can clear the field and
   // type "12" without the parent re-rendering "1" then "12". We sync to the
   // incoming `size` prop using the compare-during-render pattern (no effect).
-  const [draft, setDraft] = useState(String(size));
+  const [draft, setDraft] = useState(show(size));
   const [lastSeenSize, setLastSeenSize] = useState(size);
   if (lastSeenSize !== size) {
     setLastSeenSize(size);
-    setDraft(String(size));
+    setDraft(show(size));
   }
+  // "10,5" and "10.5" are both accepted; anything else restores the last valid size.
   const commitDraft = () => {
-    const v = Number(draft);
-    if (!Number.isNaN(v)) onChange(clamp(v));
-    else setDraft(String(size));
+    const v = parseFontSize(draft);
+    if (v === null) {
+      setDraft(show(size));
+      return;
+    }
+    const next = clamp(v);
+    setDraft(show(next));
+    if (next !== size) onChange(next);
   };
   return (
     <div className="flex items-center" title={t("format_size")}>
-      <ToolButton onClick={() => onChange(clamp(Math.floor(size) - 1))} title="−">
+      <ToolButton onClick={() => onChange(clamp(Math.ceil(size - 1)))} title={t("font_size_decrease")} disabled={disabled}>
         <Minus size={12} />
       </ToolButton>
       <input
@@ -711,10 +817,15 @@ function FontSizeStepper({
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commitDraft}
-        onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") { e.preventDefault(); commitDraft(); }
+          if (e.key === "Escape") { setDraft(show(size)); (e.target as HTMLInputElement).blur(); }
+        }}
+        aria-label={t("format_size")}
+        disabled={disabled}
         className="h-5 w-8 text-center bg-background border border-border/60 rounded text-[10px] font-mono font-semibold text-foreground outline-none focus:ring-2 focus:ring-primary/30"
       />
-      <ToolButton onClick={() => onChange(clamp(Math.floor(size) + 1))} title="+">
+      <ToolButton onClick={() => onChange(clamp(Math.floor(size + 1)))} title={t("font_size_increase")} disabled={disabled}>
         <Plus size={12} />
       </ToolButton>
     </div>

@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { useCanvasFormat } from "./canvas/use-canvas-format";
 import { sanitizeRichHtml } from "@/utils/sanitize-html";
 import { TYPING_COMMIT_IDLE_MS } from "./canvas/constants";
+import { registerActiveEditorCommit, setPendingTyping } from "@/lib/editor-commit";
 import type { Editor } from "@tiptap/core";
 import type { RichEditorHandle } from "./canvas/format-types";
 import { isRichTextValue, storedToEditorHtml } from "./canvas/tiptap/stored-html";
@@ -263,6 +264,14 @@ export function EditableText({
     commitRef.current = commit;
   }, [commit]);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Explicit save (Ctrl+S, desktop close): commits this field synchronously,
+  // without blurring it. Registered while the field has the caret.
+  const unregisterCommit = useRef<(() => void) | null>(null);
+  const releaseSaveCommit = () => {
+    unregisterCommit.current?.();
+    unregisterCommit.current = null;
+  };
+  useEffect(() => () => releaseSaveCommit(), []);
   const clearIdle = () => {
     if (idleTimer.current) clearTimeout(idleTimer.current);
     idleTimer.current = null;
@@ -271,7 +280,12 @@ export function EditableText({
 
   const scheduleCommit = () => {
     clearIdle();
-    idleTimer.current = setTimeout(() => commitRef.current(), TYPING_COMMIT_IDLE_MS);
+    setPendingTyping(true);
+    idleTimer.current = setTimeout(() => {
+      idleTimer.current = null;
+      commitRef.current();
+      setPendingTyping(false);
+    }, TYPING_COMMIT_IDLE_MS);
   };
 
   /** Commit (optionnel) puis destruction de l'éditeur ; le champ redevient un
@@ -281,6 +295,7 @@ export function EditableText({
     const host = ref.current;
     if (!ed) return;
     clearIdle();
+    releaseSaveCommit();
     const finalValue = withCommit ? commitRef.current() : value;
     editorRef.current = null;
     const h = handleRef.current;
@@ -315,11 +330,17 @@ export function EditableText({
       onSelectionChange: () => format.refresh(),
       onFocus: () => {
         if (!handle) return;
+        releaseSaveCommit();
+        unregisterCommit.current = registerActiveEditorCommit(() => {
+          clearIdle();
+          commitRef.current();
+        });
         setIsFocused(true);
         format.registerActiveEditor(handle.dom, handle);
       },
       onBlur: () => {
         clearIdle();
+        releaseSaveCommit();
         setIsFocused(false);
         format.registerActiveEditor(null);
         commitRef.current();
@@ -329,6 +350,11 @@ export function EditableText({
     baselineRef.current = { stored: value, normalized: readStoredValue(editor) };
     handle = createEditorHandle(editor, () => destroyEditor(true));
     handleRef.current = handle;
+    releaseSaveCommit();
+    unregisterCommit.current = registerActiveEditorCommit(() => {
+      clearIdle();
+      commitRef.current();
+    });
     setIsFocused(true);
     format.registerActiveEditor(handle.dom, handle);
     editor.view.focus();

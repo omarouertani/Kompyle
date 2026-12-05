@@ -530,9 +530,9 @@ export default function AdaptPage() {
   };
   // Keyboard shortcuts (list and keys: src/lib/shortcuts.ts, shown in Settings).
   useShortcuts({
-    save: () => {
-      if (profile.hasUnsavedChanges && profile.saveStatus !== "saving") profile.handleSave();
-    },
+    // Always: the focused field may hold keystrokes not committed yet, and a
+    // save in flight is queued behind (never skipped, never overtaken).
+    save: () => profile.handleSave(),
     import: () => openImport(),
     export: () => {
       if (activeRightTab === "ats") setActiveRightTab("cv");
@@ -836,7 +836,8 @@ export default function AdaptPage() {
             <div className="flex min-h-0 flex-1 flex-col">
               <CVPreview
                 data={profile.currentCV}
-                onChange={profile.setCurrentCV}
+                onChange={(next, docKey) => void profile.updateCV(next, docKey)}
+                documentKey={profile.documentKey}
                 originalData={profile.isAdapted ? profile.originalCV : null}
                 template={profile.selectedTemplate}
                 onTemplateChange={profile.changeTemplate}
@@ -853,6 +854,7 @@ export default function AdaptPage() {
                 atsButtonShine={!atsChecked.isChecked(currentCvVersionId)}
                 onImportSample={isSampleCV(profile.currentCV) ? () => openImport() : undefined}
                 statusSlot={operationStatus}
+                revisions={{ savedDocumentId: profile.savedDocumentId, onRestore: profile.restoreRevision }}
               />
             </div>
           )}
