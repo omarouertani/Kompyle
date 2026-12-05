@@ -103,10 +103,14 @@ export const cvLayoutSchema = z.object({
 
 export const resumeSchema = z.object({
   personalInfo: personalInfoSchema,
-  skills: z.array(skillGroupSchema).min(1, "Au moins un groupe de compétences est requis."),
+  // Empty sections are legitimate: a student with no experience, a self-taught
+  // candidate with no education, a CV without a skills section. Only the shape
+  // of the entries present is validated; an AI answer that EMPTIES a non-empty
+  // section is caught separately (`emptiedSections`).
+  skills: z.array(skillGroupSchema).describe("Groupes de compétences (peut être vide)."),
   spokenLanguages: z.array(z.string()).describe("Langues parlées (immuable)."),
-  education: z.array(educationSchema).min(1, "Au moins une formation est requise."),
-  experiences: z.array(experienceSchema).min(1, "Au moins une expérience est requise."),
+  education: z.array(educationSchema).describe("Formations (peut être vide : autodidacte)."),
+  experiences: z.array(experienceSchema).describe("Expériences professionnelles (peut être vide : premier stage)."),
   projects: z.array(projectSchema),
   // Sections libres — pilotées par l'utilisateur, jamais par l'IA.
   customSections: z
@@ -128,6 +132,18 @@ type _SchemaAssignableToCV = ResumeSchema extends CVData ? true : false;
 type _CVAssignableToSchema = CVData extends ResumeSchema ? true : false;
 const _assertSchemaInSync: [_SchemaAssignableToCV, _CVAssignableToSchema] = [true, true];
 void _assertSchemaInSync;
+
+type KeptSections = Pick<CVData, "experiences" | "education" | "skills" | "projects">;
+
+/**
+ * Sections that are non-empty in `source` but empty in an AI `output`: the
+ * model dropped facts (instead of omitting the key, which is filled back from
+ * the source). Callers keep the source section.
+ */
+export function emptiedSections(output: KeptSections, source: KeptSections): (keyof KeptSections)[] {
+  const keys: (keyof KeptSections)[] = ["experiences", "education", "skills", "projects"];
+  return keys.filter((k) => (source[k]?.length ?? 0) > 0 && (output[k]?.length ?? 0) === 0);
+}
 
 /**
  * Formate les erreurs Zod en messages lisibles « chemin: message » pour les

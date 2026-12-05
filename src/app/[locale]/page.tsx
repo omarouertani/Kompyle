@@ -38,6 +38,8 @@ import { SettingsView, type SettingsProfile, type SettingsSection } from "@/comp
 import { takeLaunchIntent } from "@/lib/launch-intent";
 import { OPEN_EXPORT_EVENT, useShortcuts } from "@/lib/shortcuts";
 import { getDesktop } from "@/lib/desktop";
+import { DesktopUpdateBanner } from "@/components/DesktopUpdateBanner";
+import { desktopUpdates } from "@/hooks/use-desktop-update";
 import { applyImportedCV, isSampleCV } from "@/lib/cv-import/apply";
 import type { ImportedCV } from "@/lib/cv-import/schema";
 import { markUndoableChange } from "@/lib/undoable-change";
@@ -135,6 +137,7 @@ export default function AdaptPage() {
   const tcp = useTranslations("Composer");
   const ti = useTranslations("CVImport");
   const tDesktop = useTranslations("Desktop");
+  const tUpdate = useTranslations("DesktopUpdate");
   const tErrors = useTranslations("Errors");
   const describeError = useErrorText();
   const locale = useLocale();
@@ -506,11 +509,17 @@ export default function AdaptPage() {
       dragDepth.current = Math.max(0, dragDepth.current - 1);
       if (dragDepth.current === 0) setFileDragOver(false);
     },
+    // Capture phase: the import view stops the drop from bubbling (it reads the
+    // file itself), yet dragenter still bubbles here. Without this reset the
+    // overlay stays on and shows over the canvas once the import view closes.
+    onDropCapture: (e: React.DragEvent) => {
+      if (!hasFiles(e)) return;
+      dragDepth.current = 0;
+      setFileDragOver(false);
+    },
     onDrop: (e: React.DragEvent) => {
       if (!hasFiles(e)) return;
       e.preventDefault();
-      dragDepth.current = 0;
-      setFileDragOver(false);
       const file = e.dataTransfer.files?.[0];
       if (file) openImport(file);
     },
@@ -756,6 +765,18 @@ export default function AdaptPage() {
   );
 
   const layerOpen = importOpen || settingsOpen;
+
+  /** "Restart and update": never while an AI operation or an import is running
+   *  (the main process then saves the edits before it quits). */
+  const installUpdate = () => {
+    const updates = desktopUpdates();
+    if (!updates) return;
+    if (profile.loadingType || importOpen) {
+      toast.error(tUpdate("error_busy"));
+      return;
+    }
+    void updates.install();
+  };
   /** No document could be opened (library unreadable at startup). */
   const libraryBlocked = !profile.documentReady && !!profile.libraryError && !profile.initialLoading;
   const dockVisible = assistantOpen && !layerOpen;
@@ -792,7 +813,11 @@ export default function AdaptPage() {
           } else toggleAssistant();
         }}
         assistantButtonRef={assistantButtonRef}
+        onOpenUpdates={() => openSettings("updates")}
       />
+
+      {/* Desktop update notice: its own row under the title bar, never over the document */}
+      <DesktopUpdateBanner onOpenUpdates={() => openSettings("updates")} onInstall={installUpdate} />
 
       {/* Guided tour: first launch, then the title bar's help button */}
       <OnboardingTour ready={!profile.initialLoading} prepare={prepareTour} />
@@ -908,6 +933,7 @@ export default function AdaptPage() {
               setSettingsOpen(false);
               requestTour();
             }}
+            onInstallUpdate={installUpdate}
           />
         )}
 

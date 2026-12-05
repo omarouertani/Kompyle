@@ -48,9 +48,24 @@ The simplest way to use Kompyle: no Docker, no database, no command line.
 
 3. Install it and open **Kompyle**.
 
-Pushing a `v*` tag starts the **Desktop app** workflow. It builds the installers, attaches them to a draft release, then publishes it once all four files are present. This works with GitHub immutable releases.
+Pushing a `v*` tag starts the **Desktop app** workflow. It builds the installers and the update files, checks them, attaches them to a draft release, then publishes it. This works with GitHub immutable releases.
 
-Your profiles are stored on your computer, in the app-data folder (`%APPDATA%\Kompyle\data` on Windows, `~/Library/Application Support/Kompyle/data` on macOS, `~/.config/Kompyle/data` on Linux). They are kept when you update or uninstall the app. To update, download and install the new version over the current one: the **“Update vX.Y.Z”** badge in the header links to it.
+Your profiles are stored on your computer, in the app-data folder (`%APPDATA%\Kompyle\data` on Windows, `~/Library/Application Support/Kompyle/data` on macOS, `~/.config/Kompyle/data` on Linux). They are kept when you update or uninstall the app.
+
+#### Updating the desktop app
+
+From v0.7.0, the app updates itself. It checks for a new version at startup, every 6 hours and when the computer wakes up, and shows a notice under the title bar. In **Settings › Updates** you can read the release notes, **Check now** and **Download update**. You can keep editing during the download. **Restart and update** saves your edits, installs the update and reopens Kompyle on the same profile. **Later** never installs anything when you close the app.
+
+- **Windows**: the update is installed in place, in the same folder and for the same users. A machine-wide installation asks for administrator permission. If you cancel that prompt, the update stays ready and Kompyle says so at the next start.
+- **macOS**: in-app installation needs a signed and notarized build. Unsigned builds find the update and **Download** opens the release page; install the DMG over the current app.
+- **Linux**: the AppImage replaces itself and restarts. If its folder is read-only, Kompyle says so before it closes; download the new AppImage manually.
+
+Only a **published** GitHub release is offered (no drafts or pre-releases), and only once its update files are online. Each download is checked against its SHA-512 before it can be installed. `KOMPYLE_UPDATE_CHECK=false` turns the checks off in the desktop app too.
+
+> [!IMPORTANT]
+> **One manual update to v0.7.0.** Versions 0.6.x and earlier cannot install updates themselves. Download v0.7.0 from the [latest release](https://github.com/omarouertani/Kompyle/releases/latest) and install it over your current app: your CVs and settings are kept. Later versions install from the app.
+>
+> **Une mise à jour manuelle vers la v0.7.0.** Les versions 0.6.x et antérieures ne savent pas s’installer seules. Téléchargez la v0.7.0 depuis la [dernière version](https://github.com/omarouertani/Kompyle/releases/latest) et installez-la par-dessus l’app actuelle : vos CV et vos réglages sont conservés. Les versions suivantes s’installeront depuis l’app.
 
 > [!NOTE]
 > The installers are not code-signed yet. On Windows, SmartScreen may show “Windows protected your PC”: click **More info › Run anyway**. On macOS, if the app is reported as damaged, run `xattr -cr /Applications/Kompyle.app` once. On Linux, make the AppImage executable (`chmod +x`).
@@ -149,6 +164,7 @@ Your profiles are kept (they live in the `pgdata` volume). After the update, a s
 - Import opens **inside the window** with its real steps (choose, confirm, analyze, review). A missing API key takes you to Settings and back without losing the file. The text is extracted **in your browser**; it is only sent to the AI provider you selected, which structures it. The result is validated (Zod) and shown on a **review screen** before it replaces the sample data. You can cancel at any time, and a replacement can be undone with <kbd>Ctrl</kbd>+<kbd>Z</kbd>.
 - **Accurate extraction**: two-column PDFs are read column by column (no mixed lines), the URLs behind clickable links (LinkedIn, GitHub, portfolio) are kept, contact details the AI missed are recovered from the text, sections such as *Languages*, *Certifications* or *Interests* are placed in the template's own sections, and if lines of your CV are missing from the result, the AI is asked once more to place them.
 - If the analysis fails, you can retry with another provider you have a key for, in one click.
+- **No experience required**: a CV with no professional experience (first internship, academic projects, volunteering, self-taught, no skills section) imports and works with adaptation, ATS, letters and export. Empty sections stay empty: no job, employer, date or duration is invented, and an objective such as *seeking an internship* is not turned into an internship.
 - Scanned PDFs (images) have no text: export them to DOCX, or paste the text.
 
 ### Cover letter
@@ -186,6 +202,7 @@ In compact windows the assistant uses the whole workspace. Close it to return to
 ### Guided tour and updates
 - A **guided tour** introduces the whole app on the first visit; replay it anytime with the **?** button in the header.
 - Self-hosted instances show an **"Update available"** badge with the release notes and the command to run (see [Updating](#updating)). After an update, a short **"What's new"** tour shows only the new features.
+- The **desktop app updates itself**: a notice under the title bar, then **Settings › Updates** to read the notes, download while you keep working, and **Restart and update** with your edits saved (see [Updating the desktop app](#updating-the-desktop-app)).
 - **Light and dark** themes built on semantic tokens (chrome, workspace, panel, elevated, divider, selected, focus in `src/app/globals.css`); menus, dialogs, scrollbars and the canvas selection follow the app theme, and every menu closes when you click elsewhere or press <kbd>Esc</kbd>.
 - A warm ivory / charcoal palette with one terracotta accent, flat surfaces (no blur or glow), and **animated icons** ([lucide-animated](https://lucide-animated.com/)) that move when you hover their button.
 
@@ -279,7 +296,21 @@ npm run desktop:dev         # run the desktop app on the current build
 npm run desktop:dist        # build + installer for the current OS in desktop/dist/
 ```
 
-Pushing a `v*` tag starts the [`Desktop app`](.github/workflows/desktop.yml) workflow. It builds the Windows, macOS and Linux installers, attaches them to a draft release and verifies all four files before publishing the immutable release. Manual runs keep the installers as workflow artifacts.
+Pushing a `v*` tag starts the [`Desktop app`](.github/workflows/desktop.yml) workflow. It builds the Windows, macOS and Linux installers, attaches them to a draft release and verifies every file before publishing the immutable release. Manual runs keep the installers as workflow artifacts.
+
+**In-app updates.** [`desktop/updater.cjs`](desktop/updater.cjs) wraps [electron-updater](https://www.electron.build/auto-update) in the main process. It keeps one update state shared by the banner, Settings › Updates and the title-bar indicator. The page reaches it through a narrow preload API (`kompyleDesktop.updates`: state, check, download, install, open the release page) and never passes a path, URL or command. The source is the latest published GitHub release (`publish` in [`electron-builder.config.cjs`](desktop/electron-builder.config.cjs)); the release notes shown in the app are read from `release.json` at the version's tag. Each release carries, besides the four installers:
+
+| Platform | Update files |
+| --- | --- |
+| Windows x64 | `latest.yml`, `Kompyle-<version>-classic-x64.exe` (the NSIS installer the updater runs silently) and its `.blockmap` |
+| macOS arm64 + x64 | `latest-mac.yml` listing both zips, `Kompyle-<version>-mac-arm64.zip`, `Kompyle-<version>-mac-x64.zip` and their `.blockmap` files |
+| Linux x64 | `latest-linux.yml` and the AppImage |
+
+Before uploading, [`scripts/check-update-assets.mjs`](scripts/check-update-assets.mjs) checks the version and the file names, and that each manifest lists one file per architecture. It also checks that every referenced file exists with the declared size and SHA-512, and that each blockmap is there. The release is published only after every installer and update file is attached.
+
+**Signing.** Verification is never turned off. The SHA-512 of every download is always checked. On Windows the Authenticode signature is checked too once the installer is signed (set `win.signtoolOptions.publisherName`, plus `CSC_LINK` / `CSC_KEY_PASSWORD`). macOS in-app installation needs a Developer ID certificate and notarization: add the repository secrets `MAC_CSC_LINK`, `MAC_CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID`. The workflow then signs and notarizes the app and builds it with `kompyleUpdates.macInApp`. Without these secrets the mac build is unsigned and opens the release page instead.
+
+**Testing an update.** Build two isolated versions with `KOMPYLE_DESKTOP_TEST_ID=1 KOMPYLE_DESKTOP_TEST_VERSION=<x.y.z>`. They use another name, app id, install folder, app-data folder and shortcut, so they never touch an installed Kompyle. Serve the newer build's `latest.yml`, installer, blockmap and a `release.json` from a local folder. Then start the older build with `KOMPYLE_DESKTOP_UPDATE_FEED=http://127.0.0.1:<port>/`.
 
 ### Scripts
 
@@ -300,9 +331,12 @@ Pushing a `v*` tag starts the [`Desktop app`](.github/workflows/desktop.yml) wor
 | `npm run facts:check` | Verify the anti-hallucination guards: invented figures and unsupported skills never reach the adapted CV or the cover letter |
 | `npm run letter:check` | Verify the cover letter PDF, DOCX and TXT exports for the three layouts |
 | `npm run import:check` | Verify CV import without AI: two-column PDF reading, link URLs, contact recovery, section mapping, missing-line detection |
+| `npm run sparse-cv:check` | Verify CVs with no professional experience (first internship, projects or volunteering only, self-taught, no skills) end to end with a simulated AI: import, review, apply, save/reopen, translation, ATS, adaptation, letters, PDF export — and that no job, date or duration is invented |
 | `npm run ai:fallback-check` | Verify the AI fallback logic with a simulated network (no keys needed) |
 | `npm run models:check` | Verify that every free AI model in `src/lib/ai-models.ts` still exists and is still free (OpenRouter, NVIDIA; Gemini and Groq when `GEMINI_API_KEY` / `GROQ_API_KEY` are set) |
 | `npm run release:check` | Validate [`release.json`](release.json) (versions, FR/EN texts, tour targets) before publishing |
+| `npm run desktop-update:check` | Verify the desktop in-app updates with a simulated updater: repeated checks, offline and failed checks, interrupted, corrupted or disk-full downloads, failed save before restart, cancelled installation, read-only AppImage, six-hour and wake-up checks, the release-asset validator and one banner per version |
+| `npm run desktop-update:assets -- <folder> <version>` | Validate the update files of a desktop release (manifests, names, architectures, sizes, SHA-512, blockmaps) |
 | `npm run logo:generate` | Regenerate the app's animated logo ([`src/components/brand/logo-data.ts`](src/components/brand/logo-data.ts)) after replacing [`public/logo.svg`](public/logo.svg) |
 
 Type-check with `npx tsc --noEmit`.
@@ -329,8 +363,9 @@ Docker Compose reads `.env` automatically; for `npm run dev`, use `.env.local` i
 | `APP_PORT` / `DB_PORT` | `3000` / `5432` | Ports published on your machine |
 | `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` | Public URL, for link-preview images |
 | `OPENROUTER_API_KEY` | none | Optional server-side fallback key for OpenRouter |
-| `KOMPYLE_UPDATE_CHECK` | `true` | Set to `false` to disable the “new version available” check |
-| `KOMPYLE_UPDATE_URL` | `release.json` on GitHub `main` | Manifest used for the update check (fork or internal mirror) |
+| `KOMPYLE_UPDATE_CHECK` | `true` | Set to `false` to disable the “new version available” check (desktop app included: no automatic or manual check) |
+| `KOMPYLE_UPDATE_URL` | `release.json` on GitHub `main` | Manifest used for the update check (fork or internal mirror). The desktop app does not use it: it only offers published GitHub releases |
+| `KOMPYLE_DESKTOP_UPDATE_FEED` | none | Desktop app only: folder URL of another update source (HTTPS, or `http://127.0.0.1` for tests) holding `latest*.yml`, the update files and `release.json` |
 
 There is no variable for the other AI providers: their keys are entered in the app.
 
@@ -372,7 +407,8 @@ scripts/                   init.sql (schema), seed_profiles.sql, seed.ts, check-
                            animated-icons.mjs (add / sync animated icons), check-*.ts (export,
                            import, letter, AI fallback, model and hybrid ATS checks)
 demo-video/                Reproducible README screenshots and demo video (Playwright + ffmpeg)
-desktop/                   Desktop app: Electron shell (main.cjs) and electron-builder config
+desktop/                   Desktop app: Electron shell (main.cjs), in-app updates (updater.cjs)
+                           and electron-builder config
 release.json               Versions, release notes and features shown in the tours
 ```
 
@@ -390,7 +426,7 @@ The CV data and its layout are stored separately (JSON in PostgreSQL), so the sa
 | Import | [`unpdf`](https://github.com/unjs/unpdf) (PDF text), DOCX and TXT extraction in the browser |
 | i18n | [`next-intl`](https://next-intl.dev/) |
 | Database | [PostgreSQL](https://www.postgresql.org/) via `pg`, or embedded [PGlite](https://pglite.dev/) when `DATABASE_URL` is not set |
-| Desktop app | [Electron](https://www.electronjs.org/) and [electron-builder](https://www.electron.build/) |
+| Desktop app | [Electron](https://www.electronjs.org/), [electron-builder](https://www.electron.build/) and [electron-updater](https://www.electron.build/auto-update) |
 | Validation | [Zod](https://zod.dev/) |
 
 ---

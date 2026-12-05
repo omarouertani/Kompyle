@@ -169,13 +169,47 @@ export function normalizeImportedCV(raw: ImportedCVRaw): ImportedCV {
   };
 }
 
-/** Vrai si l'extraction n'a rien trouvé qui ressemble à un CV. */
+/** Template filler a model copies from a blank CV model ("Your Name", "Job Title", "N/A"…). */
+const PLACEHOLDERS = new Set([
+  "n/a", "na", "none", "null", "aucun", "aucune", "néant", "tbd", "todo", "xxx", "...", "…", "-", "–", "—",
+  "your name", "full name", "name", "nom", "prénom nom", "nom prénom", "votre nom",
+  "job title", "your job title", "position", "title", "intitulé du poste", "poste", "titre",
+  "company", "company name", "employer", "entreprise", "nom de l'entreprise", "employeur",
+  "degree", "diploma", "diplôme", "school", "école", "university", "université", "institution", "établissement",
+  "dates", "date", "start date - end date", "date de début - date de fin", "city, country", "ville, pays",
+  "skill", "skills", "skill 1", "compétence", "compétences", "description", "project", "projet", "project title",
+]);
+
+/** Text that carries real information (not empty, not a template placeholder). */
+export function isMeaningfulText(value: string | undefined): boolean {
+  const v = (value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!/[\p{L}\p{N}]/u.test(v)) return false;
+  if (/^[[<{(].*[\]>})]$/.test(v)) return false; // "[Your Name]", "<company>"
+  if (v.startsWith("lorem ipsum")) return false;
+  return !PLACEHOLDERS.has(v.replace(/[.:;,]+$/, ""));
+}
+
+/**
+ * True when the extraction found nothing that makes a CV. Every content section
+ * counts (education, skills, projects, certifications, languages, volunteering
+ * and other custom sections, summary, experience): a student without any
+ * professional experience is a valid CV. Contact details alone, empty values
+ * and template placeholders do not count.
+ */
 export function isEmptyImport(cv: ImportedCV): boolean {
   const pi = cv.personalInfo;
-  return (
-    !pi.name && !pi.email && !pi.summary &&
-    cv.experiences.length === 0 && cv.education.length === 0 && cv.skills.length === 0
-  );
+  const some = <T,>(list: T[] | undefined, fields: (item: T) => (string | undefined)[]) =>
+    (list ?? []).some((item) => fields(item).some(isMeaningfulText));
+  const hasContent =
+    isMeaningfulText(pi.summary) ||
+    isMeaningfulText(pi.certifications) ||
+    some(cv.experiences, (e) => [e.title, e.org, ...e.bullets]) ||
+    some(cv.education, (e) => [e.degree, e.institution]) ||
+    some(cv.skills, (s) => [s.items]) ||
+    some(cv.projects, (p) => [p.title, p.description]) ||
+    some(cv.customSections, (c) => [c.content]) ||
+    some(cv.spokenLanguages, (l) => [l]);
+  return !hasContent;
 }
 
 /** Ce qui manque, pour l'écran de vérification. */

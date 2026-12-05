@@ -6,7 +6,8 @@
 // 2. Shows the animated launch screen (splash.html), then the app window,
 //    once it is fully loaded. External links open in the default browser.
 
-const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, screen, shell } = require("electron");
+const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, net: electronNet, powerMonitor, screen, shell } = require("electron");
+const { createUpdateService, canWrite } = require("./updater.cjs");
 const { spawn } = require("child_process");
 const fs = require("fs");
 const http = require("http");
@@ -58,6 +59,9 @@ function firstUrl(origin, argv) {
 
 let serverProcess = null;
 let mainWindow = null;
+/** Origin of the local server ("http://127.0.0.1:<port>"): the only page allowed to drive updates. */
+let appOrigin = null;
+let updates = null;
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -276,6 +280,10 @@ function createMainWindow() {
   win.__setUnsaved = (value) => {
     unsaved = !!value;
   };
+  // "Restart and update": the work was saved (confirmed by the page) just before.
+  win.__allowClose = () => {
+    forceClose = true;
+  };
   win.on("close", (event) => {
     rememberBounds(win);
     if (forceClose || !unsaved || win.webContents.isCrashed()) return;
@@ -454,6 +462,141 @@ function requestSave(win) {
 
 const SAVE_ON_CLOSE_TIMEOUT_MS = 10_000;
 
+// ── In-app updates (see updater.cjs) ─────────────────────────────────────────
+
+const PKG = require("./package.json");
+const REPOSITORY = "omarouertani/Kompyle";
+
+/** Appends updater lines to logs/updater.log (no user data is ever logged). */
+function updaterLog() {
+  const file = () => path.join(logsDir(), "updater.log");
+  const write = (level, args) => {
+    try {
+      fs.mkdirSync(logsDir(), { recursive: true });
+      fs.appendFileSync(file(), `${new Date().toISOString()} ${level} ${args.map((a) => (a instanceof Error ? a.message : String(a))).join(" ")}\n`);
+    } catch {
+      /* logging must never break updates */
+    }
+  };
+  return { info: (...a) => write("info", a), warn: (...a) => write("warn", a), error: (...a) => write("error", a), debug: () => {} };
+}
+
+/**
+ * Test or mirror source: KOMPYLE_DESKTOP_UPDATE_FEED=<folder URL> holding
+ * latest*.yml, the installers and release.json (electron-updater "generic"
+ * provider). HTTPS only, or http on this computer (loopback) for tests.
+ */
+function updateFeedOverride() {
+  const raw = process.env.KOMPYLE_DESKTOP_UPDATE_FEED;
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+    if (url.protocol === "https:" || (url.protocol === "http:" && loopback)) return url.toString();
+  } catch {
+    /* ignored below */
+  }
+  return null;
+}
+
+/** File or folder an update replaces: the install folder (Windows), the AppImage, the .app. */
+function installTarget() {
+  if (process.platform === "linux") return process.env.APPIMAGE ? path.dirname(process.env.APPIMAGE) : null;
+  if (process.platform === "darwin") return path.resolve(process.execPath, "..", "..", "..", "..");
+  return path.dirname(process.execPath);
+}
+
+function createUpdates() {
+  const feed = updateFeedOverride();
+  const platform = process.platform;
+  let disabledReason = null;
+  if (process.env.KOMPYLE_UPDATE_CHECK === "false") disabledReason = "preference";
+  else if (!app.isPackaged && !feed) disabledReason = "unpackaged";
+
+  // In-app install where it can be verified and carried out; elsewhere the
+  // update is still found, and "Download" opens the release page.
+  const inApp =
+    platform === "win32" ? true
+      : platform === "darwin" ? PKG.kompyleUpdates?.macInApp === true
+        : platform === "linux" ? !!process.env.APPIMAGE
+          : false;
+
+  let autoUpdater = null;
+  if (!disabledReason && inApp) {
+    autoUpdater = require("electron-updater").autoUpdater;
+    autoUpdater.logger = updaterLog();
+    if (feed) {
+      autoUpdater.setFeedURL({ provider: "generic", url: feed });
+      if (!app.isPackaged) autoUpdater.forceDevUpdateConfig = true;
+    }
+  }
+
+  return createUpdateService({
+    autoUpdater,
+    currentVersion: app.getVersion(),
+    mode: inApp ? "in-app" : "external",
+    disabledReason,
+    repository: REPOSITORY,
+    notesBaseUrl: feed,
+    fetchJson: async (url) => {
+      const res = await electronNet.fetch(url, { headers: { Accept: "application/json", "User-Agent": "Kompyle-Desktop" } });
+      if (!res.ok) {
+        const err = new Error(`HttpError: ${res.status}`);
+        err.code = res.status === 404 ? "ERR_UPDATER_LATEST_VERSION_NOT_FOUND" : undefined;
+        throw err;
+      }
+      return res.json();
+    },
+    store: { read: readSettings, write: writeSettings },
+    log: updaterLog(),
+    installTarget,
+    // An AppImage in a read-only folder cannot be replaced: say so before
+    // saving and quitting (manual download instead).
+    preflight: () => (platform === "linux" && process.env.APPIMAGE && !canWrite(path.dirname(process.env.APPIMAGE)) ? "permission" : null),
+    onInstallAborted: () => {
+      // The server was stopped for the install, which did not start: bring it back.
+      if (!serverProcess && appOrigin && mainWindow) {
+        serverProcess = startServer(Number(new URL(appOrigin).port), path.join(logsDir(), "server.log"));
+        waitForServer(appOrigin, START_TIMEOUT_MS).then(() => mainWindow?.webContents.reload(), () => {});
+      }
+    },
+  });
+}
+
+/** Only the app's own page (local server origin) may use the update API. */
+function fromAppPage(event) {
+  const url = event.senderFrame?.url ?? "";
+  return !!appOrigin && url.startsWith(appOrigin) && mainWindow && event.sender === mainWindow.webContents;
+}
+
+ipcMain.handle("kompyle:update-state", (event) => (fromAppPage(event) && updates ? updates.getState() : null));
+ipcMain.handle("kompyle:update-check", (event) => (fromAppPage(event) && updates ? updates.check({ manual: true }) : null));
+ipcMain.handle("kompyle:update-download", (event) => {
+  if (!fromAppPage(event) || !updates) return null;
+  void updates.download();
+  return updates.getState();
+});
+ipcMain.handle("kompyle:update-open-page", (event) => {
+  if (!fromAppPage(event) || !updates) return false;
+  shell.openExternal(updates.releasePageUrl());
+  return true;
+});
+ipcMain.handle("kompyle:update-install", async (event) => {
+  if (!fromAppPage(event) || !updates) return { ok: false, code: "unsupported" };
+  const win = mainWindow;
+  return updates.install(async () => {
+    // 1. The page saves pending edits and confirms (same handshake as closing).
+    if (win && !win.isDestroyed() && !win.webContents.isCrashed()) {
+      const saved = await requestSave(win);
+      if (!saved) return "save_failed";
+      win.__allowClose?.();
+    }
+    // 2. The local server stops before its files are replaced.
+    await stopServerAndWait();
+    return true;
+  });
+});
+
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function start() {
@@ -467,6 +610,13 @@ async function start() {
 
   const port = await pickPort();
   const origin = `http://127.0.0.1:${port}`;
+  appOrigin = origin;
+
+  updates = createUpdates();
+  updates.subscribe((state) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("kompyle:update-changed", state);
+  });
+  powerMonitor.on("resume", () => updates.onResume());
   const logFile = path.join(logsDir(), "server.log");
   serverProcess = startServer(port, logFile);
 
@@ -501,6 +651,7 @@ async function start() {
       mainWindow.focus();
     }
     if (!splash.isDestroyed()) splash.destroy();
+    updates.start();
   } catch {
     if (!splash.isDestroyed()) splash.destroy();
     const { failedTitle, failedBody } = shellText(first.language);
@@ -512,6 +663,23 @@ async function start() {
 function stopServer() {
   if (serverProcess && !serverProcess.killed) serverProcess.kill();
   serverProcess = null;
+}
+
+/** Stops the local server and waits until it has exited (files unlocked), at most 5 s. */
+function stopServerAndWait(timeoutMs = 5000) {
+  const child = serverProcess;
+  if (!child || child.exitCode !== null) {
+    serverProcess = null;
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, timeoutMs);
+    child.once("exit", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    stopServer();
+  });
 }
 
 app.on("window-all-closed", () => app.quit());

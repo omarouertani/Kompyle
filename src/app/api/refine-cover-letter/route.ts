@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { CoverLetterData, CVData, RefineCoverLetterRequest, RefineCoverLetterResponse } from "@/types/cv";
 import { z } from "zod";
 import { coverLetterSchema } from "@/schemas/coverLetterSchema";
-import { resumeSchema } from "@/schemas/resumeSchema";
+import { resumeSchema, formatZodIssues } from "@/schemas/resumeSchema";
 import { providerForModel, readBackups } from "@/lib/ai-orchestrator";
 import { checkRateLimit } from "@/lib/rate-limiter";
 import { apiError, internalErrorResponse, rateLimitedResponse, readJsonBody } from "@/lib/api-response";
@@ -73,8 +73,13 @@ export async function POST(req: NextRequest) {
       return apiError("conflict", 409);
     }
     // The selected CV grounds the letter (optional for older clients).
+    // A CV that was sent but does not validate is an error: dropping it would
+    // let the letter be rewritten with no factual grounding or guards.
     const cvParse = body.cvData ? resumeSchema.safeParse(body.cvData) : null;
-    const cvData: CVData | null = cvParse?.success ? (body.cvData as CVData) : null;
+    if (cvParse && !cvParse.success) {
+      return apiError("invalid_request", 400, { details: formatZodIssues(cvParse.error) });
+    }
+    const cvData: CVData | null = cvParse ? (body.cvData as CVData) : null;
 
     const ctx = cvData ? experienceGuardContext(cvData) : null;
     const job = jobDescription?.trim() ?? "";

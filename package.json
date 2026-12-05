@@ -1,6 +1,6 @@
 {
   "name": "kompyle-app",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "license": "MIT",
   "scripts": {
@@ -16,6 +16,9 @@
     "letter:check": "tsx scripts/check-letter-exports.ts",
     "models:check": "tsx scripts/check-ai-models.ts",
     "import:check": "tsx scripts/check-cv-import.ts",
+    "sparse-cv:check": "tsx scripts/check-sparse-cv.ts",
+    "desktop-update:check": "tsx scripts/check-desktop-update.ts",
+    "desktop-update:assets": "node scripts/check-update-assets.mjs",
     "ai:fallback-check": "tsx scripts/check-ai-fallback.ts",
     "release:check": "node scripts/check-release.mjs",
     "release:notes": "node scripts/release-notes.mjs",

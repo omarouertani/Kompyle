@@ -2,15 +2,42 @@
 // The version always follows the root package.json (see release.json).
 
 const rootPkg = require("../package.json");
+const release = require("../release.json");
+const [owner, repo] = release.repository.split("/");
+
+// In-app updates on macOS need a signed and notarized app (Squirrel.Mac
+// refuses unsigned updates). CI sets KOMPYLE_MAC_SIGNED=true only when the
+// signing and notarization secrets are configured; otherwise the app opens the
+// release page instead (see desktop/updater.cjs).
+const macSigned = process.env.KOMPYLE_MAC_SIGNED === "true";
+const notarize = macSigned && !!process.env.APPLE_TEAM_ID;
+
+// Isolated test builds (scripts/test-desktop-update.mjs): another name, app id
+// and version, so they never touch an installed Kompyle, its data or its
+// uninstall entry. Never set in CI.
+const testId = process.env.KOMPYLE_DESKTOP_TEST_ID || "";
+const productName = testId ? `Kompyle Update Test` : "Kompyle";
+const appId = testId ? `app.kompyle.desktop.test` : "app.kompyle.desktop";
+const version = process.env.KOMPYLE_DESKTOP_TEST_VERSION && testId ? process.env.KOMPYLE_DESKTOP_TEST_VERSION : rootPkg.version;
 
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
-  appId: "app.kompyle.desktop",
-  productName: "Kompyle",
+  appId,
+  productName,
   artifactName: "Kompyle-${version}-${os}-${arch}.${ext}",
-  extraMetadata: { version: rootPkg.version },
+  extraMetadata: {
+    version,
+    productName,
+    ...(testId ? { name: "kompyle-desktop-update-test" } : {}),
+    kompyleUpdates: { macInApp: macSigned },
+  },
+  // Update feed: the published GitHub release (drafts and prereleases are never
+  // offered). electron-builder writes latest.yml / latest-mac.yml /
+  // latest-linux.yml next to the installers; CI validates and uploads them
+  // (scripts/check-update-assets.mjs). Builds run with --publish never.
+  publish: [{ provider: "github", owner, repo, releaseType: "release" }],
   directories: { output: process.env.KOMPYLE_DESKTOP_OUT || "dist", buildResources: "build" },
-  files: ["main.cjs", "preload.cjs", "splash.html", "build/icon.png", "locales/*.json", "launch-options.json", "package.json"],
+  files: ["main.cjs", "preload.cjs", "updater.cjs", "splash.html", "build/icon.png", "locales/*.json", "launch-options.json", "package.json"],
   // The Next.js standalone server (with its own node_modules) runs outside asar,
   // in resources/server. It is copied by this hook (see the file for why).
   afterPack: "./scripts/after-pack.cjs",
@@ -29,16 +56,26 @@ module.exports = {
     oneClick: false,
     perMachine: false,
     allowToChangeInstallationDirectory: true,
-    createDesktopShortcut: true,
+    // Test builds leave the desktop alone (and never replace Kompyle's shortcut).
+    createDesktopShortcut: !testId,
     createStartMenuShortcut: true,
-    shortcutName: "Kompyle",
+    shortcutName: productName,
     // Keep the user's CVs (app-data folder) when the app is uninstalled.
     deleteAppDataOnUninstall: false,
   },
   mac: {
-    target: [{ target: "dmg", arch: ["arm64", "x64"] }],
+    // DMG for first installs; ZIP for in-app updates (Squirrel.Mac). Both
+    // architectures are built in one run, so latest-mac.yml lists both zips.
+    target: [
+      { target: "dmg", arch: ["arm64", "x64"] },
+      { target: "zip", arch: ["arm64", "x64"] },
+    ],
     icon: "build/icon.png",
     category: "public.app-category.productivity",
+    hardenedRuntime: true,
+    // Signing comes from CSC_LINK / CSC_KEY_PASSWORD; notarization from
+    // APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID (README › Desktop releases).
+    notarize,
   },
   linux: {
     target: [{ target: "AppImage", arch: ["x64"] }],

@@ -5,6 +5,8 @@ import { Link } from "@/i18n/routing";
 import { useTranslations, useLocale } from "next-intl";
 import { requestTour } from "@/components/OnboardingTour";
 import { UpdateNotice } from "@/components/UpdateNotice";
+import { DesktopUpdateIndicator } from "@/components/DesktopUpdateBanner";
+import { useDesktop } from "@/lib/desktop";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import {
   Check,
@@ -56,6 +58,8 @@ interface HeaderProps {
   assistantOpen: boolean;
   onToggleAssistant: () => void;
   assistantButtonRef?: React.Ref<HTMLButtonElement>;
+  /** Desktop: opens Settings › Updates (title-bar download indicator). */
+  onOpenUpdates?: () => void;
 }
 
 const toggleShortcut = SHORTCUTS.find((s) => s.id === "togglePanel")!;
@@ -86,7 +90,10 @@ export default function Header({
   assistantOpen,
   onToggleAssistant,
   assistantButtonRef,
+  onOpenUpdates,
 }: HeaderProps) {
+  // Desktop shells with the in-app updater replace the web update badge.
+  const inAppUpdates = !!useDesktop()?.updates;
   const t = useTranslations("Header");
   const tp = useTranslations("Profiles");
   const tt = useTranslations("Tour");
@@ -200,7 +207,7 @@ export default function Header({
 
       {/* App commands */}
       <div className="flex min-w-0 items-center justify-end gap-0.5 pr-1.5">
-        <UpdateNotice />
+        {!inAppUpdates && <UpdateNotice />}
         <Button
           ref={assistantButtonRef}
           variant="ghost"
@@ -237,6 +244,7 @@ export default function Header({
         <Button variant="ghost" size="icon" onClick={requestTour} data-tour="help" title={tt("replay")} aria-label={tt("replay")} className="size-7 text-muted-foreground">
           <CircleHelp size={16} />
         </Button>
+        {inAppUpdates && onOpenUpdates && <DesktopUpdateIndicator onOpenUpdates={onOpenUpdates} />}
         <Button variant="ghost" size="icon" onClick={onOpenSettings} data-tour="settings" title={t("settings")} aria-label={t("settings")} className="size-7 text-muted-foreground">
           <Settings size={16} />
         </Button>
