@@ -40,6 +40,9 @@ jobs:
       - name: Validate release.json
         run: npm run release:check
 
+      - name: Check onboarding (tour length, What's new)
+        run: npm run onboarding:check
+
       - name: Build
         run: npm run build
         env:

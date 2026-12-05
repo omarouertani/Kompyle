@@ -1,43 +1,28 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { driver, type DriveStep, type Driver } from "driver.js";
 import "driver.js/dist/driver.css";
-import { APP_VERSION, RELEASE_MANIFEST, compareVersions, featuresAfter, pickLocale, type ReleaseFeature } from "@/lib/release";
+import { APP_VERSION, RELEASE_MANIFEST } from "@/lib/release";
 import { peekLaunchIntent, takeLaunchIntent } from "@/lib/launch-intent";
+import { getDesktop } from "@/lib/desktop";
+import {
+  ESSENTIAL_STEPS,
+  SEEN_VERSION_KEY,
+  TOUR_KEY,
+  planOnboarding,
+  type EssentialStep,
+  type OnboardingPlan,
+} from "@/lib/onboarding";
+import { WhatsNewNotice } from "@/components/WhatsNewNotice";
 
-/** Clé localStorage : visite complète déjà faite (ou passée). */
-const TOUR_KEY = "kompyle_tour_v1";
-/** Clé localStorage : dernière version de Kompyle dont l'utilisateur a vu les nouveautés. */
-const SEEN_VERSION_KEY = "kompyle_seen_version";
-/** Version dont la visite de base (STEPS) couvre déjà les fonctionnalités : les
- *  fonctionnalités des versions PLUS RÉCENTES s'ajoutent à la visite complète. */
-const TOUR_BASE_VERSION = "0.2.0";
-/** Événement global pour relancer la visite (bouton « ? » de l'en-tête). */
+/** Événement global pour relancer la visite (bouton « ? », Paramètres › À propos). */
 export const START_TOUR_EVENT = "kompyle:start-tour";
 
 export function requestTour(): void {
   window.dispatchEvent(new Event(START_TOUR_EVENT));
 }
-
-/** Étapes : élément ciblé (attribut data-tour) + clé de texte. Une étape sans
- *  cible s'affiche au centre de l'écran. */
-const STEPS: { key: string; target?: string; side?: "top" | "bottom" | "left" | "right" }[] = [
-  { key: "welcome" },
-  { key: "api_keys", target: "settings", side: "bottom" },
-  { key: "profiles", target: "profiles", side: "bottom" },
-  { key: "composer", target: "composer", side: "left" },
-  { key: "doc_tabs", target: "doc-tabs", side: "bottom" },
-  { key: "cv_controls", target: "cv-controls", side: "bottom" },
-  { key: "toolbar", target: "canvas-toolbar", side: "bottom" },
-  { key: "page", target: "cv-page", side: "left" },
-  { key: "export", target: "export", side: "bottom" },
-  { key: "letter", target: "letter-tab", side: "bottom" },
-  { key: "ats", target: "ats-tab", side: "bottom" },
-  { key: "prefs", target: "prefs", side: "bottom" },
-  { key: "done" },
-];
 
 const read = (key: string): string | null => {
   try {
@@ -53,155 +38,175 @@ const write = (key: string, value: string) => {
     // stockage indisponible : la visite pourra se relancer, sans gravité
   }
 };
-const exists = (target?: string) => !target || !!document.querySelector(`[data-tour="${target}"]`);
+
+/** Really visible: laid out, not hidden, not inside an inert or hidden ancestor. */
+function isVisible(el: Element): boolean {
+  const rect = el.getBoundingClientRect();
+  if (rect.width < 4 || rect.height < 4) return false;
+  if (rect.right <= 0 || rect.left >= window.innerWidth) return false;
+  if (el.closest("[inert], [hidden], [aria-hidden='true']")) return false;
+  const check = (el as HTMLElement).checkVisibility;
+  if (check && !check.call(el, { opacityProperty: true, visibilityProperty: true })) return false;
+  return true;
+}
+
+/** First visible target of a step (its fallbacks in order), or null to omit it. */
+function resolveTarget(step: EssentialStep): { el: Element; name: string } | null {
+  for (const name of step.targets) {
+    for (const el of document.querySelectorAll(`[data-tour="${name}"]`)) {
+      if (!isVisible(el)) continue;
+      if (step.firstBlock) {
+        const block = [...el.querySelectorAll("[data-block-id]")].find(isVisible);
+        if (block) return { el: block, name };
+      }
+      return { el, name };
+    }
+  }
+  return null;
+}
+
+const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 interface OnboardingTourProps {
   /** Vrai quand l'interface est prête (premier chargement terminé). */
   ready: boolean;
-  /** Met l'interface dans l'état attendu par la visite (onglet CV, panneau ouvert). */
-  prepare: () => void;
+  /** Puts the document view in front for the tour; returns how to restore the previous view. */
+  prepare: () => () => void;
 }
 
 /**
- * Visite guidée (Driver.js) :
- *  - PREMIÈRE ouverture → visite complète (base + fonctionnalités ajoutées depuis) ;
- *  - après une MISE À JOUR apportant des fonctionnalités → visite « Nouveautés »
- *    limitée à ce qui est nouveau (les releases de correctifs ne déclenchent rien) ;
- *  - bouton « ? » de l'en-tête → visite complète à la demande.
- * Les nouveautés sont décrites dans `release.json` (voir src/lib/release.ts).
+ * Onboarding (src/lib/onboarding.ts):
+ *  - first run → the essentials tour (four steps: start with a CV, edit the
+ *    page, check against a job offer, export), never longer;
+ *  - after a feature update → one "What's new" summary (WhatsNewNotice);
+ *  - Help (?) and Settings › About → the same essentials tour again.
  */
 export function OnboardingTour({ ready, prepare }: OnboardingTourProps) {
   const t = useTranslations("Tour");
-  const locale = useLocale();
-  /** Visite en cours (état lu sur Driver.js lui-même, pas sur un hook de fin). */
   const tourRef = useRef<Driver | null>(null);
-  // Lu via une ref : la visite ne doit pas dépendre des re-rendus de la page.
   const prepareRef = useRef(prepare);
   useEffect(() => {
     prepareRef.current = prepare;
   });
+  const [news, setNews] = useState<Extract<OnboardingPlan, { kind: "whats-new" }> | null>(null);
 
-  /** Étape Driver.js d'une fonctionnalité décrite dans release.json. */
-  const featureStep = useCallback(
-    (f: ReleaseFeature): DriveStep => ({
-      ...(f.target ? { element: `[data-tour="${f.target}"]` } : {}),
-      popover: {
-        title: pickLocale(f.title, locale),
-        // HTML de NOTRE manifeste (versionné dans le dépôt), jamais de l'utilisateur.
-        description: pickLocale(f.body, locale),
-        ...(f.target ? { side: "bottom" as const, align: "start" as const } : {}),
-      },
-    }),
-    [locale]
-  );
-
-  const run = useCallback(
-    (buildSteps: () => DriveStep[]) => {
-      if (tourRef.current?.isActive()) return;
-      prepareRef.current();
-      // Laisse l'interface se mettre en place (onglet, panneau) avant de mesurer.
-      window.setTimeout(() => {
-        const steps = buildSteps();
-        if (steps.length === 0) return;
-        // Vue = faite : un rechargement en pleine visite ne la réimpose pas.
-        write(TOUR_KEY, "done");
-        write(SEEN_VERSION_KEY, APP_VERSION);
-        const tour = driver({
-          steps,
-          showProgress: steps.length > 1,
-          progressText: t.raw("progress") as string, // « {{current}} / {{total}} » : syntaxe Driver.js, pas ICU
-          nextBtnText: t("next"),
-          prevBtnText: t("prev"),
-          doneBtnText: t("finish"),
-          popoverClass: "kompyle-tour",
-          overlayColor: "rgb(20 16 12)",
-          overlayOpacity: 0.55,
-          stagePadding: 6,
-          stageRadius: 12,
-          smoothScroll: true,
-          allowClose: true,
-          // Pendant la visite on regarde, on ne clique pas dans l'app.
-          disableActiveInteraction: true,
-        });
-        tourRef.current = tour;
-        tour.drive();
-      }, 350);
-    },
-    [t]
-  );
-
-  /** Visite complète : étapes de base + fonctionnalités apparues depuis. */
-  const startFull = useCallback(() => {
-    run(() => {
-      const base: DriveStep[] = STEPS.filter((s) => exists(s.target)).map((s) => ({
-        ...(s.target ? { element: `[data-tour="${s.target}"]` } : {}),
-        popover: {
-          title: t(`${s.key}_title`),
-          // Texte riche (gras, listes) : HTML venu de NOS catalogues, jamais de l'utilisateur.
-          description: t.raw(`${s.key}_body`) as string,
-          ...(s.side ? { side: s.side, align: "start" as const } : {}),
-        },
-      }));
-      const added = featuresAfter(RELEASE_MANIFEST.releases, TOUR_BASE_VERSION)
-        .filter((f) => exists(f.target))
-        .map(featureStep);
-      // Les nouveautés juste avant l'étape finale.
-      return [...base.slice(0, -1), ...added, ...base.slice(-1)];
-    });
-  }, [run, t, featureStep]);
-
-  /** Visite « Nouveautés » : uniquement les fonctionnalités apparues depuis `since`. */
-  const startWhatsNew = useCallback(
-    (features: ReleaseFeature[]) => {
-      run(() => {
-        const steps = features.filter((f) => exists(f.target)).map(featureStep);
-        if (steps.length === 0) return [];
-        return [
-          {
-            popover: {
-              title: t("whats_new_title", { version: APP_VERSION }),
-              description: t("whats_new_body", { count: steps.length }),
-            },
+  const startTour = useCallback(() => {
+    if (tourRef.current?.isActive()) return;
+    setNews(null);
+    const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const restoreView = prepareRef.current();
+    // Let the document view settle (tab, closed layers) before measuring.
+    window.setTimeout(() => {
+      const steps: DriveStep[] = [];
+      for (const step of ESSENTIAL_STEPS) {
+        const target = resolveTarget(step);
+        if (!target) continue;
+        const bodyKey = step.id === "start" && target.name !== "import-cv" ? "start_body_menu" : `${step.id}_body`;
+        steps.push({
+          element: target.el,
+          popover: {
+            title: t(`${step.id}_title`),
+            // Rich text (bold) from OUR catalogs, never from the user.
+            description: t.raw(bodyKey) as string,
+            side: step.side,
+            align: "start",
           },
-          ...steps,
-        ];
+        });
+      }
+      if (steps.length === 0) {
+        restoreView();
+        return;
+      }
+      // Seen = done: finishing, skipping or restarting mid-tour never brings it back.
+      write(TOUR_KEY, "done");
+      write(SEEN_VERSION_KEY, APP_VERSION);
+      const motion = !reducedMotion();
+      let finished = false;
+      const tour = driver({
+        steps,
+        showProgress: steps.length > 1,
+        progressText: t.raw("progress") as string, // « {{current}} / {{total}} » : Driver.js syntax, not ICU
+        nextBtnText: t("next"),
+        prevBtnText: t("prev"),
+        doneBtnText: t("finish"),
+        showButtons: ["next", "previous"],
+        popoverClass: "kompyle-tour",
+        overlayColor: "rgb(20 16 12)",
+        overlayOpacity: 0.5,
+        stagePadding: 6,
+        stageRadius: 10,
+        popoverOffset: 12,
+        animate: motion,
+        smoothScroll: motion,
+        allowClose: true,
+        allowKeyboardControl: true,
+        // The spotlight is for looking: the texts say what to do after the tour.
+        disableActiveInteraction: true,
+        onPopoverRender: (popover, { driver: d }) => {
+          // A quiet "Skip" on every card (Esc works too).
+          const skip = document.createElement("button");
+          skip.type = "button";
+          skip.className = "kompyle-tour-skip";
+          skip.textContent = t("skip");
+          skip.addEventListener("click", () => d.destroy());
+          popover.footer.insertBefore(skip, popover.footerButtons);
+          // Keyboard users land on the main action of each card.
+          window.setTimeout(() => popover.nextButton.focus({ preventScroll: true }), 0);
+        },
+        onNextClick: (_el, _step, { driver: d }) => {
+          if (d.isLastStep()) {
+            finished = true;
+            d.destroy();
+          } else d.moveNext();
+        },
+        onDestroyed: () => {
+          tourRef.current = null;
+          restoreView();
+          window.setTimeout(() => {
+            // Finished on Export: focus it, the natural next action. Skipped: back where the user was.
+            const exportButton = document.querySelector<HTMLElement>('[data-tour="export"] button');
+            const target = finished && exportButton && isVisible(exportButton) ? exportButton : returnFocus?.isConnected ? returnFocus : null;
+            target?.focus({ preventScroll: true });
+          }, 0);
+        },
       });
-    },
-    [run, t, featureStep]
-  );
+      tourRef.current = tour;
+      tour.drive();
+    }, 350);
+  }, [t]);
 
-  // À l'ouverture : visite complète (1re fois) ou nouveautés (après une mise à jour).
+  // At startup: the tour (first run) or the "What's new" summary (after a feature update).
   useEffect(() => {
     if (!ready) return;
     // Opened from the installer's "Get started" choice (desktop app): "tour"
-    // starts the tour now; another choice (import, AI key) opens its own dialog,
+    // starts the tour now; another choice (import, AI key) opens its own task,
     // so the automatic tour waits for the next launch instead of covering it.
     if (takeLaunchIntent("tour")) {
-      const timer = window.setTimeout(startFull, 900);
+      const timer = window.setTimeout(startTour, 900);
       return () => window.clearTimeout(timer);
     }
     if (peekLaunchIntent()) return;
-    const tourDone = read(TOUR_KEY) === "done";
-    const seen = read(SEEN_VERSION_KEY);
+    const { plan, markSeen } = planOnboarding(
+      { tourDone: read(TOUR_KEY) === "done", seenVersion: read(SEEN_VERSION_KEY) },
+      APP_VERSION,
+      RELEASE_MANIFEST.releases,
+      { desktop: !!getDesktop() },
+    );
     let timer: number | undefined;
-    if (!tourDone) {
-      timer = window.setTimeout(startFull, 900);
-    } else if (!seen) {
-      // Visite déjà faite avant le suivi des versions : on part de la version actuelle.
-      write(SEEN_VERSION_KEY, APP_VERSION);
-    } else if (compareVersions(seen, APP_VERSION) < 0) {
-      const features = featuresAfter(RELEASE_MANIFEST.releases, seen);
-      if (features.length > 0) timer = window.setTimeout(() => startWhatsNew(features), 900);
-      else write(SEEN_VERSION_KEY, APP_VERSION); // correctifs seulement : rien à montrer
+    if (plan.kind === "tour") timer = window.setTimeout(startTour, 900);
+    else {
+      // Shown once: stored as seen now, so a restart never shows it again.
+      if (markSeen) write(SEEN_VERSION_KEY, APP_VERSION);
+      if (plan.kind === "whats-new") timer = window.setTimeout(() => setNews(plan), 900);
     }
     return () => window.clearTimeout(timer);
-  }, [ready, startFull, startWhatsNew]);
+  }, [ready, startTour]);
 
-  // Relance à la demande (bouton « ? »).
+  // Replay on demand (Help button, Settings › About).
   useEffect(() => {
-    window.addEventListener(START_TOUR_EVENT, startFull);
-    return () => window.removeEventListener(START_TOUR_EVENT, startFull);
-  }, [startFull]);
+    window.addEventListener(START_TOUR_EVENT, startTour);
+    return () => window.removeEventListener(START_TOUR_EVENT, startTour);
+  }, [startTour]);
 
-  return null;
+  return news ? <WhatsNewNotice plan={news} onClose={() => setNews(null)} /> : null;
 }

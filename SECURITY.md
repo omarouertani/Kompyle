@@ -37,4 +37,4 @@ The default Docker Compose setup is meant for local use. Before exposing Kompyle
 - Kompyle has **no built-in authentication**: anyone who can reach the app can read and edit the saved profiles. Put it behind a reverse proxy with access control (or keep it on a private network) if it is not for your own use only.
 - Serve it over HTTPS, since API keys travel in requests from the browser.
 
-See the [README](README.md#privacy) for details.
+See [Privacy in the user guide](docs/user-guide.md#privacy) for details.

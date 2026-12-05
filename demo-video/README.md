@@ -1,8 +1,15 @@
-# Demo video and README screenshots
+# Demo video and screenshots
 
-Scripts that regenerate the README screenshots (`docs/screenshots/`) and the
-~1.5 minute demo video of Kompyle (16:9, 1:1 and 9:16), so both can be refreshed
-after the UI changes.
+Scripts that regenerate the ~1.5 minute demo video of Kompyle (16:9, 1:1 and
+9:16) and screenshots, so both can be refreshed after the UI changes.
+
+> [!NOTE]
+> The images in `docs/screenshots/` used by the README and the user guide
+> (v0.7.0) were captured from the packaged Windows desktop app with the
+> fictional sample data: hero at 1440×900, light theme, English.
+> `scripts/screenshots.cjs` predates the v0.6 workspace (it looks for buttons
+> and file names that no longer exist) and needs updating before it can
+> refresh them.
 
 Everything runs against an **isolated Kompyle instance** with its own empty
 database (only the fictional *Jane Doe* sample), never against your real
@@ -26,7 +33,7 @@ npx playwright install chromium
 docker compose -f docker-compose.demo.yml down -v
 docker compose -f docker-compose.demo.yml up -d
 
-# 2. README screenshots → ../docs/screenshots/
+# 2. Screenshots → ../docs/screenshots/ (see the note above)
 npm run screenshots
 
 # 3. Demo video: record the app, then compose the three formats
@@ -59,7 +66,7 @@ tiles frames into a contact sheet.
 | `scripts/lib/story.cjs` | Chapter cards, subtitles, intro/outro text, transitions, colours, output formats |
 | `scripts/render.cjs` | Compositor (canvas in headless Chromium → ffmpeg) |
 | `scripts/thumbs.cjs` | Thumbnails for the square and vertical videos |
-| `scripts/screenshots.cjs` | README screenshots |
+| `scripts/screenshots.cjs` | Screenshots (outdated, see the note above) |
 | `design.md` | Visual decisions for the video |
 
 - **Recording.** `record.cjs` drives the real app at 2048×1152 (at 1920 px the

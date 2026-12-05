@@ -21,7 +21,8 @@ Branch:   <type>/<kebab-case-name>, e.g. feat/linkedin-export (type: feat, fix, 
 
 ## Checklist
 
-- [ ] `npx tsc --noEmit`, `npm run lint`, `npm run release:check` and `npm run build` pass
+- [ ] `npx tsc --noEmit`, `npm run lint`, `npm run release:check`, `npm run onboarding:check` and `npm run build` pass
 - [ ] UI text added to both `messages/en.json` and `messages/fr.json`
 - [ ] Fictional data only, no secrets or `.env*` files
-- [ ] README updated if behavior, settings or structure changed
+- [ ] The guide that owns the topic is updated (`docs/user-guide.md`, `docs/install.md`, `docs/development.md`, `docs/releasing.md`); the README only if download, outcomes or privacy changed
+- [ ] New features are in `release.json` (What's new), not added as tour steps

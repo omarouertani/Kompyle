@@ -1,116 +1,71 @@
 # Contributing to Kompyle
 
-Thanks for your interest in contributing to Kompyle! This document explains how to set up the project and submit changes.
+Thanks for helping. Bug reports, ideas and pull requests are all welcome.
 
-## Code of Conduct
+- [Code of conduct](#code-of-conduct)
+- [Report a bug](#report-a-bug)
+- [Propose a change](#propose-a-change)
+- [Your first pull request](#your-first-pull-request)
+- [release.json in every pull request](#releasejson-in-every-pull-request)
+- [What a pull request needs to be merged](#what-a-pull-request-needs-to-be-merged)
+- [Security issues](#security-issues)
 
-Be respectful and constructive. Harassment or abusive behavior will not be tolerated.
+## Code of conduct
 
-## Getting Started
+Be respectful and constructive. Harassment or abusive behavior is not tolerated.
 
-**Requirements:** [Node.js 22](https://nodejs.org/) (see `.nvmrc`), npm, and optionally Docker for the database.
+## Report a bug
 
-1. **Fork** the repository and clone your fork:
+[Open a bug report](https://github.com/omarouertani/Kompyle/issues/new/choose) with what you did, what you expected, what happened, your Kompyle version and how you run it (desktop app, Docker, from source). Use **fictional data only**: never paste a real CV, address, phone number or API key. Logs of the desktop app are in **Settings › Data**.
+
+## Propose a change
+
+For a new feature or a large change, [open a feature request](https://github.com/omarouertani/Kompyle/issues/new/choose) first and describe the problem it solves. Agreeing on the approach before you write code saves everyone a rewrite. Small fixes (typos, obvious bugs) can go straight to a pull request.
+
+## Your first pull request
+
+1. **Fork and clone**, then follow [Run from source](docs/development.md#run-from-source). You need Node.js 22 and npm; no AI key and no database are required.
+2. **Create a branch** off `main` named `<type>/<kebab-case-name>`, with type `feat`, `fix`, `refactor`, `docs` or `chore`:
    ```bash
-   git clone https://github.com/<your-username>/Kompyle.git
-   cd Kompyle
+   git checkout -b fix/pdf-clipping
    ```
-
-2. **Install dependencies**:
-   ```bash
-   npm install
-   ```
-
-3. **(Optional) Start PostgreSQL** so that profiles can be saved. The schema is created automatically:
-   ```bash
-   npm run db:up
-   npm run db:seed   # optional: the fictional "Jane Doe" sample profile
-   ```
-
-4. **Run the dev server** on http://localhost:3000:
-   ```bash
-   npm run dev
-   ```
-
-No environment variable and no AI key is required to start. To try the AI features, enter a key (Gemini and Groq have free tiers) in the **API Keys** dialog of the app. See the [README](README.md) for the full setup and the [`.env.example`](.env.example) for optional settings.
-
-To check the Docker setup end to end, run `docker compose up --build`.
-
-## Project layout
-
-| Path | Contents |
-| --- | --- |
-| `src/app/api/` | Route handlers (AI actions, PDF / DOCX rendering, profiles) |
-| `src/components/cv/` | Canvas editor, PDF templates, CV import, ATS checker |
-| `src/lib/` | Layout engine, AI providers, CV import, skill levels, DOCX export |
-| `src/schemas/` | Zod schemas (CV, cover letter, ATS result) |
-| `messages/` | UI translations: `en.json` and `fr.json` |
-| `scripts/` | Database schema (`init.sql`) and sample data |
-
-## Making Changes
-
-1. **Create a branch** off `main`:
-   ```bash
-   git checkout -b feat/short-description
-   ```
-   The name must be `<type>/<kebab-case-name>` with type `feat`, `fix`, `refactor`, `docs` or `chore` (for example `feat/linkedin-export`, `fix/pdf-clipping`). Other names fail the **PR conventions** check. Never push to `main` directly: every change goes through a pull request.
-
-2. **Make your changes.** Keep them focused: one logical change per pull request.
-   - UI text goes in **both** `messages/en.json` and `messages/fr.json`.
-   - Use **fictional data only** (such as the built-in "Jane Doe") in code, tests and screenshots. Never commit a real CV, address, phone number or API key.
-   - Do not add a dependency without explaining why in the pull request.
-   - **Update [`release.json`](release.json)**: a `feature` entry for something users can see or do, a `fix` entry otherwise (see [Releasing a Version](#releasing-a-version)).
-
-3. **Check your work** before committing:
+3. **Make one focused change.**
+   - User-visible text goes in **both** `messages/en.json` and `messages/fr.json`, with the same keys.
+   - Icons come from `@/components/icons`, never from `lucide-react`.
+   - Fictional data only (the built-in "Jane Doe") in code, tests and screenshots. Never commit `.env*` files, secrets or real CVs.
+   - Explain any new dependency in the pull request.
+   - Update the guide that owns the topic: [user guide](docs/user-guide.md), [installation](docs/install.md), [developer guide](docs/development.md) or [releasing](docs/releasing.md). New environment variables also go in `.env.example` and `docker-compose.yml`.
+4. **Update `release.json`** ([below](#releasejson-in-every-pull-request)).
+5. **Test it.** Run the checks, plus the `*:check` scripts of the area you touched ([list](docs/development.md#scripts)):
    ```bash
    npx tsc --noEmit
    npm run lint
    npm run release:check
+   npm run onboarding:check
    npm run build
    ```
+   For UI changes, try it in the running app in light and dark themes, in English and French, and with the keyboard.
+6. **Commit** with [Conventional Commits](https://www.conventionalcommits.org/) (`<type>(<scope>): <description>`):
+   ```
+   fix(pdf): keep canvas elements inside the page on export
+   feat(export): add LinkedIn export
+   ```
+7. **Open the pull request** against `main` and fill in the template: what changed and why, the `release.json` entry, how you tested it and what you did not test. Add screenshots for UI changes. Link the issue (`Fixes #12`).
 
-## Commit Messages
+## release.json in every pull request
 
-Write clear, present-tense commit messages describing what the change does, following [Conventional Commits](https://www.conventionalcommits.org/):
+[`release.json`](release.json) holds the app version, the release notes and the **What's new** summary.
 
-```
-fix(pdf): prevent canvas elements from clipping on export
-feat(ai): add Mistral provider to the AI engine
-```
+1. Compare with `main` (`git show origin/main:release.json`). If the top version is already on `main`, add a **new entry at the top**. If it is not released yet, **extend that entry**.
+2. `"type": "feature"` (next minor version) when users get something new they can see or do. Add one item per capability to `features`, with `id`, and `title` and `body` in French and English. `"type": "fix"` (next patch version) for everything else, without `features`.
+3. Set the same version in `package.json`.
+4. Run `npm run release:check`.
 
-The **PR conventions** check rejects commits and pull request titles that do not follow `<type>(<scope>): <description>` (merge commits are allowed). Types: `feat`, `fix`, `refactor`, `perf`, `docs`, `style`, `test`, `build`, `ci`, `chore`, `revert`.
-
-## Submitting a Pull Request
-
-1. Push your branch to your fork and open a Pull Request against `main`.
-2. Describe **what** changed and **why**. Link any related issues (e.g. `Fixes #12`).
-3. Include screenshots or GIFs for UI changes (using the sample data).
-4. Make sure `npx tsc --noEmit`, `npm run lint`, `npm run release:check` and `npm run build` pass.
-5. Mention the `release.json` entry (version and type) in the description.
-
-To be merged, a PR needs:
-
-- the **CI** check (type check, lint, `release:check`, build) and the **PR conventions** check (branch name, PR title, commit messages) to pass;
-- the approval of the maintainer ([@omarouertani](https://github.com/omarouertani), see [`.github/CODEOWNERS`](.github/CODEOWNERS)). Approvals from other accounts do not count, and a new push dismisses an earlier approval;
-- all review conversations resolved.
-
-PRs are merged using **squash merge**: the PR title becomes the commit on `main`, so it must describe the change. Workflows on PRs from forks run only after the maintainer approves them.
-
-## Releasing a Version
-
-Versions and release notes live in [`release.json`](release.json). It drives three things: the version shown in the app, the **“Update available”** badge that self-hosted instances display, and the **“What’s new”** tour.
-
-1. Add the new version **at the top** of `releases`:
-   - `"type": "feature"` when users get something new. List each feature in `features` with an `id`, a `title` and a `body` in **French and English**, and optionally a `target`: the `data-tour` value of the element to highlight (add a `data-tour="…"` attribute to that element if needed). These features are shown once to existing users after they update, and added to the full guided tour for new users.
-   - `"type": "fix"` for bug fixes only: no `features`. Users are told an update is available, but no tour is shown.
-2. Set the same version in `package.json` ([semver](https://semver.org): minor for features, patch for fixes).
-3. Run `npm run release:check` (format, translations, `data-tour` targets, versions in sync).
-4. Merge to `main`. Instances check `release.json` on `main`, so they see the update as soon as it is merged.
-5. After merging, push the tag with `git tag v<version> && git push origin v<version>`. The **Desktop app** workflow builds the installers and publishes the GitHub release with notes generated from `release.json`. Do not create the release by hand because releases are immutable.
+Features appear in the **What's new** summary that returning users see once after updating (up to three highlights). They are **never added to the guided tour**, which stays at four steps. More detail: [Releasing › release.json](docs/releasing.md#releasejson).
 
 ```json
 {
-  "version": "0.3.0",
+  "version": "0.8.0",
   "date": "2026-12-01",
   "type": "feature",
   "summary": { "fr": "Export LinkedIn.", "en": "LinkedIn export." },
@@ -125,17 +80,14 @@ Versions and release notes live in [`release.json`](release.json). It drives thr
 }
 ```
 
-## Reporting Bugs & Requesting Features
+## What a pull request needs to be merged
 
-Open an [issue](https://github.com/omarouertani/Kompyle/issues) with:
+- The **CI** check (type check, lint, `release:check`, `onboarding:check`, build) and the **PR conventions** check (branch name, PR title, commit messages) pass.
+- The maintainer ([@omarouertani](https://github.com/omarouertani), see [`.github/CODEOWNERS`](.github/CODEOWNERS)) approves it. A new push dismisses an earlier approval.
+- All review conversations are resolved.
 
-- A clear title and description
-- Steps to reproduce (for bugs)
-- Expected vs. actual behavior
-- Screenshots or logs where relevant (without personal data)
+Pull requests are **squash-merged**: the title becomes the commit on `main`, so it must describe the change. Workflows on pull requests from forks run after the maintainer approves them. Publishing a version is the maintainer's job: see [Releasing](docs/releasing.md).
 
-## Security Issues
+## Security issues
 
-Please **do not** open public issues for security vulnerabilities. See [`SECURITY.md`](SECURITY.md) for how to report them privately.
-
-Thank you for helping make Kompyle better!
+Do **not** open a public issue for a vulnerability. See [SECURITY.md](SECURITY.md) to report it privately.

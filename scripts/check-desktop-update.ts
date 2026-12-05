@@ -418,6 +418,33 @@ async function assets() {
   }
 
   await run("valid release", true);
+  // electron-builder also lists the DMGs in latest-mac.yml (seen on the v0.7.0 tag run).
+  await run("mac metadata that also lists the DMGs", true, (f, y) => {
+    const dmg = (arch: string) => {
+      const b = Buffer.from(`dmg ${arch}`);
+      f.set(`Kompyle-${v}-mac-${arch}.dmg`, b);
+      return `  - url: Kompyle-${v}-mac-${arch}.dmg\n    sha512: ${sha(b)}\n    size: ${b.length}\n`;
+    };
+    y["latest-mac.yml"] = y["latest-mac.yml"].replace("files:\n", `files:\n${dmg("x64")}${dmg("arm64")}`);
+  });
+  await run(
+    "a listed DMG with a wrong checksum",
+    false,
+    (f, y) => {
+      f.set(`Kompyle-${v}-mac-x64.dmg`, Buffer.from("dmg x64"));
+      y["latest-mac.yml"] = y["latest-mac.yml"].replace("files:\n", `files:\n  - url: Kompyle-${v}-mac-x64.dmg\n    sha512: AAAA\n    size: 7\n`);
+    },
+    /SHA-512/,
+  );
+  await run(
+    "a stray file in a manifest",
+    false,
+    (f, y) => {
+      f.set("Other.zip", Buffer.from("x"));
+      y["latest-mac.yml"] = y["latest-mac.yml"].replace("files:\n", `files:\n  - url: Other.zip\n    sha512: ${sha(Buffer.from("x"))}\n    size: 1\n`);
+    },
+    /expected/,
+  );
   await run("version mismatch", false, (_f, y) => (y["latest.yml"] = y["latest.yml"].replace(`version: ${v}`, "version: 0.6.9")), /version/);
   await run("missing referenced file", false, (f) => f.delete(`Kompyle-${v}-mac-x64.zip`), /missing/);
   await run("wrong size", false, (f) => f.set(`Kompyle-${v}-classic-x64.exe`, Buffer.from("windows installer, but longer")), /size/);

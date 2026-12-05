@@ -21,6 +21,7 @@
     "desktop-update:assets": "node scripts/check-update-assets.mjs",
     "ai:fallback-check": "tsx scripts/check-ai-fallback.ts",
     "release:check": "node scripts/check-release.mjs",
+    "onboarding:check": "tsx scripts/check-onboarding.ts",
     "release:notes": "node scripts/release-notes.mjs",
     "experience:check": "tsx scripts/check-experience.ts",
     "facts:check": "tsx scripts/check-fact-guard.ts",

@@ -2,10 +2,10 @@ import manifest from "../../release.json";
 
 /**
  * Versions et nouveautés de Kompyle, lues depuis `release.json` (racine du
- * dépôt) — SOURCE UNIQUE : la version affichée, l'avis de mise à jour et la
- * visite « Nouveautés » en dérivent. Une release `feature` est montrée aux
- * utilisateurs (et ses fonctionnalités rejoignent la visite guidée) ; une
- * release `fix` n'est annoncée que comme mise à jour disponible.
+ * dépôt) — SOURCE UNIQUE : la version affichée, l'avis de mise à jour et le
+ * résumé « Nouveautés » en dérivent (src/lib/onboarding.ts). Les fonctionnalités
+ * d'une release `feature` apparaissent dans ce résumé, jamais dans la visite
+ * guidée (quatre étapes fixes) ; une release `fix` reste silencieuse.
  */
 
 export type ReleaseType = "feature" | "fix";
@@ -13,8 +13,10 @@ export type Localized = { fr: string; en: string };
 
 export interface ReleaseFeature {
   id: string;
-  /** Valeur `data-tour` de l'élément à mettre en avant (sinon : au centre). */
+  /** Valeur `data-tour` de l'élément concerné (validée par release:check). */
   target?: string;
+  /** Desktop app only: left out of the "What's new" summary on the web. */
+  desktopOnly?: boolean;
   title: Localized;
   body: Localized;
 }
@@ -51,18 +53,6 @@ export function compareVersions(a: string, b: string): number {
 /** Releases strictement plus récentes que `version` (plus récente d'abord). */
 export function releasesAfter(releases: Release[], version: string): Release[] {
   return releases.filter((r) => compareVersions(r.version, version) > 0);
-}
-
-/** Fonctionnalités apportées par les releases `feature` postérieures à `version`. */
-export function featuresAfter(releases: Release[], version: string): ReleaseFeature[] {
-  return releasesAfter(releases, version)
-    .filter((r) => r.type === "feature")
-    .flatMap((r) => r.features ?? []);
-}
-
-/** Toutes les fonctionnalités annoncées (pour la visite guidée complète). */
-export function allFeatures(releases: Release[] = RELEASE_MANIFEST.releases): ReleaseFeature[] {
-  return releases.filter((r) => r.type === "feature").flatMap((r) => r.features ?? []);
 }
 
 export const pickLocale = (text: Localized, locale: string): string => (locale === "en" ? text.en : text.fr);

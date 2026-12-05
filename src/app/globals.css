@@ -598,10 +598,27 @@
 .driver-popover.kompyle-tour .driver-popover-footer {
 	margin-top: 16px;
 	gap: 8px;
+	align-items: center;
 }
+/* Quiet "Skip tour" link between the progress and the buttons. */
+.driver-popover.kompyle-tour .kompyle-tour-skip {
+	margin-left: auto;
+	padding: 4px 6px;
+	border-radius: 6px;
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--muted-foreground);
+	background: none;
+	border: 0;
+	cursor: pointer;
+}
+.driver-popover.kompyle-tour .kompyle-tour-skip:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 2px; }
+.driver-popover.kompyle-tour .kompyle-tour-skip:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.driver-popover.kompyle-tour .kompyle-tour-skip + .driver-popover-navigation-btns { flex-grow: 0; }
 .driver-popover.kompyle-tour .driver-popover-progress-text {
 	font-size: 11px;
-	font-weight: 600;
+	font-weight: 500;
+	letter-spacing: 0.02em;
 	font-variant-numeric: tabular-nums;
 	color: var(--muted-foreground);
 }
@@ -642,6 +659,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
 	.driver-popover.kompyle-tour { animation: none; }
+	.driver-popover.kompyle-tour .driver-popover-footer-btn { transition: none; }
 }
 
 /* ── Desktop-first window chrome ─────────────────────────────────────────────

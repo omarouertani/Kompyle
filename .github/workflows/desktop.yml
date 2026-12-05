@@ -74,7 +74,7 @@ jobs:
         shell: bash
         working-directory: desktop
         env:
-          # Optional macOS signing + notarization (README › Desktop releases).
+          # Optional macOS signing + notarization (docs/releasing.md › Code signing).
           # Without them the mac app is unsigned and opens the release page
           # for updates instead of installing them in-app.
           MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
@@ -162,6 +162,8 @@ jobs:
           fi
           mapfile -t update_files <<< "$update_assets"
           expected+=("${update_files[@]}")
+          # The AppImage is both an installer and the Linux update file: list each file once.
+          mapfile -t expected < <(printf '%s\n' "${expected[@]}" | awk 'NF && !seen[$0]++')
           assets=()
           for filename in "${expected[@]}"; do
             asset="installers/$filename"

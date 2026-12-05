@@ -1,0 +1,142 @@
+# Developer guide
+
+How to run Kompyle from source, how the code is organized, and which checks to run. To contribute, also read [CONTRIBUTING.md](../CONTRIBUTING.md). Releases are covered in [Releasing](releasing.md).
+
+- [Run from source](#run-from-source)
+- [Database](#database)
+- [Desktop app](#desktop-app)
+- [Scripts](#scripts)
+- [Project structure](#project-structure)
+- [Architecture notes](#architecture-notes)
+- [Tech stack](#tech-stack)
+
+## Run from source
+
+**Requirements:** [Node.js 22](https://nodejs.org/) (see `.nvmrc`) and npm. Docker is optional.
+
+```bash
+git clone https://github.com/omarouertani/Kompyle.git
+cd Kompyle
+npm install
+npm run dev                 # http://localhost:3000
+```
+
+No environment variable and no AI key is needed to start. To try AI features, add a key in **Settings › AI keys** (Gemini and Groq have free tiers). Optional settings are in [Configuration](install.md#configuration).
+
+## Database
+
+The backend is chosen by `DATABASE_URL` ([`src/lib/db.ts`](../src/lib/db.ts)):
+
+- **Not set**: embedded PostgreSQL ([PGlite](https://pglite.dev/), WebAssembly) in the server process, stored in `.kompyle-data/` (or `KOMPYLE_DATA_DIR`). Nothing to install. The desktop app uses this.
+- **Set**: a regular PostgreSQL server, for example `npm run db:up` with `DATABASE_URL` from [`.env.example`](../.env.example) in `.env.local`. `npm run db:seed` loads the fictional "Jane Doe" profile.
+
+Both run the same schema ([`scripts/init.sql`](../scripts/init.sql)) and the same SQL.
+
+## Desktop app
+
+The Electron shell lives in [`desktop/`](../desktop/) (its own `package.json`). It starts the Next.js standalone server with Electron's Node runtime and opens a window on it.
+
+```bash
+npm run build && (cd desktop && npm install)
+npm run desktop:dev         # run the desktop app on the current build
+npm run desktop:dist        # build + installer for the current OS in desktop/dist/
+```
+
+**Artwork.** [`desktop/build/`](../desktop/build/) holds the vector icon, a 1024 px PNG, a multi-size ICO and a monochrome wordmark. The launch screen and the Windows installer animate the mark from `desktop/build/logo.svg` ([`desktop/scripts/brand.cjs`](../desktop/scripts/brand.cjs)): replace the logo and run `npm --prefix desktop run ui`.
+
+**Windows installer.** `Kompyle-Setup-<version>.exe` is a custom installer ([`desktop/installer/`](../desktop/installer/), C# on .NET Framework 4.8 with a WebView2 interface from [`desktop/ui/setup.template.html`](../desktop/ui/setup.template.html)). It runs the electron-builder NSIS installer silently, so the uninstaller, Start menu shortcut and Apps entry stay standard. Without WebView2, or if the custom window fails before it appears, it falls back to the classic NSIS installer before anything is installed. Updates and repairs keep the existing folder, scope, shortcut and language. Preview every screen in a browser by opening `desktop/installer/ui/setup.html` (query parameters are listed at the end of the template). Building it needs the [.NET SDK](https://dotnet.microsoft.com/download) 8 or later.
+
+**Installer texts and launch intents.** Installer and shell texts live in [`desktop/locales/`](../desktop/locales/) (`en.json`, `fr.json`, same keys, checked by `npm --prefix desktop run ui`). The languages and **Get started** actions are in [`desktop/launch-options.json`](../desktop/launch-options.json). The app receives the chosen action as `--start=<id>` and `?start=<id>` ([`src/lib/launch-intent.ts`](../src/lib/launch-intent.ts)); a launch intent takes priority over the automatic tour.
+
+**In-app updates.** [`desktop/updater.cjs`](../desktop/updater.cjs) wraps [electron-updater](https://www.electron.build/auto-update) in the main process and keeps one update state for the banner, Settings › Updates and the title-bar indicator. The page reaches it through a narrow preload API (`kompyleDesktop.updates`: state, check, download, install, open the release page) and never passes a path, URL or command. The feed is the latest published GitHub release (`publish` in [`desktop/electron-builder.config.cjs`](../desktop/electron-builder.config.cjs)); the notes shown in the app are read from `release.json` at the version's tag. How these files are produced and checked is in [Releasing](releasing.md#what-the-desktop-workflow-does).
+
+**Testing an update locally.** Build two isolated versions with `KOMPYLE_DESKTOP_TEST_ID=1 KOMPYLE_DESKTOP_TEST_VERSION=<x.y.z>`. They use another name, app id, install folder, app-data folder and shortcut, so they never touch an installed Kompyle. Serve the newer build's `latest.yml`, installer, blockmap and a `release.json` from a local folder, then start the older build with `KOMPYLE_DESKTOP_UPDATE_FEED=http://127.0.0.1:<port>/`.
+
+## Scripts
+
+| Script | What it does |
+| --- | --- |
+| `npm run dev` | Development server with hot reload |
+| `npm run build` / `npm run start` | Production build (standalone output) / serve it |
+| `npm run lint` | ESLint |
+| `npm run db:up` / `db:down` | Start / stop the PostgreSQL container |
+| `npm run db:seed` | Insert the fictional sample profile ([`scripts/seed_profiles.sql`](../scripts/seed_profiles.sql)) |
+| `npm run desktop:dev` | Run the desktop app on the current production build |
+| `npm run desktop:dist` | Build the app and the desktop installer for the current OS (`desktop/dist/`) |
+| `npm run release:check` | Validate [`release.json`](../release.json): versions in sync, FR/EN texts, `data-tour` targets |
+| `npm run onboarding:check` | The guided tour stays at four steps whatever `release.json` contains; skipped versions give one What's new summary; fix-only updates stay silent |
+| `npm run release:notes -- <version>` | Print bilingual GitHub release notes from `release.json` |
+| `npm run desktop-update:check` | Desktop updates with a simulated updater: offline and failed checks, broken downloads, cancelled installs, read-only AppImage, timing, and the release-asset validator |
+| `npm run desktop-update:assets -- <folder> <version>` | Validate the update files of a desktop release (manifests, names, architectures, sizes, SHA-512, blockmaps) |
+| `npm run ats:check` | PDF and Word text extraction for the three templates in French and English |
+| `npm run ats:hybrid-check` | ATS matching, scoring, engine failures and the adaptation safeguards (simulated AI, no network) |
+| `npm run experience:check` | Month-based experience calculation and its guards on CV and letter text |
+| `npm run facts:check` | Invented figures and unsupported skills never reach the adapted CV or the letter |
+| `npm run letter:check` | Cover letter PDF, DOCX and TXT exports for the three layouts |
+| `npm run import:check` | CV import without AI: two-column PDFs, link URLs, contact recovery, section mapping |
+| `npm run sparse-cv:check` | CVs without professional experience, end to end with a simulated AI; nothing is invented |
+| `npm run ai:fallback-check` | AI fallback logic with a simulated network (no keys needed) |
+| `npm run models:check` | Every free AI model in `src/lib/ai-models.ts` still exists and is still free (needs network) |
+| `npm run logo:generate` | Regenerate the animated logo after replacing [`public/logo.svg`](../public/logo.svg) |
+
+Type-check with `npx tsc --noEmit`. Screenshots and the demo video have their own scripts in [`demo-video/`](../demo-video/README.md).
+
+## Project structure
+
+```
+src/
+├─ app/
+│  ├─ [locale]/            The workspace (English / French): title bar, document views,
+│  │                       Assistant dock, Import and Settings views
+│  └─ api/                 Route handlers: adapt-cv, refine-cv, import-cv, translate-cv, ats-check,
+│                          generate-cover-letter, refine-cover-letter, cv-profiles,
+│                          render-pdf, render-docx, update-check
+├─ components/
+│  ├─ cv/                  Canvas editor, templates (PDF), import, ATS, cover letter editor
+│  ├─ ai-elements/         Chat building blocks of the Assistant
+│  ├─ icons/               App icons (lucide-animated + generated index, one import point)
+│  ├─ OnboardingTour.tsx   Four-step guided tour (Driver.js) and the What's new trigger
+│  ├─ WhatsNewNotice.tsx   What's new summary card
+│  ├─ UpdateNotice.tsx     "Update available" badge of self-hosted instances
+│  ├─ DesktopUpdateBanner.tsx  Desktop update notice under the title bar
+│  ├─ Header.tsx           Title bar
+│  ├─ settings/            Settings view
+│  └─ ui/                  shadcn/ui primitives
+├─ lib/                    Layout engine, AI providers and orchestration, CV import, CV language,
+│  │                       experience evidence, releases, onboarding plan, DOCX export,
+│  │                       database access, desktop bridge, shortcuts, launch intents
+│  └─ ats/                 Hybrid ATS engine: rules, posting parser, matching, scoring, AI reconciliation
+├─ schemas/                Zod schemas for CV, cover letter and ATS results
+└─ hooks/                  Profile manager, AI submission, outside-click dismiss
+messages/                  en.json / fr.json (UI, CV labels, tour)
+scripts/                   Schema, seed data, release and regression checks
+demo-video/                Reproducible screenshots and demo video (Playwright + ffmpeg)
+desktop/                   Electron shell, in-app updates, installer, electron-builder config
+docs/                      User, install, developer and release guides; screenshots
+release.json               Versions, release notes and What's new highlights
+```
+
+## Architecture notes
+
+- **One layout for canvas and PDF.** CV data and its layout are stored separately (JSON in PostgreSQL), so the same content fits any template. The PDF is rendered on the server with `@react-pdf/renderer` from the layout the canvas shows. Letters share one layout too ([`src/lib/letter-layout.ts`](../src/lib/letter-layout.ts)).
+- **AI routes** call providers through `callWithFallback` (timeouts, fallback to another model), validate with `extractAndValidate` (fills sections a model omitted), re-impose locked fields, and enforce experience years from dated roles ([`src/lib/experience-evidence.ts`](../src/lib/experience-evidence.ts)).
+- **ATS weights** live in one file ([`src/lib/ats/config.ts`](../src/lib/ats/config.ts)).
+- **Onboarding** is planned from pure data in [`src/lib/onboarding.ts`](../src/lib/onboarding.ts): the four `ESSENTIAL_STEPS` and the What's new decision. Releases never add tour steps.
+- **Theme tokens** (chrome, workspace, panel, elevated, divider, selected, focus) are in [`src/app/globals.css`](../src/app/globals.css). Menus use `popover-surface` and `useDismiss`.
+- **Keyboard shortcuts** are listed once in [`src/lib/shortcuts.ts`](../src/lib/shortcuts.ts), for the handlers and the Settings table.
+
+## Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| Framework | [Next.js 16](https://nextjs.org/) (App Router), [React 19](https://react.dev/), TypeScript |
+| UI | [Tailwind CSS v4](https://tailwindcss.com/), [shadcn/ui](https://ui.shadcn.com/), Radix UI, Base UI |
+| Editor | [Tiptap](https://tiptap.dev/), [dnd-kit](https://dndkit.com/) |
+| Guided tour | [Driver.js](https://driverjs.com/) |
+| Icons | [Lucide](https://lucide.dev/), [lucide-animated](https://lucide-animated.com/) ([Motion](https://motion.dev/)) |
+| Export | [`@react-pdf/renderer`](https://react-pdf.org/) (PDF), [`docx`](https://docx.js.org/) (Word) |
+| Import | [`unpdf`](https://github.com/unjs/unpdf) (PDF text), DOCX and TXT extraction in the browser |
+| i18n | [`next-intl`](https://next-intl.dev/) |
+| Database | [PostgreSQL](https://www.postgresql.org/) via `pg`, or embedded [PGlite](https://pglite.dev/) |
+| Desktop | [Electron](https://www.electronjs.org/), [electron-builder](https://www.electron.build/), [electron-updater](https://www.electron.build/auto-update) |
+| Validation | [Zod](https://zod.dev/) |

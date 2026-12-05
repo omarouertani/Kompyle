@@ -53,7 +53,11 @@ export function parseUpdateYaml(text) {
   return out;
 }
 
-/** What each platform's manifest must reference. */
+/**
+ * What each platform's manifest must reference (`files`), and what it may also
+ * list (`optional`): electron-builder adds the DMGs to latest-mac.yml. Squirrel
+ * only installs the zips, but the DMGs are checked like the rest.
+ */
 export function expectedFiles(platform, version) {
   switch (platform) {
     case "win":
@@ -64,6 +68,10 @@ export function expectedFiles(platform, version) {
         files: [
           { arch: "arm64", name: `Kompyle-${version}-mac-arm64.zip`, blockmap: true },
           { arch: "x64", name: `Kompyle-${version}-mac-x64.zip`, blockmap: true },
+        ],
+        optional: [
+          { arch: "arm64", name: `Kompyle-${version}-mac-arm64.dmg` },
+          { arch: "x64", name: `Kompyle-${version}-mac-x64.dmg` },
         ],
       };
     case "linux":
@@ -89,7 +97,7 @@ export function sha512(file) {
  */
 export async function checkPlatform(dir, version, platform) {
   const errors = [];
-  const { manifest, files } = expectedFiles(platform, version);
+  const { manifest, files, optional = [] } = expectedFiles(platform, version);
   const assets = [manifest];
   const manifestPath = path.join(dir, manifest);
   if (!existsSync(manifestPath)) return { errors: [`${manifest}: missing`], assets };
@@ -110,23 +118,28 @@ export async function checkPlatform(dir, version, platform) {
   for (const url of listed) {
     if (url.includes("/") || url.includes("\\") || url.includes("..")) errors.push(`${manifest}: unsafe file name "${url}"`);
   }
-  // Exactly the expected files: one per architecture, no stray or foreign one.
-  const expectedNames = files.map((f) => f.name).sort();
-  if (JSON.stringify([...listed].sort()) !== JSON.stringify(expectedNames)) {
-    errors.push(`${manifest}: lists [${listed.join(", ")}], expected [${expectedNames.join(", ")}]`);
+  // Every required file (one per architecture), and no stray or foreign one.
+  const expectedNames = files.map((f) => f.name);
+  const allowed = new Set([...expectedNames, ...optional.map((f) => f.name)]);
+  const missing = expectedNames.filter((n) => !listed.includes(n));
+  const stray = listed.filter((n) => !allowed.has(n));
+  if (missing.length || stray.length || new Set(listed).size !== listed.length) {
+    const may = optional.length ? ` (may also list ${optional.map((f) => f.name).join(", ")})` : "";
+    errors.push(`${manifest}: lists [${listed.join(", ")}], expected [${expectedNames.join(", ")}]${may}`);
   }
   // Each architecture's file must name its own architecture only.
-  for (const f of files) {
+  for (const f of [...files, ...optional]) {
     const other = platform === "mac" ? (f.arch === "arm64" ? "x64" : "arm64") : null;
     if (other && f.name.includes(`-${other}.`)) errors.push(`${manifest}: ${f.name} names the ${other} architecture`);
   }
 
   for (const entry of data.files) {
     const name = String(entry.url ?? "");
-    const spec = files.find((f) => f.name === name);
+    const spec = files.find((f) => f.name === name) ?? optional.find((f) => f.name === name);
     if (!spec) continue;
     const file = path.join(dir, name);
-    assets.push(name);
+    // Optional entries are installers the release already carries.
+    if (files.includes(spec)) assets.push(name);
     if (!existsSync(file)) {
       errors.push(`${name}: referenced by ${manifest} but missing`);
       continue;
@@ -176,5 +189,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     process.exit(1);
   }
   // The update assets, one per line (the release job uploads exactly these).
-  console.log(assets.join("\n"));
+  console.log([...new Set(assets)].join("\n"));
 }

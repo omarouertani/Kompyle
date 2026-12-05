@@ -25,12 +25,12 @@ body:
     id: version
     attributes:
       label: Kompyle version
-      placeholder: e.g. 0.2.3
+      placeholder: e.g. 0.7.0 (Settings › About)
   - type: dropdown
     id: setup
     attributes:
       label: How do you run Kompyle?
-      options: [Docker Compose, npm run dev, Other]
+      options: [Desktop app, Docker Compose, npm run dev, Other]
   - type: input
     id: browser
     attributes:
