@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
 import {
   ArrowLeft,
+  ArrowUpCircle,
   Check,
   Database,
   ExternalLink,
@@ -33,8 +34,9 @@ import { APP_VERSION, RELEASE_MANIFEST } from "@/lib/release";
 import { SHORTCUTS, shortcutKeys } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import type { UpdateCheckResponse } from "@/app/api/update-check/route";
+import { UpdatesSection } from "@/components/settings/UpdatesSection";
 
-export const SETTINGS_SECTIONS = ["general", "ai", "profiles", "data", "shortcuts", "about"] as const;
+export const SETTINGS_SECTIONS = ["general", "ai", "profiles", "data", "updates", "shortcuts", "about"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 const SECTION_ICONS: Record<SettingsSection, React.ComponentType<{ size?: number; className?: string }>> = {
@@ -42,6 +44,7 @@ const SECTION_ICONS: Record<SettingsSection, React.ComponentType<{ size?: number
   ai: KeyRound,
   profiles: UsersRound,
   data: Database,
+  updates: ArrowUpCircle,
   shortcuts: Keyboard,
   about: Info,
 };
@@ -67,6 +70,8 @@ interface SettingsViewProps {
   onDeleteProfile: (id: string) => Promise<boolean>;
   onImport: () => void;
   onReplayTour: () => void;
+  /** Desktop: "Restart and update" (the page checks for work in progress first). */
+  onInstallUpdate?: () => void;
 }
 
 /**
@@ -80,8 +85,8 @@ export function SettingsView(props: SettingsViewProps) {
   const { onClose, backLabel, section, onSectionChange } = props;
   const t = useTranslations("Settings");
   const desktop = useDesktop();
-  // The data folder only exists in the desktop app.
-  const sections = SETTINGS_SECTIONS.filter((s) => s !== "data" || desktop);
+  // The data folder only exists in the desktop app; Updates in shells with the in-app updater.
+  const sections = SETTINGS_SECTIONS.filter((s) => (s !== "data" || desktop) && (s !== "updates" || desktop?.updates));
   const current = sections.includes(section) ? section : "general";
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -154,8 +159,9 @@ export function SettingsView(props: SettingsViewProps) {
                 {current === "ai" && <ApiKeysPanel />}
                 {current === "profiles" && <ProfilesSection {...props} />}
                 {current === "data" && desktop && <DataSection />}
+                {current === "updates" && desktop?.updates && <UpdatesSection onInstall={props.onInstallUpdate} />}
                 {current === "shortcuts" && <ShortcutsSection />}
-                {current === "about" && <AboutSection onReplayTour={props.onReplayTour} />}
+                {current === "about" && <AboutSection onReplayTour={props.onReplayTour} onOpenUpdates={desktop?.updates ? () => onSectionChange("updates") : undefined} />}
               </div>
             </div>
           </div>
@@ -398,17 +404,20 @@ function ShortcutsSection() {
   );
 }
 
-function AboutSection({ onReplayTour }: { onReplayTour: () => void }) {
+function AboutSection({ onReplayTour, onOpenUpdates }: { onReplayTour: () => void; onOpenUpdates?: () => void }) {
   const t = useTranslations("Settings");
   // undefined: checking · null: the check itself failed (offline, server).
   const [update, setUpdate] = useState<UpdateCheckResponse | null | undefined>(undefined);
   useEffect(() => {
+    // Desktop with the in-app updater: Settings › Updates owns the update state.
+    if (onOpenUpdates) return;
     fetch("/api/update-check")
       .then((r) => (r.ok ? (r.json() as Promise<UpdateCheckResponse>) : null))
       .then(setUpdate, () => setUpdate(null));
-  }, []);
-  const updateHelp =
-    update === undefined
+  }, [onOpenUpdates]);
+  const updateHelp = onOpenUpdates
+    ? t("about_update_see")
+    : update === undefined
       ? t("about_update_checking")
       : update === null || (update.enabled && !update.checked)
         ? t("about_update_failed")
@@ -424,7 +433,11 @@ function AboutSection({ onReplayTour }: { onReplayTour: () => void }) {
       <Row label={t("about_version")} help={updateHelp}>
         <span className="flex items-center gap-3">
           <span className="font-mono text-sm text-foreground">v{APP_VERSION}</span>
-          {update?.updateAvailable && (
+          {onOpenUpdates ? (
+            <Button variant="outline" size="sm" className="h-8" onClick={onOpenUpdates}>
+              {t("about_open_updates")}
+            </Button>
+          ) : update?.updateAvailable && (
             <a className={cn(buttonVariants({ size: "sm" }), "h-8 gap-1.5")} href={update.desktop ? `${repo}/releases/latest` : `${repo}/blob/main/release.json`} target="_blank" rel="noopener noreferrer">
               {t("about_get_update")}
             </a>

@@ -39,6 +39,20 @@ contextBridge.exposeInMainWorld("kompyleDesktop", {
     ipcRenderer.on("kompyle:save-request", listener);
     return () => ipcRenderer.removeListener("kompyle:save-request", listener);
   },
+  // In-app updates (desktop/updater.cjs). The page reads one shared state and
+  // can only ask for these actions: no path, URL or command crosses the bridge.
+  updates: {
+    getState: () => ipcRenderer.invoke("kompyle:update-state"),
+    check: () => ipcRenderer.invoke("kompyle:update-check"),
+    download: () => ipcRenderer.invoke("kompyle:update-download"),
+    install: () => ipcRenderer.invoke("kompyle:update-install"),
+    openReleasePage: () => ipcRenderer.invoke("kompyle:update-open-page"),
+    onChange: (callback) => {
+      const listener = (_event, state) => callback(state);
+      ipcRenderer.on("kompyle:update-changed", listener);
+      return () => ipcRenderer.removeListener("kompyle:update-changed", listener);
+    },
+  },
 });
 
 let last = null;

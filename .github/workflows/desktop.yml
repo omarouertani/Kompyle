@@ -71,20 +71,53 @@ jobs:
         working-directory: desktop
 
       - name: Build the installer
-        run: npm run dist
+        shell: bash
         working-directory: desktop
         env:
-          # No code-signing certificate: build unsigned installers.
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          # Optional macOS signing + notarization (README › Desktop releases).
+          # Without them the mac app is unsigned and opens the release page
+          # for updates instead of installing them in-app.
+          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [[ "$RUNNER_OS" == "macOS" && -n "$MAC_CSC_LINK" && -n "$APPLE_TEAM_ID" ]]; then
+            export CSC_LINK="$MAC_CSC_LINK" CSC_KEY_PASSWORD="$MAC_CSC_KEY_PASSWORD" KOMPYLE_MAC_SIGNED=true
+            echo "Signing and notarizing the macOS app."
+          else
+            # No code-signing certificate: build unsigned installers.
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+            unset APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+          fi
+          npm run dist
+
+      - name: Validate the update feed of this platform
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Windows) platform=win ;;
+            macOS) platform=mac ;;
+            Linux) platform=linux ;;
+          esac
+          node scripts/check-update-assets.mjs desktop/dist "$(node -p 'require("./package.json").version')" --platforms "$platform"
 
       - name: Keep the installer as a workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: kompyle-${{ matrix.os }}
+          # Installers for first installs, plus the in-app update feed:
+          # latest*.yml, the NSIS installer the updater runs, the mac zips and
+          # the blockmaps (differential downloads).
           path: |
             desktop/dist/Kompyle-Setup-*.exe
             desktop/dist/*.dmg
             desktop/dist/*.AppImage
+            desktop/dist/latest*.yml
+            desktop/dist/Kompyle-*-classic-x64.exe
+            desktop/dist/*.zip
+            desktop/dist/*.blockmap
           if-no-files-found: error
           overwrite: true
 
@@ -120,6 +153,15 @@ jobs:
             "Kompyle-${version}-mac-x64.dmg"
             "Kompyle-${version}-linux-x86_64.AppImage"
           )
+          # The update feed: manifests, files they reference (sizes, SHA-512,
+          # one file per architecture) and blockmaps. Published together with
+          # the installers, so an update is never offered before its files exist.
+          if ! update_assets="$(node scripts/check-update-assets.mjs installers "$version")"; then
+            echo "::error::The update feed of $tag is invalid."
+            exit 1
+          fi
+          mapfile -t update_files <<< "$update_assets"
+          expected+=("${update_files[@]}")
           assets=()
           for filename in "${expected[@]}"; do
             asset="installers/$filename"
@@ -160,7 +202,7 @@ jobs:
           attached_names="$(jq -r '.assets[].name' <<< "$release" | sort)"
           if [[ "$attached_names" != "$expected_names" ]] ||
             ! jq -e '.isDraft and all(.assets[]; .state == "uploaded" and .size > 0)' <<< "$release" >/dev/null; then
-            echo "::error::Release $tag must be a draft with exactly the four uploaded installers."
+            echo "::error::Release $tag must be a draft with exactly the installers and update files."
             printf 'Expected:\n%s\nAttached:\n%s\n' "$expected_names" "$attached_names"
             exit 1
           fi

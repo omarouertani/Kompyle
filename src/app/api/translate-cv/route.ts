@@ -51,8 +51,10 @@ const errorResponse = (status: number, code: ApiErrorCode) => apiError(code, sta
 
 /** Ré-impose sur la traduction ce qui ne doit jamais changer (coordonnées, ids). */
 function reimpose(original: ImportedCV, translated: ImportedCV, target: CVLang): ImportedCV {
+  // A translation never ADDS items: an extra entry (e.g. a job for a student
+  // whose experiences are []) would be an invented fact.
   const keepIds = <T extends { id?: string }>(next: T[], prev: T[]): T[] =>
-    next.map((item, i) => ({ ...item, id: prev[i]?.id ?? item.id }));
+    next.slice(0, prev.length).map((item, i) => ({ ...item, id: prev[i]?.id ?? item.id }));
   const o = original.personalInfo;
   return {
     ...translated,

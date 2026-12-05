@@ -397,8 +397,10 @@ export function experiencePromptBlock(ev: ExperienceEvidence): string {
     const amount = p.status === "exact" ? `${p.months} months` : `between ${p.months} and ${p.upperMonths} months (${p.issues.join(", ")})`;
     return `  • ${label} — "${p.date}" → ${amount}${p.ongoing ? ` (ongoing, as of ${ev.asOf})` : ""}`;
   });
-  const total =
-    ev.status === "none"
+  const noPositions = ev.positions.length === 0;
+  const total = noPositions
+    ? "none listed — the CV has no professional position (e.g. a student seeking a first internship)"
+    : ev.status === "none"
       ? "no usable dated employment (unknown — NOT zero)"
       : ev.status === "exact"
         ? `${ev.months} months (${formatMonthsEn(ev.months)}), overlaps merged, gaps excluded`
@@ -417,7 +419,8 @@ ${lines.join("\n") || "  • (no positions)"}
 ${stated}
 - RULE: ${rule}
 - Overall career duration is NOT experience with a specific skill, tool or domain. Never write "N years of <skill>" unless that exact claim is already in the CV. A skill listed in the CV does not prove it was used for a whole job.
-- Job-posting requirements are not candidate facts: if the posting asks for more experience, do not claim it.`;
+- Job-posting requirements are not candidate facts: if the posting asks for more experience, do not claim it.${noPositions ? `
+- NO POSITIONS: never invent or imply a job, employer, completed internship, work dates or professional experience. Build the case on what the CV does contain: education, coursework, academic or personal projects, certifications, volunteering and skills. An objective such as "seeking an internship" is a goal, not a completed internship.` : ""}`;
 }
 
 // ─── Output guard ───────────────────────────────────────────────────────────

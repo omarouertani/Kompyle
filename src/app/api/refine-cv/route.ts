@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { carrySkillLevels } from "@/lib/skill-levels";
 import type { RefineCVRequest, RefineCVResponse, CVData } from "@/types/cv";
 import { z } from "zod";
-import { resumeSchema, formatZodIssues } from "@/schemas/resumeSchema";
+import { resumeSchema, formatZodIssues, emptiedSections } from "@/schemas/resumeSchema";
 import { providerForModel, readBackups } from "@/lib/ai-orchestrator";
 import { checkRateLimit } from "@/lib/rate-limiter";
 import { apiError, internalErrorResponse, rateLimitedResponse, readJsonBody } from "@/lib/api-response";
@@ -167,6 +167,11 @@ Apply this instruction surgically and return the COMPLETE CV as one JSON object 
         return apiError("invalid_output", 502, { details: result.issues });
       }
       refinedCV = result.data;
+      // Empty sections are valid input (first internship, self-taught…), so the
+      // schema no longer rejects an answer that EMPTIED a section: keep the source.
+      for (const key of emptiedSections(refinedCV, cvData)) {
+        (refinedCV as unknown as Record<string, unknown>)[key] = cvData[key];
+      }
       // Merge by stable id: ids, levels and custom-section identities from the source.
       refinedCV.layout = cvData.layout;
       if (cvData.language) refinedCV.language = cvData.language;

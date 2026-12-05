@@ -78,6 +78,7 @@ ${SHAPE_EXAMPLE}
     "Exemple Corp | Senior Developer | Jan 2020 - Present" → org "Exemple Corp", title "Senior Developer", date "Jan 2020 - Present".
   date: the period exactly as written (keep "Présent", "Aujourd'hui", "Present", month names). bullets: each achievement / responsibility line, without the bullet character; a line that wraps is ONE bullet; a paragraph becomes one bullet per sentence. Keep every bullet.
   Several roles at the same company → one object per role (repeat org).
+  Only positions the candidate actually HELD (jobs, completed or ongoing internships, apprenticeships). A goal such as "Recherche un stage…" / "Seeking an internship…" is an objective → summary, never an experience. Many students have no position: then experiences is [] — never create one from education, projects or volunteering.
 - projects: personal or notable projects: title, description (verbatim), stack (technologies).
 - customSections: any other section as { title, content } with the content verbatim (one item per line, separated by \\n).
 

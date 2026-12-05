@@ -6,8 +6,16 @@ export const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024;
 /** Texte envoyé à l'IA : un CV fait 3 000 à 8 000 caractères ; au-delà on tronque. */
 export const MAX_IMPORT_TEXT_CHARS = 30_000;
 
-/** En dessous, ce n'est pas un CV exploitable (ou un PDF scanné sans texte). */
-export const MIN_IMPORT_TEXT_CHARS = 80;
+/**
+ * Below this (characters other than spaces) the text cannot hold a CV. Kept low
+ * on purpose: a first-internship CV (name, e-mail, one diploma, one skill) is
+ * short but usable; empty or unrelated text is caught after analysis
+ * (`isEmptyImport` → not_a_cv). Shared by the client and `/api/import-cv`.
+ */
+export const MIN_IMPORT_TEXT_CHARS = 40;
+
+/** A PDF with less readable text than this has no text layer (scan or image). */
+export const MAX_SCANNED_PDF_CHARS = 10;
 
 /** Corps JSON maximal accepté par la route (texte + clé + modèle). */
 export const MAX_IMPORT_BODY_BYTES = 200 * 1024;

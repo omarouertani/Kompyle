@@ -13,6 +13,7 @@ import { readPdfLayout } from "./pdf-layout";
 import {
   MAX_IMPORT_FILE_BYTES,
   MAX_IMPORT_TEXT_CHARS,
+  MAX_SCANNED_PDF_CHARS,
   MIN_IMPORT_TEXT_CHARS,
   appendLinks,
   cleanExtractedText,
@@ -70,9 +71,11 @@ async function readPdfText(buffer: ArrayBuffer): Promise<{ text: string; pageCou
 /** Finalise un texte brut : nettoyage, contrôle de longueur, troncature. */
 export function finalizeText(raw: string, kind: ImportFileKind): ExtractedText {
   const text = cleanExtractedText(raw);
-  if (meaningfulLength(text) < MIN_IMPORT_TEXT_CHARS) {
-    throw new ExtractError(kind === "pdf" ? "scanned" : "empty");
-  }
+  const length = meaningfulLength(text);
+  // A PDF with (almost) no text is a scan; a PDF with a little readable text is
+  // a short document, not an image.
+  if (kind === "pdf" && length < MAX_SCANNED_PDF_CHARS) throw new ExtractError("scanned");
+  if (length < MIN_IMPORT_TEXT_CHARS) throw new ExtractError("empty");
   const truncated = text.length > MAX_IMPORT_TEXT_CHARS;
   return { text: truncated ? text.slice(0, MAX_IMPORT_TEXT_CHARS) : text, kind, truncated };
 }
