@@ -21,8 +21,6 @@
     "electron-updater": "^6.8.11"
   },
   "overrides": {
-    "electron-builder": {
-      "tar": "8.0.2"
-    }
+    "tar": "8.0.2"
   }
 }
