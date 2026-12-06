@@ -84,11 +84,23 @@ export type ImportWarning =
 const MAX_ITEMS = 40;
 const MAX_BULLETS = 20;
 
+/** Remove markup from imported plain text and discard unmatched opening brackets. */
+function removeMarkup(text: string): string {
+  let plain = "";
+  let start = 0;
+  for (let open = text.indexOf("<"); open !== -1; open = text.indexOf("<", start)) {
+    plain += text.slice(start, open);
+    const close = text.indexOf(">", open + 1);
+    if (close === -1) return plain + text.slice(open + 1).replaceAll("<", "");
+    start = close + 1;
+  }
+  return plain + text.slice(start);
+}
+
 /** Texte propre : balises retirées, espaces normalisés (sauts de ligne gardés).
  *  Pour les contenus libres (sections libres), où les lignes ont un sens. */
 function block(s: string): string {
-  return s
-    .replace(/<[^>]*>/g, "")
+  return removeMarkup(s)
     .replace(/[^\S\n]+/g, " ")
     .replace(/ *\n */g, "\n")
     .replace(/\n{3,}/g, "\n\n")

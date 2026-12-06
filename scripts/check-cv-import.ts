@@ -19,7 +19,7 @@ import { readPdfLayout } from "../src/lib/cv-import/pdf-layout";
 import { appendLinks } from "../src/lib/cv-import/limits";
 import { extractDocxLinks, extractDocxText } from "../src/lib/cv-import/docx-text";
 import { completeFromSource, measureCoverage, needsCoverageRetry, promoteCustomSections, recoverContacts, sourceLanguages } from "../src/lib/cv-import/postprocess";
-import type { ImportedCV } from "../src/lib/cv-import/schema";
+import { importedCvSchema, normalizeImportedCV, type ImportedCV } from "../src/lib/cv-import/schema";
 
 const h = React.createElement;
 const EXP = [
@@ -89,6 +89,16 @@ async function datesRightPdf() {
 }
 
 async function main() {
+  const normalized = normalizeImportedCV(importedCvSchema.parse({
+    personalInfo: { name: "<b>Jane Doe</b>", summary: "Développement web\net tests\n\nBénévolat <brouillon" },
+    customSections: [{ title: "<span>Activités</span>", content: "<section>Atelier & mentorat</section>\n\n  Deuxième ligne <note" }],
+  }));
+  assert.equal(normalized.personalInfo.name, "Jane Doe");
+  assert.equal(normalized.personalInfo.summary, "Développement web et tests\nBénévolat brouillon");
+  assert.equal(normalized.customSections?.[0]?.title, "Activités");
+  assert.equal(normalized.customSections?.[0]?.content, "Atelier & mentorat\n\nDeuxième ligne note");
+  console.log("✓ normalisation : balises retirées, texte des fragments conservé et sauts de ligne adaptés à chaque champ");
+
   // 1. Deux colonnes
   const pdf = await twoColumnPdf();
   const { text, links, pageCount } = await readPdfLayout(pdf.slice());

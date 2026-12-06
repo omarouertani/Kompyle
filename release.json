@@ -33,6 +33,15 @@
   },
   "releases": [
     {
+      "version": "0.9.4",
+      "date": "2026-12-06",
+      "type": "fix",
+      "summary": {
+        "fr": "Sécurise le nettoyage du texte des CV importés et traduits.",
+        "en": "Makes text cleanup safer for imported and translated CVs."
+      }
+    },
+    {
       "version": "0.9.3",
       "date": "2026-12-06",
       "type": "fix",
