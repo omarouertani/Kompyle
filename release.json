@@ -33,6 +33,15 @@
   },
   "releases": [
     {
+      "version": "0.9.2",
+      "date": "2026-12-06",
+      "type": "fix",
+      "summary": {
+        "fr": "Les clés API sont désormais gardées en mémoire et doivent être ressaisies après un rechargement ou une fermeture.",
+        "en": "API keys now stay in memory and must be entered again after reloading or closing Kompyle."
+      }
+    },
+    {
       "version": "0.9.1",
       "date": "2026-12-06",
       "type": "fix",

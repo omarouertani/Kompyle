@@ -13,7 +13,7 @@ const VIEWPORT = { width: 1440, height: 900 };
 const EDITOR_BASE_URL = process.env.EDITOR_BASE_URL || BASE_URL;
 
 async function workspace(browser, url, { tour = false, scheme = 'light' } = {}) {
-  const ctx = await newAppContext(browser, { ...VIEWPORT, scheme, keys: false });
+  const ctx = await newAppContext(browser, { ...VIEWPORT, scheme });
   if (tour) await ctx.addInitScript(() => localStorage.removeItem('kompyle_tour_v1'));
   const page = await ctx.newPage();
   await page.goto(new URL('/en', url).href, { waitUntil: 'domcontentloaded', timeout: 180_000 });

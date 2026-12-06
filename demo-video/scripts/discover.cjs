@@ -1,12 +1,13 @@
 const { chromium } = require('playwright');
 const path = require('path');
-const { BASE_URL, newAppContext, polish } = require('./lib/app.cjs');
+const { BASE_URL, newAppContext, configureDemoKeys, polish } = require('./lib/app.cjs');
 const OUT = path.join(__dirname, '..', 'out', 'discover');
 (async () => {
   const b = await chromium.launch();
   const ctx = await newAppContext(b, { scheme: process.env.SCHEME || 'dark' });
   const p = await ctx.newPage();
   await p.goto(`${BASE_URL}/en`, { waitUntil: 'networkidle' });
+  await configureDemoKeys(p);
   await polish(p);
   await p.waitForTimeout(2500);
   await p.screenshot({ path: path.join(OUT, `home-${process.env.SCHEME || 'dark'}.png`) });

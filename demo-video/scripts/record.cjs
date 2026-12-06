@@ -13,7 +13,7 @@
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
-const { BASE_URL, LIVE_AI, newAppContext, polish } = require('./lib/app.cjs');
+const { BASE_URL, LIVE_AI, newAppContext, configureDemoKeys, polish } = require('./lib/app.cjs');
 const { installAiMock } = require('./lib/ai-mock.cjs');
 const { startScreencast, createDirector, sleep, now } = require('./lib/capture.cjs');
 
@@ -44,13 +44,14 @@ async function phraseBox(page, phrase) {
 (async () => {
   fs.rmSync(OUT, { recursive: true, force: true });
   const browser = await chromium.launch({ args: ['--hide-scrollbars'] });
-  const ctx = await newAppContext(browser, { width: W, height: H, scale: SCALE, keys: false });
+  const ctx = await newAppContext(browser, { width: W, height: H, scale: SCALE });
   const page = await ctx.newPage();
   if (!LIVE_AI) await installAiMock(page, { delay: 3200 });
 
   await page.goto(`${BASE_URL}/en`, { waitUntil: 'networkidle' });
   await polish(page);
   await page.waitForTimeout(2500);
+  if (LIVE_AI) await configureDemoKeys(page);
 
   const cast = await startScreencast(page, path.join(OUT, 'frames'), { width: W * SCALE, height: H * SCALE });
   const d = createDirector(page);
@@ -78,27 +79,27 @@ async function phraseBox(page, phrase) {
     scene('keys');
     full(0);
     await sleep(300);
-    await d.click('[data-tour=api-keys] button', 'API Keys', { pause: 700 });
-    const dlg = (await d.box('[role=alertdialog]', 'API Keys dialog')).b;
+    await d.click('button[data-tour=settings]', 'Settings', { pause: 400 });
+    await d.click('nav[aria-label=Settings] button[title=AI]', 'AI', { pause: 700 });
+    const dlg = (await d.box('[data-tour=api-keys]', 'AI keys')).b;
     camOn(dlg, { pad: 1.08, ease: 0.8 });
     await sleep(600);
     // Point at the "Free" badges.
     // (one evaluate: per-element locators are slow while the 4K screencast runs)
-    const badges = await page.evaluate(() => Array.from(document.querySelectorAll('[role=alertdialog] span'))
+    const badges = await page.evaluate(() => Array.from(document.querySelectorAll('[data-tour=api-keys] span'))
       .filter((e) => e.textContent.trim() === 'Free').map((e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }));
     for (const b of badges) {
       await d.moveTo(b.x + 14, b.y + 4, 320);
       await sleep(100);
     }
-    const inputs = page.locator('[role=alertdialog] input');
-    for (const i of [0, 2]) {
-      const empty = !(await inputs.nth(i).inputValue());
-      await d.click(inputs.nth(i), `key field ${i}`, { pause: 250 });
-      if (empty) { d.mark('ff-start'); await d.type(FAKE_KEY, { min: 8, max: 18 }); d.mark('ff-end'); }
+    for (const provider of ['Google Gemini', 'OpenRouter']) {
+      const input = page.getByLabel(provider, { exact: true });
+      await d.click(input, `${provider} key`, { pause: 250 });
+      if (!LIVE_AI) { d.mark('ff-start'); await d.type(FAKE_KEY, { min: 8, max: 18 }); d.mark('ff-end'); }
       await sleep(350);
     }
     await sleep(500);
-    await d.click(page.locator('[role=alertdialog] button', { hasText: 'Done' }), 'Done', { pause: 600 });
+    await d.click('section[aria-labelledby=settings-title] header button', 'Back', { pause: 600 });
     // The model picker: providers marked "Free".
     const combo = page.locator('[data-tour=composer] [role=combobox]').first();
     const cb = (await d.box(combo, 'model picker')).b;
