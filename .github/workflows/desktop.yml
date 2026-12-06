@@ -62,7 +62,7 @@ jobs:
 
       - name: Set up .NET (custom Windows installer)
         if: runner.os == 'Windows'
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
 
@@ -104,7 +104,7 @@ jobs:
           node scripts/check-update-assets.mjs desktop/dist "$(node -p 'require("./package.json").version')" --platforms "$platform"
 
       - name: Keep the installer as a workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: kompyle-${{ matrix.os }}
           # Installers for first installs, plus the in-app update feed:
@@ -134,7 +134,7 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: kompyle-*
           path: installers
