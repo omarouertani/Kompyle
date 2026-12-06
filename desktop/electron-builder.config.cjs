@@ -11,6 +11,7 @@ const [owner, repo] = release.repository.split("/");
 // release page instead (see desktop/updater.cjs).
 const macSigned = process.env.KOMPYLE_MAC_SIGNED === "true";
 const notarize = macSigned && !!process.env.APPLE_TEAM_ID;
+const hasWinCertificate = !!(process.env.WIN_CSC_LINK || process.env.CSC_LINK);
 
 // Isolated test builds (scripts/test-desktop-update.mjs): another name, app id
 // and version, so they never touch an installed Kompyle, its data or its
@@ -50,6 +51,10 @@ module.exports = {
   win: {
     target: [{ target: "nsis", arch: ["x64"] }],
     icon: "build/icon.ico",
+    // Windows builds are not code-signed, so there is no publisher name to
+    // check updates against. electron-updater 6 already skips the check in that
+    // case; electron-builder 27 requires saying so. A signed build keeps it.
+    ...(hasWinCertificate ? {} : { verifyUpdateCodeSignature: false }),
   },
   // The NSIS installer does the actual install (files, shortcuts, uninstaller,
   // "Apps" entry). Users get it wrapped in the custom installer

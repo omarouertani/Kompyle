@@ -16,5 +16,26 @@ module.exports = async function afterPack(context) {
 
   fs.rmSync(target, { recursive: true, force: true });
   fs.cpSync(standalone, target, { recursive: true, dereference: true });
-  console.log(`  • copied Next.js standalone server  to=${path.relative(process.cwd(), target)}`);
+  const replaced = replaceSymlinks(target);
+  console.log(`  • copied Next.js standalone server  to=${path.relative(process.cwd(), target)} replacedSymlinks=${replaced}`);
 };
+
+// Turbopack links hashed external packages (.next/node_modules/pg-<hash> →
+// node_modules/pg) and cpSync can keep such nested links as absolute paths to
+// the build machine. They break on the user's machine, and electron-builder
+// refuses links that leave the app: replace each one with a copy of its target.
+function replaceSymlinks(dir) {
+  let count = 0;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isSymbolicLink()) {
+      const real = fs.realpathSync(full);
+      fs.rmSync(full, { recursive: true, force: true });
+      fs.cpSync(real, full, { recursive: true, dereference: true });
+      count += 1 + (fs.statSync(full).isDirectory() ? replaceSymlinks(full) : 0);
+    } else if (entry.isDirectory()) {
+      count += replaceSymlinks(full);
+    }
+  }
+  return count;
+}
