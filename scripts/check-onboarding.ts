@@ -88,10 +88,14 @@ check("tour: ends on the Export control", ESSENTIAL_STEPS.at(-1)?.targets[0] ===
   check("desktop: desktop highlight shown", desk.plan.kind === "whats-new");
 }
 {
-  // The real manifest: a user of the previous feature release sees one summary.
-  const previousFeature = real.slice(1).find((r) => r.type === "feature")!;
+  const [latestFeature, previousFeature] = real.filter((r) => r.type === "feature");
   const p = plan({ tourDone: true, seenVersion: previousFeature.version }, current, real, true);
-  check(`real manifest: ${previousFeature.version} → ${current} shows one capped summary`, p.plan.kind === "whats-new" && p.plan.highlights.length <= MAX_HIGHLIGHTS, p);
+  check(`real manifest: ${previousFeature.version} → ${current} shows one capped summary`, p.plan.kind === "whats-new" && p.markSeen && p.plan.highlights.length <= MAX_HIGHLIGHTS, p);
+
+  if (latestFeature.version !== current) {
+    const fixOnly = plan({ tourDone: true, seenVersion: latestFeature.version }, current, real, true);
+    check(`real manifest: ${latestFeature.version} → ${current} stores the version silently`, fixOnly.plan.kind === "none" && fixOnly.markSeen, fixOnly);
+  }
 }
 
 console.log(`${passed} checks passed${failures ? `, ${failures} failed` : ""}.`);
