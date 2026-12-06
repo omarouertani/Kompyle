@@ -114,20 +114,19 @@ function serializeChildren(parent: Node): string {
  * formatting. Plain strings (no tags) are returned unchanged. Safe to call on
  * every injection/commit — CV fields are small.
  *
- * On a non-DOM runtime (SSR) it falls back to stripping every tag, which is
- * safe but formatting-lossy; the canvas only ever injects on the client, so the
- * DOM path is what runs in practice.
+ * When parsing is unavailable or fails, encode the input as literal text so
+ * it can still be inserted into an HTML context safely.
  */
 export function sanitizeRichHtml(html: string): string {
   if (!html || !/[<]/.test(html)) return html; // no tags → nothing to sanitize
   if (typeof window === "undefined" || typeof window.DOMParser === "undefined") {
-    return html.replace(/<[^>]*>/g, "");
+    return escapeText(html);
   }
   try {
     const doc = new window.DOMParser().parseFromString(`<div>${html}</div>`, "text/html");
     const container = doc.body.firstElementChild;
     return container ? serializeChildren(container) : "";
   } catch {
-    return html.replace(/<[^>]*>/g, "");
+    return escapeText(html);
   }
 }
