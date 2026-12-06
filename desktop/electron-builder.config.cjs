@@ -37,11 +37,13 @@ module.exports = {
   // (scripts/check-update-assets.mjs). Builds run with --publish never.
   publish: [{ provider: "github", owner, repo, releaseType: "release" }],
   directories: { output: process.env.KOMPYLE_DESKTOP_OUT || "dist", buildResources: "build" },
-  files: ["main.cjs", "preload.cjs", "updater.cjs", "splash.html", "build/icon.png", "locales/*.json", "launch-options.json", "package.json"],
-  // The Next.js standalone server (with its own node_modules) runs outside asar,
-  // in resources/server. It is copied by this hook (see the file for why).
+  fileOptions: {
+    files: ["main.cjs", "preload.cjs", "updater.cjs", "splash.html", "build/icon.png", "locales/*.json", "launch-options.json", "package.json"],
+  },
+  // The app code is packed in asar (the default). The Next.js standalone server
+  // (with its own node_modules) runs outside asar, in resources/server. It is
+  // copied by this hook (see the file for why).
   afterPack: "./scripts/after-pack.cjs",
-  asar: true,
   win: {
     target: [{ target: "nsis", arch: ["x64"] }],
     icon: "build/icon.ico",
@@ -72,7 +74,7 @@ module.exports = {
     ],
     icon: "build/icon.png",
     category: "public.app-category.productivity",
-    hardenedRuntime: true,
+    sign: { hardenedRuntime: true },
     // Signing comes from CSC_LINK / CSC_KEY_PASSWORD; notarization from
     // APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID (docs/releasing.md › Code signing).
     notarize,
