@@ -14,6 +14,7 @@ import { v4 as uuidv4 } from "uuid";
 import { aliasDocKey, dropDocHistory, sameDocument } from "@/lib/document-history";
 import { commitActiveEditor, hasPendingTyping, subscribePendingTyping } from "@/lib/editor-commit";
 import { markUndoableChange } from "@/lib/undoable-change";
+import { stripMarkup } from "@/utils/strip-html";
 
 const injectIds = (data: CVData): CVData => ({
   ...data,
@@ -353,7 +354,7 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
           if (!tr.id) {
             const spec = tr.create!;
             if (spec.nameFromCV) {
-              const fromCV = (cvData.personalInfo?.name || "").replace(/<[^>]*>/g, "").trim();
+              const fromCV = stripMarkup(cvData.personalInfo?.name ?? "").trim();
               if (fromCV && fromCV !== spec.name) {
                 spec.name = fromCV;
                 const base = slugify(fromCV);
@@ -661,7 +662,7 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
       }
       // Confirmed empty library → sample CV (saved as a profile on the first edit).
       const fallback = getFallbackCV(DEFAULT_TEMPLATE, uiLang);
-      const name = (fallback.personalInfo?.name || "").replace(/<[^>]*>/g, "").trim() || "CV";
+      const name = stripMarkup(fallback.personalInfo?.name ?? "").trim() || "CV";
       loadUnsaved(fallback, DEFAULT_TEMPLATE, { kind: "main", slug: slugify(name), name, locale, parentId: null, nameFromCV: true });
       setMainProfileId(null);
       resetStatus();

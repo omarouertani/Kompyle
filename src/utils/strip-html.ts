@@ -10,6 +10,19 @@ const NAMED_ENTITIES: Record<string, string> = {
   nbsp: " ", amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'",
 };
 
+/** Remove markup from plain-text fields, including unmatched opening brackets. */
+export function stripMarkup(text: string): string {
+  let plain = "";
+  let start = 0;
+  for (let open = text.indexOf("<"); open !== -1; open = text.indexOf("<", start)) {
+    plain += text.slice(start, open);
+    const close = text.indexOf(">", open + 1);
+    if (close === -1) return plain + text.slice(open + 1).replaceAll("<", "");
+    start = close + 1;
+  }
+  return plain + text.slice(start);
+}
+
 /** Decodes HTML entities in ONE pass (so `&amp;lt;` stays `&lt;`): numeric
  *  (`&#233;`, `&#xE9;`) and the common named ones. Unknown or invalid
  *  entities are left as is. */

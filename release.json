@@ -33,6 +33,15 @@
   },
   "releases": [
     {
+      "version": "0.9.5",
+      "date": "2026-12-06",
+      "type": "fix",
+      "summary": {
+        "fr": "Nettoie les noms de profils générés à partir du nom affiché dans un CV.",
+        "en": "Cleans up profile names generated from the name displayed in a CV."
+      }
+    },
+    {
       "version": "0.9.4",
       "date": "2026-12-06",
       "type": "fix",
