@@ -154,7 +154,7 @@ The interface and the CV follow the language you pick (English or French). Secti
 
 ## AI providers
 
-Kompyle uses the API key you add in **Settings › AI keys**. A provider’s models become selectable as soon as you enter its key.
+Kompyle uses the API key you enter in **Settings › AI**. A provider’s models become selectable as soon as you enter its key. Enter your keys again after reloading the page or reopening Kompyle.
 
 | Provider | Free tier | Get a key |
 | --- | --- | --- |
@@ -171,7 +171,7 @@ Free tiers have rate and daily limits. When one is reached, Kompyle says so: wai
 
 - **Your CV text is sent only to the AI provider you choose**, when you click an AI action (import, adapt, refine, cover letter, ATS review). It is never sent to another provider unless you turn on *Automatic fallback to my other free keys*. There is no analytics or tracking.
 - **Files are read locally**: PDF, DOCX and TXT files are never uploaded as files.
-- **API keys stay on your device** (browser storage). They travel only with the request to Kompyle's own server, which forwards them to the provider's official endpoint, and are never stored on the server.
+- **API keys are held in memory during use.** Kompyle removes keys saved by older versions from local browser storage when you open the app. Keys travel with AI requests to your Kompyle server, which forwards them to the provider's official endpoint without saving them.
 - **Profiles are stored locally**: in the app-data folder of the desktop app, or in your own PostgreSQL database when self-hosted.
 - **Update checks**: Kompyle reads the public release list from GitHub (every 6 hours at most). Nothing about you or your CV is sent. Turn it off with `KOMPYLE_UPDATE_CHECK=false` ([configuration](install.md#configuration)).
 

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
-import { KeyRound, Check, ExternalLink, Eye, EyeOff, Info } from "@/components/icons";
+import { KeyRound, Check, ExternalLink, Eye, EyeOff } from "@/components/icons";
 import {
   AlertDialog,
   AlertDialogTrigger,
@@ -16,7 +16,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useApiKeys } from "@/hooks/use-api-keys";
-import { readRetiredProviders, forgetRetiredKeys } from "@/lib/api-keys";
 import { PROVIDER_META } from "@/hooks/use-ai-provider-config";
 import { FREE_PROVIDERS, PROVIDERS, PROVIDER_KEY_URLS } from "@/lib/ai-models";
 import { getFallbackEnabled, getFallbackServerSnapshot, setFallbackEnabled, subscribeFallback } from "@/lib/ai-fallback";
@@ -25,32 +24,27 @@ import type { AIProvider } from "@/types/cv";
 
 function KeyRow({ provider }: { provider: AIProvider }) {
   const t = useTranslations("ApiKeys");
-  const { keys, setKey, sessionOnly } = useApiKeys();
+  const { keys, setKey } = useApiKeys();
+  const inputId = useId();
   const [reveal, setReveal] = useState(false);
   const meta = PROVIDER_META[provider];
   const value = keys[provider] ?? "";
-  const notStored = !!value && sessionOnly.includes(provider);
-  const saved = !!value && !notStored;
 
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
           <span className="size-2.5 rounded-full shrink-0" style={{ backgroundColor: meta.color }} />
-          {meta.label}
+          <label htmlFor={inputId}>{meta.label}</label>
           {meta.free && (
             <span className="rounded-full bg-primary/10 px-1.5 py-px text-[10px] font-semibold text-primary">
               {t("free_badge")}
             </span>
           )}
         </span>
-        {notStored ? (
-          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-warning">
-            <Info size={12} /> {t("session_only")}
-          </span>
-        ) : saved ? (
+        {value ? (
           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-success">
-            <Check size={12} /> {t("saved")}
+            <Check size={12} /> {t("session_only")}
           </span>
         ) : (
           <a
@@ -65,6 +59,7 @@ function KeyRow({ provider }: { provider: AIProvider }) {
       </div>
       <div className="relative">
         <input
+          id={inputId}
           type={reveal ? "text" : "password"}
           value={value}
           onChange={(e) => setKey(provider, e.target.value)}
@@ -88,33 +83,6 @@ function KeyRow({ provider }: { provider: AIProvider }) {
           </button>
         )}
       </div>
-      {notStored && <p role="status" className="text-[11px] leading-relaxed text-warning">{t("session_only_hint")}</p>}
-    </div>
-  );
-}
-
-/**
- * Avertit qu'une clé enregistrée appartient à un provider retiré (ex. Mistral) :
- * elle est ignorée, l'utilisateur est invité à choisir un autre provider et
- * peut la supprimer. Rendu seulement dialog ouvert (client) → lecture directe
- * du stockage sans risque d'écart d'hydratation.
- */
-function RetiredKeysNotice() {
-  const t = useTranslations("ApiKeys");
-  const [retired, setRetired] = useState<string[]>(() => readRetiredProviders());
-  if (retired.length === 0) return null;
-  const names = retired.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(", ");
-  return (
-    <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning">
-      <Info size={14} className="mt-0.5 shrink-0" />
-      <p className="flex-1 leading-relaxed">{t("retired_notice", { providers: names })}</p>
-      <button
-        type="button"
-        onClick={() => { forgetRetiredKeys(); setRetired([]); }}
-        className="shrink-0 font-semibold underline-offset-2 hover:underline"
-      >
-        {t("retired_forget")}
-      </button>
     </div>
   );
 }
@@ -157,24 +125,20 @@ function FallbackToggle() {
 }
 
 /**
- * Content of the API keys settings (BYOK): one row per provider, the automatic
- * fallback and the security note. Keys are stored in localStorage (never
- * committed, sent only to the chosen provider). Used by the Settings window
- * (AI section) and by ApiKeysDialog.
+ * API key settings shared by the AI settings page and the key dialog.
  */
 export function ApiKeysPanel() {
   const t = useTranslations("ApiKeys");
   return (
     // data-tour="api-keys": target of the 0.3.0 "What's new" step (release.json).
     <div data-tour="api-keys" className="flex flex-col gap-4">
-      <RetiredKeysNotice />
+      <p className="text-xs leading-relaxed text-muted-foreground">{t("security_note")}</p>
       <div className="flex flex-col gap-4 py-1">
         {PROVIDERS.map((p) => (
           <KeyRow key={p} provider={p} />
         ))}
       </div>
       <FallbackToggle />
-      <p className="text-[11px] leading-relaxed text-muted-foreground">{t("security_note")}</p>
     </div>
   );
 }

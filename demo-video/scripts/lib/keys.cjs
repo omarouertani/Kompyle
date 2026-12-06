@@ -1,7 +1,5 @@
 'use strict';
-/** Reads the OpenRouter key from ../.env.local (or env) WITHOUT printing it.
- *  It is injected into the browser's localStorage (BYOK store) so the AI works,
- *  but the API Keys dialog is never opened on camera. */
+/** Reads the OpenRouter key from .env.local or the environment without printing it. */
 const fs = require('fs');
 const path = require('path');
 function openrouterKey() {

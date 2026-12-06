@@ -4,8 +4,6 @@ const { openrouterKey } = require("./keys.cjs");
 const BASE_URL = process.env.BASE_URL || 'http://localhost:3100';
 const MODEL = process.env.DEMO_MODEL || 'openrouter/free';
 const LIVE_AI = process.env.DEMO_AI === 'live';
-// In mock mode a placeholder key only hides the "no key" hint: requests are intercepted and never leave the machine.
-const browserKey = () => (LIVE_AI ? { openrouter: openrouterKey() } : { openrouter: 'demo-placeholder', google: 'demo-placeholder', groq: 'demo-placeholder', nvidia: 'demo-placeholder' });
 
 /**
  * STUB_PROFILES=1: profiles live in memory for this browser context instead of
@@ -44,11 +42,10 @@ async function stubProfiles(ctx) {
   });
 }
 
-/** keys: false starts with no API key (mock mode only): the demo then types a fake one on camera. */
-async function newAppContext(browser, { scheme = 'dark', width = 1920, height = 1080, scale = 1, keys = true } = {}) {
+async function newAppContext(browser, { scheme = 'dark', width = 1920, height = 1080, scale = 1 } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: scheme, locale: 'en-US' });
   if (process.env.STUB_PROFILES === '1') await stubProfiles(ctx);
-  await ctx.addInitScript(([model, scheme, key]) => {
+  await ctx.addInitScript(([model, scheme]) => {
     try {
       if (!localStorage.getItem('__demo_init')) {
         localStorage.setItem('__demo_init', '1');
@@ -56,11 +53,25 @@ async function newAppContext(browser, { scheme = 'dark', width = 1920, height = 
         localStorage.setItem('kompyle_seen_version', '999.0.0');
         localStorage.setItem('kompyle_ai_model', model);
         localStorage.setItem('theme', scheme);
-        if (key) localStorage.setItem('kompyle.apiKeys', JSON.stringify(key));
       }
     } catch { /* storage unavailable */ }
-  }, [MODEL, scheme, keys || LIVE_AI ? browserKey() : null]);
+  }, [MODEL, scheme]);
   return ctx;
+}
+
+async function configureDemoKeys(page) {
+  const key = LIVE_AI ? openrouterKey() : 'demo-placeholder';
+  if (!key) throw new Error('Live demo requires OPENROUTER_API_KEY.');
+  const providers = LIVE_AI ? ['OpenRouter'] : ['OpenRouter', 'Google Gemini', 'Groq', 'NVIDIA NIM'];
+
+  await page.locator('button[data-tour=settings]').click();
+  await page.locator('nav[aria-label=Settings] button[title=AI]').click();
+  for (const provider of providers) {
+    await page.getByLabel(provider, { exact: true }).fill(key);
+  }
+  const closeSettings = page.locator('section[aria-labelledby=settings-title] header button');
+  await closeSettings.click();
+  await closeSettings.waitFor({ state: 'hidden' });
 }
 
 /** Hide dev-only noise (toasts are kept: they are part of the product). */
@@ -68,4 +79,4 @@ async function polish(page) {
   await page.addStyleTag({ content: `nextjs-portal{display:none!important} *{scrollbar-width:none!important} ::-webkit-scrollbar{display:none!important}` });
 }
 
-module.exports = { BASE_URL, MODEL, LIVE_AI, newAppContext, polish };
+module.exports = { BASE_URL, MODEL, LIVE_AI, newAppContext, configureDemoKeys, polish };
