@@ -33,6 +33,15 @@
   },
   "releases": [
     {
+      "version": "0.9.1",
+      "date": "2026-12-06",
+      "type": "fix",
+      "summary": {
+        "fr": "Corrige des vulnérabilités dans une dépendance utilisée pour créer les installateurs de Kompyle.",
+        "en": "Fixes vulnerabilities in a dependency used to build Kompyle installers."
+      }
+    },
+    {
       "version": "0.9.0",
       "date": "2026-12-05",
       "type": "feature",
