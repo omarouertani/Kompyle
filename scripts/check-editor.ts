@@ -33,6 +33,8 @@ import { getStyles } from "../src/components/cv/template/classic-styles";
 import { makeScaledStyles } from "../src/components/cv/template/scaled-styles";
 import { cvDocxParagraphs } from "../src/lib/cv-docx";
 import { sanitizeRichHtml } from "../src/utils/sanitize-html";
+import { stripMarkup } from "../src/utils/strip-html";
+import { carrySkillLevels, getSkillLevel, renameSkillLevel, setSkillLevel } from "../src/lib/skill-levels";
 
 const OUT = process.env.KOMPYLE_CHECK_OUT ?? fs.mkdtempSync(path.join(os.tmpdir(), "kompyle-editor-check-"));
 fs.mkdirSync(OUT, { recursive: true });
@@ -569,10 +571,10 @@ async function textStyles() {
   for (const lang of ["fr", "en"] as CVLang[]) {
     await test(`styled CV exports keep every text (${lang}); PDF follows the heading style; Word keeps the subset`, async () => {
       const data = styledCV(lang);
-      const label = squash(getSectionLabel("experience", data).replace(/<[^>]+>/g, ""));
+      const label = squash(stripMarkup(getSectionLabel("experience", data)));
       const { pdf, word, txt } = await exportsOf(data, `styles-${lang}`);
       for (const b of data.experiences[0].bullets) {
-        const plain = squash(b.replace(/<[^>]+>/g, "")).slice(0, 30);
+        const plain = squash(stripMarkup(b)).slice(0, 30);
         assert.ok(squash(pdf).includes(plain) && squash(word).includes(plain) && squash(txt).includes(plain), plain);
       }
       assert.notEqual(label, label.toUpperCase(), "fixture: mixed-case heading");
@@ -662,6 +664,14 @@ async function revisions() {
 }
 
 async function main() {
+  await test("skill levels survive cleaned labels and are saved under their new key", () => {
+    const item = "TypeScript <draft";
+    const group = { id: "skills", category: "Languages", items: item, levels: { "typescript <draft": 4 } };
+    assert.equal(getSkillLevel(group, item), 4);
+    assert.deepEqual(setSkillLevel(group, item, 5).levels, { "typescript draft": 5 });
+    assert.deepEqual(renameSkillLevel(group, item, "<b>TypeScript</b>").levels, { typescript: 4 });
+    assert.deepEqual(carrySkillLevels([{ ...group, levels: undefined }], [group])[0].levels, { "typescript draft": 4 });
+  });
   await test("rich HTML falls back to literal text without a DOM parser", () => {
     const input = "<b>Jane Doe & team</b>";
     assert.equal(sanitizeRichHtml("Jane Doe"), "Jane Doe");

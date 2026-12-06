@@ -341,7 +341,7 @@ async function stateMachine() {
       noUpdater: true,
       platform: "darwin",
       arch,
-      fetchJson: (u: string) => (u.includes("api.github.com") ? release({ assets: [{ name: `Kompyle-0.7.0-mac-${file}.dmg` }] }) : NOTES),
+      fetchJson: (u: string) => (new URL(u).origin === "https://api.github.com" ? release({ assets: [{ name: `Kompyle-0.7.0-mac-${file}.dmg` }] }) : NOTES),
     });
     await service.check({ manual: true });
     check(`external mac ${arch}: its own DMG → available`, service.getState().status === "available");
@@ -354,7 +354,7 @@ async function stateMachine() {
       noUpdater: true,
       platform: "darwin",
       arch: "arm64",
-      fetchJson: (u: string) => (u.includes("api.github.com") ? release({ assets: [{ name: "Kompyle-0.7.0-mac-x64.dmg" }] }) : NOTES),
+      fetchJson: (u: string) => (new URL(u).origin === "https://api.github.com" ? release({ assets: [{ name: "Kompyle-0.7.0-mac-x64.dmg" }] }) : NOTES),
     });
     await service.check({ manual: true });
     check("external mac arm64: x64-only release is not offered", service.getState().status === "up-to-date");

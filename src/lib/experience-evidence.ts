@@ -505,8 +505,8 @@ export function guardExperienceText(text: string, ctx: ExperienceGuardContext, h
     const lang = isFrenchUnit(unit) ? "fr" : "en";
     const wording = claimWording(preferred.months, lang);
     // Replace "<number><plus><unit>" by the supported wording (drop the "+": the bound is exact or lower).
-    const durationPart = new RegExp(String.raw`${n.replace(/[.]/g, "\\.")}\s*\+?\s*${unit}`, "iu");
-    const replaced = match.replace(durationPart, wording);
+    const durationPart = `${n}${groups[1] ?? groups[4] ?? ""}${unit}`;
+    const replaced = match.replace(durationPart, () => wording);
     fixes.push({ kind: "total", claim: match.trim(), replacement: replaced.trim() });
     return replaced;
   });
