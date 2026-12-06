@@ -33,6 +33,15 @@
   },
   "releases": [
     {
+      "version": "0.9.6",
+      "date": "2026-12-06",
+      "type": "fix",
+      "summary": {
+        "fr": "Met à jour les dépendances et fiabilise le traitement des CV, des offres et des exports.",
+        "en": "Updates dependencies and improves the handling of CVs, job descriptions, and exports."
+      }
+    },
+    {
       "version": "0.9.5",
       "date": "2026-12-06",
       "type": "fix",

@@ -124,7 +124,7 @@ const STOPWORDS = new Set([
 export function significantWords(term: string): string[] {
   return normalizeText(term)
     .split(/[\s/,&]+/)
-    .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}+#]+$/gu, ""))
+    .map((w) => w.replace(/^[^\p{L}\p{N}]+/u, "").replace(/(?<=[\p{L}\p{N}+#])[^\p{L}\p{N}+#]+$/u, ""))
     .filter((w) => w.length >= 2 && !STOPWORDS.has(w));
 }
 

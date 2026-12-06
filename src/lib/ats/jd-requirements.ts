@@ -54,7 +54,7 @@ export function classifyJdLines(jobDescription: string): JdLine[] {
     // "Fluent English, German is a plus": the marker only covers its own clause.
     const clauses = inlineHeader || !PREFERRED_INLINE.test(piece)
       ? [piece]
-      : piece.split(/\s*[,;]\s*|\s+(?:but|mais)\s+/u).filter(Boolean);
+      : piece.split(/[,;]|(?<=\s)(?:but|mais)(?=\s)/u).map((clause) => clause.trim()).filter(Boolean);
 
     for (const text of clauses) {
       let importance: RequirementImportance;

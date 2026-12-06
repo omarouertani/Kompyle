@@ -144,8 +144,9 @@ async function main() {
   });
   const buf = new Uint8Array(await Packer.toBuffer(docx));
   const docxLinks = await extractDocxLinks(buf);
-  assert.ok(docxLinks.includes("https://github.com/janedoe-example"), "lien DOCX trouvé");
-  assert.ok(appendLinks(await extractDocxText(buf), docxLinks).includes("github.com/janedoe-example"));
+  assert.deepEqual(docxLinks, ["https://github.com/janedoe-example"], "lien DOCX trouvé");
+  const docxText = await extractDocxText(buf);
+  assert.equal(appendLinks(docxText, docxLinks), `${docxText}\n\nLiens / Links : https://github.com/janedoe-example`);
   console.log("✓ DOCX : URL des liens ajoutées au texte");
 
   // 4. Post-traitement

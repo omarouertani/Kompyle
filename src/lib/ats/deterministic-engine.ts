@@ -134,11 +134,26 @@ export function registryEntry(term: string): TermCandidate | null {
   return REGISTRY.find((e) => e.forms.some((f) => compact(f) === key)) ?? null;
 }
 
+/** Drops each complete parenthetical qualifier without scanning the same text again. */
+function stripListQualifiers(text: string): string {
+  return text.split(/([\r\n\u2028\u2029])/u).map((line) => {
+    let result = "";
+    let start = 0;
+    for (let open = line.indexOf("("); open !== -1; open = line.indexOf("(", start)) {
+      const close = line.indexOf(")", open + 1);
+      if (close === -1) break;
+      result += line.slice(start, open);
+      start = close + 1;
+    }
+    return result + line.slice(start);
+  }).join("");
+}
+
 /** Splits "React, Node.js · Docker / AWS" into tokens. */
 function tokenizeList(raw: string | undefined | null): string[] {
   return stripHtml(raw ?? "")
-    .split(/[,;·•|/\n]+|\s+[-–]\s+/)
-    .map((t) => t.replace(/\(.*?\)/g, "").trim())
+    .split(/[,;·•|/\n]+|(?<=\s)[-–](?=\s)/)
+    .map((t) => stripListQualifiers(t).trim())
     .filter((t) => t.length >= 2 && t.length <= 40);
 }
 
@@ -345,7 +360,7 @@ export function readabilityReport(cv: CVData, packageParseability: number | null
     { id: "has_experience", passed: experiences.length > 0 },
     { id: "has_skills", passed: (cv.skills ?? []).some((g) => stripHtml(g.items ?? "").trim()) },
     { id: "has_education", passed: (cv.education ?? []).length > 0 },
-    { id: "contact_email", passed: /\S+@\S+\.\S+/.test(cv.personalInfo?.email ?? "") },
+    { id: "contact_email", passed: /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test((cv.personalInfo?.email ?? "").trim()) },
     { id: "dated_experiences", passed: experiences.length > 0 && experiences.every((e, i) => positionEvidence(e, i, currentAsOf()).status !== "unusable") },
     { id: "quantified_bullets", passed: bullets.length > 0 && quantified / bullets.length >= 0.3 },
     { id: "bullet_length", passed: bullets.every((b) => b.length <= 350) },

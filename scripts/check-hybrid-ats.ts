@@ -15,9 +15,9 @@ import { resetModelCooldowns } from "../src/lib/ai-orchestrator";
 import { stripHtml } from "../src/utils/strip-html";
 import type { ATSCheckResponse, ATSReport, CVData } from "../src/types/cv";
 import { HYBRID_SCORING } from "../src/lib/ats/config";
-import { buildCvSegments, containsToken, matchTerm, verifyQuote } from "../src/lib/ats/matching";
+import { buildCvSegments, containsToken, matchTerm, significantWords, verifyQuote } from "../src/lib/ats/matching";
 import { classifyJdLines, extractYearsRequirement } from "../src/lib/ats/jd-requirements";
-import { DeterministicInputError, evaluateTerm, requirementWeight, runDeterministicAnalysis } from "../src/lib/ats/deterministic-engine";
+import { DeterministicInputError, evaluateTerm, readabilityReport, requirementWeight, runDeterministicAnalysis } from "../src/lib/ats/deterministic-engine";
 import { buildHybridAnalysis } from "../src/lib/ats/hybrid";
 import { adaptationConstraints, buildAdaptationInstruction } from "../src/lib/ats/adaptation-context";
 import type { HybridATSAnalysis } from "../src/lib/ats/types";
@@ -76,6 +76,17 @@ const find = <R extends { name: string; id: string }>(a: { requirements: R[] }, 
   a.requirements.find((r) => r.name.toLowerCase() === name.toLowerCase() || r.id === name.toLowerCase());
 
 async function main() {
+  await test("punctuation trimming keeps technical keywords and accented letters", () => {
+    assert.deepEqual(significantWords("(C++) et ‘Équipe’"), ["c++", "équipe"]);
+  });
+  await test("readability accepts one contact address with a multi-part domain", () => {
+    const cv = clone(CV);
+    const hasEmail = () => readabilityReport(cv, null).checks.find(({ id }) => id === "contact_email")?.passed;
+    cv.personalInfo.email = " jane.doe@work.example.com ";
+    assert.equal(hasEmail(), true);
+    cv.personalInfo.email = "Jane Doe @ example.com";
+    assert.equal(hasEmail(), false);
+  });
   // ─── Matching ───────────────────────────────────────────────────────────
   await test("token boundaries: Java ≠ JavaScript, js ≠ Node.js, Go ≠ Google", () => {
     assert.equal(containsToken("JavaScript developer", "Java"), false);

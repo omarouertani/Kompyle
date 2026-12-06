@@ -40,7 +40,7 @@ export function cssColorToHex(c?: string): string | undefined {
   return undefined;
 }
 
-const plain = (s?: string): string => stripHtml(s ?? "").replace(/ /g, " ").trim();
+const plain = (s?: string): string => stripHtml(s ?? "").trim();
 
 interface RunBase {
   font: string;

@@ -61,7 +61,7 @@ export function isPresentToken(token: string): boolean {
 /** Découpe une plage "début – fin" sur les séparateurs courants (–, —, -, to, au, à). */
 export function splitDateRange(dateStr: string): string[] {
   return dateStr
-    .split(/\s*[–—]\s*|\s+-\s+|\s+(?:to|au|a|à|jusqu['\s]?au?)\s+/i)
+    .split(/[–—]|(?<=\s)(?:-|to|au|a|à|jusqu['\s]?au?)(?=\s)/i)
     .map((p) => p.trim())
     .filter(Boolean);
 }

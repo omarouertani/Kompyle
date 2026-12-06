@@ -14,6 +14,7 @@ import {
   type ClaimFix,
 } from "../src/lib/experience-evidence";
 import { mockCV } from "../src/lib/mock-cv";
+import { splitDateRange } from "../src/lib/cv-analysis";
 import type { CVData } from "../src/types/cv";
 
 const AS_OF = monthIndex(2026, 11); // December 2026
@@ -33,6 +34,12 @@ const cvWith = (dates: string[], summary = "Developer."): CVData => {
   cv.experiences = dates.map((date, i) => ({ id: `e${i}`, title: `Role ${i}`, org: "Fictional Co", date, bullets: [`Built things with React in role ${i}.`] }));
   return cv;
 };
+
+test("date ranges keep ISO dates and split French and English connectors", () => {
+  for (const separator of [" – ", " — ", " - ", " to ", " au ", " à ", " jusqu'au "]) {
+    assert.deepEqual(splitDateRange(`2020-01${separator}2022-04`), ["2020-01", "2022-04"]);
+  }
+});
 
 test("Jan–Jun 2023 + Jan–Mar 2025 = 9 months", () => {
   const ev = experienceEvidence(cvWith(["Jan 2023 – Jun 2023", "Jan 2025 – Mar 2025"]), AS_OF);
@@ -152,6 +159,12 @@ test("letter: unsupported claim corrected, unsupported scoped sentence removed",
   const letter = { subject: "Application", paragraphs: ["I have 4 years of experience in testing. I also have 6 years of Rust. I like teams."] };
   enforceExperienceEvidenceInLetter(letter, experienceGuardContext(cv, AS_OF));
   assert.equal(letter.paragraphs[0], "I have 6 months of experience in testing. I like teams.");
+});
+
+test("a corrected total replaces the captured duration and keeps its surrounding words", () => {
+  const ctx = experienceGuardContext(cvWith(["Jan 2023 – Jun 2023"]), AS_OF);
+  const fixes: ClaimFix[] = [];
+  assert.equal(guardExperienceText("Experience of 4.5+ YEARS.", ctx, false, fixes), "Experience of 6 months.");
 });
 
 test("no dates and no claim: an invented total is reverted", () => {

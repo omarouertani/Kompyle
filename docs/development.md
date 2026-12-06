@@ -54,6 +54,8 @@ npm run desktop:dist        # build + installer for the current OS in desktop/di
 
 ## Scripts
 
+`npx tsc --noEmit` uses the TypeScript 7 compiler. The `typescript` dependency provides the TypeScript 6 API for tools such as ESLint that still need it.
+
 | Script | What it does |
 | --- | --- |
 | `npm run dev` | Development server with hot reload |

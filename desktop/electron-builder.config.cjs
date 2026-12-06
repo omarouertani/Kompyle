@@ -11,6 +11,7 @@ const [owner, repo] = release.repository.split("/");
 // release page instead (see desktop/updater.cjs).
 const macSigned = process.env.KOMPYLE_MAC_SIGNED === "true";
 const notarize = macSigned && !!process.env.APPLE_TEAM_ID;
+const hasWinCertificate = !!(process.env.WIN_CSC_LINK || process.env.CSC_LINK);
 
 // Isolated test builds (scripts/test-desktop-update.mjs): another name, app id
 // and version, so they never touch an installed Kompyle, its data or its
@@ -36,15 +37,24 @@ module.exports = {
   // latest-linux.yml next to the installers; CI validates and uploads them
   // (scripts/check-update-assets.mjs). Builds run with --publish never.
   publish: [{ provider: "github", owner, repo, releaseType: "release" }],
+  // The app (and every installed copy) uses electron-updater 6: keep the JSON
+  // block maps it reads for differential downloads.
+  electronUpdaterCompatibility: ">=6",
   directories: { output: process.env.KOMPYLE_DESKTOP_OUT || "dist", buildResources: "build" },
-  files: ["main.cjs", "preload.cjs", "updater.cjs", "splash.html", "build/icon.png", "locales/*.json", "launch-options.json", "package.json"],
-  // The Next.js standalone server (with its own node_modules) runs outside asar,
-  // in resources/server. It is copied by this hook (see the file for why).
+  fileOptions: {
+    files: ["main.cjs", "preload.cjs", "updater.cjs", "splash.html", "build/icon.png", "locales/*.json", "launch-options.json", "package.json"],
+  },
+  // The app code is packed in asar (the default). The Next.js standalone server
+  // (with its own node_modules) runs outside asar, in resources/server. It is
+  // copied by this hook (see the file for why).
   afterPack: "./scripts/after-pack.cjs",
-  asar: true,
   win: {
     target: [{ target: "nsis", arch: ["x64"] }],
     icon: "build/icon.ico",
+    // Windows builds are not code-signed, so there is no publisher name to
+    // check updates against. electron-updater 6 already skips the check in that
+    // case; electron-builder 27 requires saying so. A signed build keeps it.
+    ...(hasWinCertificate ? {} : { verifyUpdateCodeSignature: false }),
   },
   // The NSIS installer does the actual install (files, shortcuts, uninstaller,
   // "Apps" entry). Users get it wrapped in the custom installer
@@ -72,7 +82,7 @@ module.exports = {
     ],
     icon: "build/icon.png",
     category: "public.app-category.productivity",
-    hardenedRuntime: true,
+    sign: { hardenedRuntime: true },
     // Signing comes from CSC_LINK / CSC_KEY_PASSWORD; notarization from
     // APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID (docs/releasing.md › Code signing).
     notarize,

@@ -1,4 +1,5 @@
 import type { SkillGroup } from "@/types/cv";
+import { stripMarkup } from "@/utils/strip-html";
 
 /**
  * Niveau des compétences affichées en barres (modèles « barres », ex. Créatif).
@@ -15,7 +16,13 @@ const DEFAULT_FILL = 0.75;
 
 /** Clé normalisée d'une compétence (le texte peut porter du HTML inline). */
 export function skillKey(item: string): string {
-  return item.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+  return stripMarkup(item).replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function storedSkillKey(levels: NonNullable<SkillGroup["levels"]>, key: string): string | undefined {
+  if (Object.hasOwn(levels, key)) return key;
+  // Old keys may still contain an opening delimiter removed by the new normalization.
+  return Object.keys(levels).find((stored) => skillKey(stored) === key);
 }
 
 function clampLevel(level: number): number {
@@ -24,7 +31,10 @@ function clampLevel(level: number): number {
 
 /** Niveau choisi (1-5) ou `undefined` si aucun. */
 export function getSkillLevel(group: SkillGroup, item: string): number | undefined {
-  const v = group.levels?.[skillKey(item)];
+  const levels = group.levels;
+  if (!levels) return undefined;
+  const key = storedSkillKey(levels, skillKey(item));
+  const v = key === undefined ? undefined : levels[key];
   return typeof v === "number" && Number.isFinite(v) ? clampLevel(v) : undefined;
 }
 
@@ -36,15 +46,21 @@ export function skillFill(group: SkillGroup, item: string): number {
 
 /** Fixe le niveau d'une compétence. */
 export function setSkillLevel(group: SkillGroup, item: string, level: number): SkillGroup {
-  return { ...group, levels: { ...group.levels, [skillKey(item)]: clampLevel(level) } };
+  const key = skillKey(item);
+  const levels = { ...group.levels };
+  const previous = storedSkillKey(levels, key);
+  if (previous !== undefined && previous !== key) delete levels[previous];
+  return { ...group, levels: { ...levels, [key]: clampLevel(level) } };
 }
 
 /** Renommage d'une compétence : son niveau la suit. */
 export function renameSkillLevel(group: SkillGroup, from: string, to: string): SkillGroup {
   const fromKey = skillKey(from);
   const toKey = skillKey(to);
-  if (!group.levels || fromKey === toKey || group.levels[fromKey] === undefined) return group;
-  const { [fromKey]: level, ...rest } = group.levels;
+  if (!group.levels || fromKey === toKey) return group;
+  const previous = storedSkillKey(group.levels, fromKey);
+  if (previous === undefined) return group;
+  const { [previous]: level, ...rest } = group.levels;
   return { ...group, levels: { ...rest, [toKey]: level } };
 }
 
@@ -58,12 +74,13 @@ export function carrySkillLevels(next: SkillGroup[], prev: SkillGroup[]): SkillG
     const source = prev.find((p) => p.id && p.id === group.id) ?? prev[i];
     const rest: SkillGroup = { ...group };
     delete rest.levels;
-    if (!source?.levels) return rest;
+    const previousLevels = source?.levels;
+    if (!previousLevels) return rest;
     const items = group.items.split(",").map(skillKey).filter(Boolean);
-    const levels: Record<string, number> = {};
-    for (const key of items) {
-      if (source.levels[key] !== undefined) levels[key] = source.levels[key];
-    }
+    const levels = Object.fromEntries(items.flatMap((key) => {
+      const previous = storedSkillKey(previousLevels, key);
+      return previous === undefined ? [] : [[key, previousLevels[previous]] as const];
+    }));
     return Object.keys(levels).length ? { ...rest, levels } : rest;
   });
 }

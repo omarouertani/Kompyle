@@ -15,12 +15,14 @@
   },
   "devDependencies": {
     "electron": "^45.6.0",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "27.0.0-alpha.17"
   },
   "dependencies": {
     "electron-updater": "^6.8.11"
   },
   "overrides": {
+    "glob@^14": "14.0.6",
+    "minimatch@>=7": "11.0.10",
     "tar": "8.0.2"
   }
 }
