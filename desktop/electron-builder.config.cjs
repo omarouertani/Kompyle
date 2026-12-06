@@ -36,6 +36,9 @@ module.exports = {
   // latest-linux.yml next to the installers; CI validates and uploads them
   // (scripts/check-update-assets.mjs). Builds run with --publish never.
   publish: [{ provider: "github", owner, repo, releaseType: "release" }],
+  // The app (and every installed copy) uses electron-updater 6: keep the JSON
+  // block maps it reads for differential downloads.
+  electronUpdaterCompatibility: ">=6",
   directories: { output: process.env.KOMPYLE_DESKTOP_OUT || "dist", buildResources: "build" },
   fileOptions: {
     files: ["main.cjs", "preload.cjs", "updater.cjs", "splash.html", "build/icon.png", "locales/*.json", "launch-options.json", "package.json"],
