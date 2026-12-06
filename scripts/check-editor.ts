@@ -32,6 +32,7 @@ import { canvasTextStyle, clearInlineFormatting, pdfTextStyle, setTextStyle } fr
 import { getStyles } from "../src/components/cv/template/classic-styles";
 import { makeScaledStyles } from "../src/components/cv/template/scaled-styles";
 import { cvDocxParagraphs } from "../src/lib/cv-docx";
+import { sanitizeRichHtml } from "../src/utils/sanitize-html";
 
 const OUT = process.env.KOMPYLE_CHECK_OUT ?? fs.mkdtempSync(path.join(os.tmpdir(), "kompyle-editor-check-"));
 fs.mkdirSync(OUT, { recursive: true });
@@ -661,6 +662,28 @@ async function revisions() {
 }
 
 async function main() {
+  await test("rich HTML falls back to literal text without a DOM parser", () => {
+    const input = "<b>Jane Doe & team</b>";
+    assert.equal(sanitizeRichHtml("Jane Doe"), "Jane Doe");
+    assert.equal(sanitizeRichHtml(input), "&lt;b&gt;Jane Doe &amp; team&lt;/b&gt;");
+  });
+  await test("rich HTML falls back to literal text when parsing fails", () => {
+    const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: {
+        DOMParser: class {
+          parseFromString() { throw new Error("Test parser failure"); }
+        },
+      },
+    });
+    try {
+      assert.equal(sanitizeRichHtml("<i>Jane Doe</i>"), "&lt;i&gt;Jane Doe&lt;/i&gt;");
+    } finally {
+      if (previousWindow) Object.defineProperty(globalThis, "window", previousWindow);
+      else Reflect.deleteProperty(globalThis, "window");
+    }
+  });
   await revisions();
   await textStyles();
   await visibility();
