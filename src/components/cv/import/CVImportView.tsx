@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { AlertTriangle, ArrowLeft, Check, ChevronRight, ClipboardPaste, FileText, FileUp, KeyRound, RotateCcw, ScanText, ShieldCheck } from "@/components/icons";
+import { ArrowLeft, Check, ChevronRight, ClipboardPaste, FileText, FileUp, KeyRound, RotateCcw, ScanText, ShieldCheck } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { OperationStatus, type OperationState } from "@/components/ui/operation-status";
@@ -62,12 +62,13 @@ function formatOf(fileName: string | undefined): string | null {
  * (a temporary view, not a modal): choose (file, drag and drop or pasted text,
  * read locally) → provider disclosure, nothing sent before an explicit
  * « Extract » → analysis by the chosen provider → review → explicit Apply.
+ * Without an AI key (or on request) the text is structured on this device,
+ * without AI (`local-parser.ts`): nothing is sent, same review.
  */
 export function CVImportView({ onClose, initialFile, provider, model, apiKey, canCreateProfile, onOpenKeySettings, onApply }: CVImportViewProps) {
   const t = useTranslations("CVImport");
   const tw = useTranslations("Workspace");
   const tOp = useTranslations("Operation");
-  const tErr = useTranslations("AIErrors");
   const describeError = useErrorText();
   const [applyError, setApplyError] = useState<string | null>(null);
   const imp = useCVImport({ provider, model, apiKey });
@@ -111,6 +112,11 @@ export function CVImportView({ onClose, initialFile, provider, model, apiKey, ca
     // The analysis: a provider failure names the provider and its cause.
     if (e.error && (isAIFailureCode(e.code) || !t.has(`error_${e.code}`))) return describeError(e.error).message;
     return t(`error_${e.code}`);
+  };
+
+  const analyzeLocally = () => {
+    setCancelled(false);
+    void imp.analyzeLocally();
   };
 
   const analyze = (override?: AIProvider) => {
@@ -159,7 +165,7 @@ export function CVImportView({ onClose, initialFile, provider, model, apiKey, ca
     imp.phase === "reading"
       ? { phase: "running", label: t("reading") }
       : imp.phase === "analyzing"
-        ? { phase: "running", label: t("step_analyze", { provider: analyzingLabel }) }
+        ? { phase: "running", label: imp.engine === "local" ? t("step_analyze_local") : t("step_analyze", { provider: analyzingLabel }) }
         : applying
           ? { phase: "running", label: tw("import_applying") }
           : cancelled
@@ -318,26 +324,38 @@ export function CVImportView({ onClose, initialFile, provider, model, apiKey, ca
                     {/* Disclosure, right next to the explicit send */}
                     <div className="flex gap-2.5 text-xs leading-relaxed text-muted-foreground">
                       <ShieldCheck size={16} className="mt-px shrink-0 text-muted-foreground" />
-                      <p className="text-pretty">{t("privacy_notice", { provider: providerLabel, model: modelLabel })}</p>
+                      <p className="text-pretty">
+                        {keyMissing ? t("local_notice") : t("privacy_notice", { provider: providerLabel, model: modelLabel })}
+                      </p>
                     </div>
 
                     {keyMissing && imp.phase === "ready" && (
-                      <div className="flex flex-wrap items-center gap-2 rounded-md border border-warning/40 bg-panel px-3 py-2 text-xs">
-                        <AlertTriangle size={14} className="shrink-0 text-warning" />
-                        <span className="flex-1 text-foreground">{tErr("missing_key")}</span>
+                      <div className="flex flex-wrap items-center gap-2 rounded-md border border-divider bg-panel px-3 py-2 text-xs">
+                        <KeyRound size={14} className="shrink-0 text-muted-foreground" />
+                        <span className="min-w-40 flex-1 text-pretty text-muted-foreground">{t("no_key_hint")}</span>
                         <Button variant="outline" size="sm" className="h-8 text-xs" onClick={onOpenKeySettings}>
-                          <KeyRound size={14} />
                           {tw("open_ai_keys")}
                         </Button>
                       </div>
                     )}
 
                     <div className="flex flex-wrap items-center gap-3">
-                      {imp.phase === "ready" && (
-                        <Button size="sm" className="h-8 text-xs" onClick={() => analyze()} disabled={keyMissing}>
+                      {imp.phase === "ready" && keyMissing && (
+                        <Button size="sm" className="h-8 text-xs" onClick={analyzeLocally}>
                           <ScanText size={14} />
-                          {t("analyze", { provider: providerLabel })}
+                          {t("analyze_local")}
                         </Button>
+                      )}
+                      {imp.phase === "ready" && !keyMissing && (
+                        <>
+                          <Button size="sm" className="h-8 text-xs" onClick={() => analyze()}>
+                            <ScanText size={14} />
+                            {t("analyze", { provider: providerLabel })}
+                          </Button>
+                          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={analyzeLocally} title={t("analyze_local_hint")}>
+                            {t("analyze_local_short")}
+                          </Button>
+                        </>
                       )}
                       <OperationStatus
                         state={status}
@@ -408,7 +426,7 @@ export function CVImportView({ onClose, initialFile, provider, model, apiKey, ca
             )}
 
             {imp.phase === "review" && imp.result && (
-              <ImportReview result={imp.result} canCreateProfile={canCreateProfile} applying={applying} onRestart={restart} onApply={apply} />
+              <ImportReview result={imp.result} sourceText={imp.source?.text} canCreateProfile={canCreateProfile} applying={applying} onRestart={restart} onApply={apply} />
             )}
           </div>
         </div>

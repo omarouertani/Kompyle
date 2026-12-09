@@ -390,9 +390,12 @@ export default function AdaptPage() {
     const aiDeps = { provider: aiConfig.provider, model: aiConfig.model, apiKey: apiKeys.keys[aiConfig.provider] };
 
     // Optional step: the version in the other language. Its failure never blocks the import.
-    const loadingId = toast.loading(ti("toast_translating", { lang: otherName }));
+    // Without an AI key (import without AI) it is skipped and only explained.
+    const canTranslate = !!aiDeps.apiKey?.trim();
+    const loadingId = canTranslate ? toast.loading(ti("toast_translating", { lang: otherName })) : undefined;
     const translation = await requestCVTranslation({ ...imported, language: lang }, other, aiDeps);
-    toast.dismiss(loadingId);
+    if (loadingId !== undefined) toast.dismiss(loadingId);
+    const translationMissing = ti(canTranslate ? "toast_translate_failed" : "toast_translate_needs_key", { lang: otherName });
     const translated = translation.ok ? translation.cv : null;
 
     /** Targeted recovery: generates and writes ONLY the missing language. */
@@ -406,6 +409,10 @@ export default function AdaptPage() {
       else toast.error(ti("toast_translate_save_failed", { lang: otherName }), { description: res.error ? describeError(res.error).message : undefined });
     };
     const offerTranslationRetry = (slug: string, base: CVData, error: ApiError) => {
+      if (!canTranslate) {
+        toast.info(translationMissing, { id: "import-translation" });
+        return;
+      }
       toast.warning(ti("toast_translate_failed", { lang: otherName }), {
         id: "import-translation",
         description: describeError(error).message,
@@ -442,7 +449,7 @@ export default function AdaptPage() {
       setActiveRightTab("cv");
       const message = ti("toast_new_success", { name });
       if (lang !== uiLang) {
-        switchAppLanguage(lang, message, translation.ok ? switchedHint : ti("toast_translate_failed", { lang: otherName }));
+        switchAppLanguage(lang, message, translation.ok ? switchedHint : translationMissing);
       } else {
         toast.success(message);
         if (!translation.ok) offerTranslationRetry(created.slug, base, translation.error);
@@ -465,7 +472,7 @@ export default function AdaptPage() {
       }
       rememberActiveProfile(slug);
       // The original language is saved; a missing translation is said, not hidden.
-      const hint = res.ok && translation.ok ? switchedHint : ti("toast_translate_failed", { lang: otherName });
+      const hint = res.ok && translation.ok ? switchedHint : translationMissing;
       switchAppLanguage(lang, ti("toast_applied"), hint);
       return true;
     }
@@ -941,6 +948,7 @@ export default function AdaptPage() {
             <ATSChecker
               active={activeRightTab === "ats"}
               cvData={profile.currentCV}
+              template={profile.selectedTemplate}
               cvDisplayName={cvDisplayName}
               cvVersionId={currentCvVersionId}
               jobDescription={jobDescription}

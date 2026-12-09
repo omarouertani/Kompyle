@@ -42,7 +42,8 @@ export function parseExperienceDate(str: string | undefined | null): ExperienceD
   // actuel » reproduirait une date seule → re-parsée comme courante → bascule
   // bloquée). Le statut "en cours" n'est vrai QUE via un token explicite.
   if (parts.length < 2) {
-    if (parts[0] && isPresentToken(parts[0])) return { start: null, end: null, current: true };
+    // « Depuis 2020 », « Since March 2021 » : poste actuel, avec sa date d'entrée.
+    if (parts[0] && isPresentToken(parts[0])) return { start, end: null, current: true };
     return { start, end: null, current: false };
   }
 

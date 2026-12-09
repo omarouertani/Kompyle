@@ -1,71 +1,362 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { AlertTriangle, Briefcase, Check, GraduationCap, Languages, Layers, RotateCcw, User, Wrench, FolderGit2 } from "@/components/icons";
+import {
+  AlertTriangle, Award, Briefcase, Check, ChevronDown, Copy, Eye, GraduationCap, Languages, Layers, Plus, RotateCcw, User, Wrench, FolderGit2, ShieldCheck, X,
+} from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/utils";
 import { getModelName } from "@/lib/ai-models";
 import { PROVIDER_META } from "@/hooks/use-ai-provider-config";
-import type { ImportCVResponse, ImportedCV } from "@/lib/cv-import/schema";
+import { importWarnings, type ImportCVResponse, type ImportedCV, type ImportWarning } from "@/lib/cv-import/schema";
+import { measureCoverage, needsCoverageRetry } from "@/lib/cv-import/postprocess";
+import { isPageNumber } from "@/lib/cv-import/local-parser";
+import type { CVLang } from "@/types/cv";
+import { cvDocText } from "@/lib/cv-i18n";
 import type { ImportTarget } from "./CVImportView";
 
 interface ImportReviewProps {
   result: ImportCVResponse;
+  /** Texte extrait du document : lignes non classées et texte source. */
+  sourceText?: string;
   canCreateProfile: boolean;
   applying: boolean;
   onRestart: () => void;
   onApply: (cv: ImportedCV, target: ImportTarget) => void;
 }
 
-/** Écran de vérification : ce qui a été extrait, ce qui manque, et où l'appliquer. */
-export function ImportReview({ result, canCreateProfile, applying, onRestart, onApply }: ImportReviewProps) {
-  const t = useTranslations("CVImport");
-  const { cv, warnings } = result;
-  const pi = cv.personalInfo;
-  const [mode, setMode] = useState<"replace" | "new">("replace");
-  const [profileName, setProfileName] = useState(pi.name || "");
+type Experience = ImportedCV["experiences"][number];
+type Education = ImportedCV["education"][number];
+type Skill = ImportedCV["skills"][number];
+type Project = ImportedCV["projects"][number];
+type Custom = NonNullable<ImportedCV["customSections"]>[number];
 
-  const contact = [pi.email, pi.phone, pi.location, pi.linkedin, pi.portfolio].filter(Boolean).join(" · ");
-  const custom = cv.customSections ?? [];
+const newId = () => crypto.randomUUID();
+
+/** Brouillon → CV appliqué : puces et langues vides retirées, espaces superflus ôtés. */
+function finalize(cv: ImportedCV): ImportedCV {
+  const clean = (s: string) => s.replace(/\s+/g, " ").trim();
+  return {
+    ...cv,
+    experiences: cv.experiences
+      .map((e) => ({ ...e, title: clean(e.title), org: clean(e.org), date: clean(e.date), bullets: e.bullets.map(clean).filter(Boolean) }))
+      .filter((e) => e.title || e.org || e.bullets.length),
+    education: cv.education.map((e) => ({ ...e, degree: clean(e.degree), institution: clean(e.institution), date: clean(e.date ?? "") })).filter((e) => e.degree || e.institution),
+    skills: cv.skills.map((s) => ({ ...s, category: clean(s.category), items: clean(s.items) })).filter((s) => s.items),
+    spokenLanguages: cv.spokenLanguages.map(clean).filter(Boolean),
+    projects: cv.projects
+      .map((p) => ({ ...p, title: clean(p.title), description: p.description.trim(), stack: clean(p.stack ?? "") || undefined }))
+      .filter((p) => p.title || p.description),
+    customSections: (cv.customSections ?? []).map((c) => ({ ...c, title: clean(c.title), content: c.content.trim() })).filter((c) => c.content),
+    personalInfo: {
+      ...cv.personalInfo,
+      certifications: cv.personalInfo.certifications?.trim() || undefined,
+      interests: cv.personalInfo.interests?.trim() || undefined,
+    },
+  };
+}
+
+/**
+ * Écran de vérification : chaque champ importé est modifiable avant
+ * application (identité, langue du CV, postes avec leurs puces, formations,
+ * compétences, langues, projets, certifications, rubriques libres). Les lignes du document qui ne figurent dans aucun
+ * champ sont signalées, avec le texte source, pour être récupérées.
+ */
+export function ImportReview({ result, sourceText, canCreateProfile, applying, onRestart, onApply }: ImportReviewProps) {
+  const t = useTranslations("CVImport");
+  // Brouillon modifiable, réinitialisé quand une nouvelle analyse arrive.
+  const [base, setBase] = useState(result);
+  const [draft, setDraft] = useState<ImportedCV>(result.cv);
+  if (base !== result) {
+    setBase(result);
+    setDraft(result.cv);
+  }
+  const pi = draft.personalInfo;
+  const [mode, setMode] = useState<"replace" | "new">("replace");
+  const [profileName, setProfileName] = useState(result.cv.personalInfo.name || "");
+  const [showSource, setShowSource] = useState(false);
+  const [copied, setCopied] = useState<number | null>(null);
+
+  const coverage = useMemo(() => (sourceText ? measureCoverage(sourceText, draft) : null), [sourceText, draft]);
+  // Numéros de page : éléments de mise en page, pas du contenu à récupérer.
+  const unplacedAll = (coverage?.missingLines ?? []).map((line, k) => ({ line, at: coverage?.missingIndexes?.[k] ?? [] })).filter((u) => !isPageNumber(u.line));
+  const unplaced = unplacedAll.map((u) => u.line);
+  const warnings: ImportWarning[] = useMemo(() => {
+    const live = importWarnings(draft);
+    if (coverage ? needsCoverageRetry(coverage) : result.warnings.includes("partial")) live.push("partial");
+    return live;
+  }, [draft, coverage, result.warnings]);
+
+  const setPi = (patch: Partial<ImportedCV["personalInfo"]>) => setDraft((d) => ({ ...d, personalInfo: { ...d.personalInfo, ...patch } }));
+  const setExp = (i: number, patch: Partial<Experience>) =>
+    setDraft((d) => ({ ...d, experiences: d.experiences.map((e, j) => (j === i ? { ...e, ...patch } : e)) }));
+  const setEdu = (i: number, patch: Partial<Education>) =>
+    setDraft((d) => ({ ...d, education: d.education.map((e, j) => (j === i ? { ...e, ...patch } : e)) }));
+  const setSkill = (i: number, patch: Partial<Skill>) => setDraft((d) => ({ ...d, skills: d.skills.map((s, j) => (j === i ? { ...s, ...patch } : s)) }));
+  const setProject = (i: number, patch: Partial<Project>) => setDraft((d) => ({ ...d, projects: d.projects.map((p, j) => (j === i ? { ...p, ...patch } : p)) }));
+  const setCustom = (i: number, patch: Partial<Custom>) =>
+    setDraft((d) => ({ ...d, customSections: (d.customSections ?? []).map((c, j) => (j === i ? { ...c, ...patch } : c)) }));
+
+  const custom = draft.customSections ?? [];
+  const lang: CVLang = draft.language === "en" ? "en" : "fr";
+
+  const copyLine = async (line: string, i: number) => {
+    try {
+      await navigator.clipboard.writeText(line);
+      setCopied(i);
+      setTimeout(() => setCopied((c) => (c === i ? null : c)), 1500);
+    } catch {
+      /* presse-papiers indisponible : la ligne reste visible et sélectionnable */
+    }
+  };
+  // Rubrique « À classer » : son titre est imprimé dans le CV, il suit donc la
+  // langue du CV choisie au moment d'appliquer (namespace CVDocument).
+  const [unsortedIds, setUnsortedIds] = useState<string[]>([]);
+  const keepUnplaced = () => {
+    const id = newId();
+    setUnsortedIds((ids) => [...ids, id]);
+    setDraft((d) => ({ ...d, customSections: [...(d.customSections ?? []), { id, title: "", content: unplaced.join("\n") }] }));
+  };
+  const withTitles = (cv: ImportedCV): ImportedCV => ({
+    ...cv,
+    customSections: (cv.customSections ?? []).map((s) => (unsortedIds.includes(s.id) && !s.title.trim() ? { ...s, title: cvDocText(lang).unsorted_section_title } : s)),
+  });
+
+  const missing = new Set(unplacedAll.flatMap((u) => u.at));
 
   return (
     <div className="flex flex-col gap-3">
+      <p className="px-0.5 text-xs text-muted-foreground">{t("edit_hint")}</p>
+
       {/* Identité */}
-      <div className="flex items-start gap-3 rounded-lg border border-divider bg-panel px-3.5 py-3">
-        <User size={18} strokeWidth={1.75} className="mt-0.5 shrink-0 text-primary" />
-        <div className="min-w-0">
-          <p className="text-sm font-semibold">{pi.name || <span className="text-muted-foreground">{t("missing")}</span>}</p>
-          {pi.role && <p className="text-xs text-muted-foreground">{pi.role}</p>}
-          {contact && <p className="mt-0.5 break-words text-xs text-muted-foreground">{contact}</p>}
-          {pi.summary && <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed">{pi.summary}</p>}
+      <Card icon={<User size={14} />} title={t("sec_identity")}>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <TextField label={t("field_name")} value={pi.name} onChange={(v) => setPi({ name: v })} />
+          <TextField label={t("field_role")} value={pi.role} onChange={(v) => setPi({ role: v })} />
+          <TextField label={t("field_email")} value={pi.email} onChange={(v) => setPi({ email: v })} />
+          <TextField label={t("field_phone")} value={pi.phone} onChange={(v) => setPi({ phone: v })} />
+          <TextField label={t("field_location")} value={pi.location} onChange={(v) => setPi({ location: v })} />
+          <TextField label={t("field_linkedin")} value={pi.linkedin} onChange={(v) => setPi({ linkedin: v })} />
         </div>
+        {pi.summary && <TextArea label={t("field_summary")} value={pi.summary} rows={3} onChange={(v) => setPi({ summary: v })} />}
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <span className="text-[11px] font-medium text-muted-foreground">{t("review_lang_label")}</span>
+          <SegmentedControl<CVLang>
+            value={lang}
+            onChange={(v) => setDraft((d) => ({ ...d, language: v }))}
+            options={[{ value: "fr", label: t("lang_fr") }, { value: "en", label: t("lang_en") }]}
+            aria-label={t("review_lang_label")}
+          />
+          <span className="text-[11px] text-muted-foreground">{t("review_lang_hint", { lang: result.cv.language === "en" ? t("lang_en") : t("lang_fr") })}</span>
+        </div>
+      </Card>
+
+      {/* Expériences : employeur, période et puces de chaque poste */}
+      <Card
+        icon={<Briefcase size={14} />}
+        title={t("sec_experience")}
+        count={draft.experiences.length}
+        action={<AddButton label={t("add_entry")} onClick={() => setDraft((d) => ({ ...d, experiences: [...d.experiences, { id: newId(), title: "", org: "", date: "", bullets: [] }] }))} />}
+      >
+        {draft.experiences.length === 0 && <p className="text-[11px] text-muted-foreground">{t("none_found")}</p>}
+        {draft.experiences.map((e, i) => (
+          <Entry
+            key={e.id}
+            summary={[e.title, e.org].filter(Boolean).join(" — ") || t("missing")}
+            meta={[e.date, t("bullets_count", { count: e.bullets.filter((b) => b.trim()).length })].filter(Boolean).join(" · ")}
+            flagged={!e.title || !e.org || !e.date}
+            removeLabel={t("remove_entry")}
+            onRemove={() => setDraft((d) => ({ ...d, experiences: d.experiences.filter((_, j) => j !== i) }))}
+          >
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <TextField label={t("field_title")} value={e.title} onChange={(v) => setExp(i, { title: v })} />
+              <TextField label={t("field_org")} value={e.org} onChange={(v) => setExp(i, { org: v })} />
+              <TextField label={t("field_date")} value={e.date} onChange={(v) => setExp(i, { date: v })} />
+            </div>
+            <TextArea label={t("field_bullets")} value={e.bullets.join("\n")} rows={Math.min(8, Math.max(2, e.bullets.length + 1))} onChange={(v) => setExp(i, { bullets: v.split("\n") })} />
+          </Entry>
+        ))}
+      </Card>
+
+      {/* Formations */}
+      <Card
+        icon={<GraduationCap size={14} />}
+        title={t("sec_education")}
+        count={draft.education.length}
+        action={<AddButton label={t("add_entry")} onClick={() => setDraft((d) => ({ ...d, education: [...d.education, { id: newId(), degree: "", institution: "", date: "" }] }))} />}
+      >
+        {draft.education.length === 0 && <p className="text-[11px] text-muted-foreground">{t("none_found")}</p>}
+        {draft.education.map((e, i) => (
+          <Entry
+            key={e.id}
+            summary={[e.degree, e.institution].filter(Boolean).join(" — ") || t("missing")}
+            meta={e.date ?? ""}
+            flagged={!e.degree || !e.institution}
+            removeLabel={t("remove_entry")}
+            onRemove={() => setDraft((d) => ({ ...d, education: d.education.filter((_, j) => j !== i) }))}
+          >
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <TextField label={t("field_degree")} value={e.degree} onChange={(v) => setEdu(i, { degree: v })} />
+              <TextField label={t("field_institution")} value={e.institution} onChange={(v) => setEdu(i, { institution: v })} />
+              <TextField label={t("field_date")} value={e.date ?? ""} onChange={(v) => setEdu(i, { date: v })} />
+            </div>
+          </Entry>
+        ))}
+      </Card>
+
+      {/* Compétences et langues */}
+      <div className="grid grid-cols-1 gap-3 @3xl:grid-cols-2">
+        <Card
+          icon={<Wrench size={14} />}
+          title={t("sec_skills")}
+          count={draft.skills.length}
+          action={<AddButton label={t("add_entry")} onClick={() => setDraft((d) => ({ ...d, skills: [...d.skills, { id: newId(), category: "", items: "" }] }))} />}
+        >
+          {draft.skills.length === 0 && <p className="text-[11px] text-muted-foreground">{t("none_found")}</p>}
+          {draft.skills.map((s, i) => (
+            <div key={s.id} className="flex items-end gap-1.5">
+              <TextField className="w-2/5" label={t("field_category")} value={s.category} onChange={(v) => setSkill(i, { category: v })} />
+              <TextField className="flex-1" label={t("field_items")} value={s.items} onChange={(v) => setSkill(i, { items: v })} />
+              <RemoveButton label={t("remove_entry")} onClick={() => setDraft((d) => ({ ...d, skills: d.skills.filter((_, j) => j !== i) }))} />
+            </div>
+          ))}
+        </Card>
+        <Card icon={<Languages size={14} />} title={t("sec_languages")} count={draft.spokenLanguages.filter((l) => l.trim()).length}>
+          <TextArea label={t("field_languages")} value={draft.spokenLanguages.join("\n")} rows={Math.max(2, draft.spokenLanguages.length + 1)} onChange={(v) => setDraft((d) => ({ ...d, spokenLanguages: v.split("\n") }))} />
+        </Card>
       </div>
 
-      {/* Sections extraites */}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <Section icon={<Briefcase size={14} />} label={t("sec_experience")} count={cv.experiences.length}
-          items={cv.experiences.map((e) => [e.title, e.org].filter(Boolean).join(" — ") + (e.date ? ` (${e.date})` : ""))} />
-        <Section icon={<GraduationCap size={14} />} label={t("sec_education")} count={cv.education.length}
-          items={cv.education.map((e) => [e.degree, e.institution].filter(Boolean).join(" — "))} />
-        <Section icon={<Wrench size={14} />} label={t("sec_skills")} count={cv.skills.length}
-          items={cv.skills.map((s) => (s.category ? `${s.category} : ${s.items}` : s.items))} />
-        <Section icon={<Languages size={14} />} label={t("sec_languages")} count={cv.spokenLanguages.length} items={cv.spokenLanguages} />
-        {cv.projects.length > 0 && (
-          <Section icon={<FolderGit2 size={14} />} label={t("sec_projects")} count={cv.projects.length} items={cv.projects.map((p) => p.title)} />
+      {/* Projets */}
+      <Card
+        icon={<FolderGit2 size={14} />}
+        title={t("sec_projects")}
+        count={draft.projects.length}
+        action={<AddButton label={t("add_entry")} onClick={() => setDraft((d) => ({ ...d, projects: [...d.projects, { id: newId(), title: "", description: "", stack: "" }] }))} />}
+      >
+        {draft.projects.length === 0 && <p className="text-[11px] text-muted-foreground">{t("none_found")}</p>}
+        {draft.projects.map((p, i) => (
+          <Entry
+            key={p.id}
+            summary={p.title || t("missing")}
+            meta={p.stack ?? ""}
+            flagged={!p.title}
+            removeLabel={t("remove_entry")}
+            onRemove={() => setDraft((d) => ({ ...d, projects: d.projects.filter((_, j) => j !== i) }))}
+          >
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <TextField label={t("field_project_title")} value={p.title} onChange={(v) => setProject(i, { title: v })} />
+              <TextField label={t("field_stack")} value={p.stack ?? ""} onChange={(v) => setProject(i, { stack: v })} />
+            </div>
+            <TextArea label={t("field_description")} value={p.description} rows={Math.min(8, Math.max(2, p.description.split("\n").length + 1))} onChange={(v) => setProject(i, { description: v })} />
+          </Entry>
+        ))}
+      </Card>
+
+      {/* Certifications (et centres d'intérêt) : texte libre, comme dans le CV */}
+      <Card icon={<Award size={14} />} title={t("sec_certifications")} count={pi.certifications?.trim() ? pi.certifications.split(/\n|,\s+/).filter((c) => c.trim()).length : 0}>
+        <TextArea label={t("field_certifications")} value={pi.certifications ?? ""} rows={Math.max(2, (pi.certifications ?? "").split("\n").length + 1)} onChange={(v) => setPi({ certifications: v })} />
+        {(pi.interests !== undefined || result.cv.personalInfo.interests) && (
+          <TextArea label={t("field_interests")} value={pi.interests ?? ""} rows={2} onChange={(v) => setPi({ interests: v })} />
         )}
-        {custom.length > 0 && (
-          <Section icon={<Layers size={14} />} label={t("sec_custom")} count={custom.length} items={custom.map((c) => c.title)} />
-        )}
-      </div>
+      </Card>
+
+      {/* Rubriques libres, dont « À classer » créée depuis le texte source */}
+      <Card
+        icon={<Layers size={14} />}
+        title={t("sec_custom")}
+        count={custom.length}
+        action={<AddButton label={t("add_entry")} onClick={() => setDraft((d) => ({ ...d, customSections: [...(d.customSections ?? []), { id: newId(), title: "", content: "" }] }))} />}
+      >
+        {custom.length === 0 && <p className="text-[11px] text-muted-foreground">{t("none_found")}</p>}
+        {custom.map((c, i) => {
+          const unsorted = unsortedIds.includes(c.id);
+          const fallback = unsorted ? cvDocText(lang).unsorted_section_title : "";
+          return (
+            <Entry
+              key={c.id}
+              summary={c.title || fallback || t("missing")}
+              meta={t("lines_count", { count: c.content.split("\n").filter((l) => l.trim()).length })}
+              flagged={(!c.title && !unsorted) || !c.content.trim()}
+              defaultOpen={unsorted}
+              removeLabel={t("remove_entry")}
+              onRemove={() => {
+                setUnsortedIds((ids) => ids.filter((id) => id !== c.id));
+                setDraft((d) => ({ ...d, customSections: (d.customSections ?? []).filter((_, j) => j !== i) }));
+              }}
+            >
+              <TextField label={t("field_section_title")} value={c.title} placeholder={fallback} onChange={(v) => setCustom(i, { title: v })} />
+              <TextArea label={t("field_content")} value={c.content} rows={Math.min(10, Math.max(3, c.content.split("\n").length + 1))} onChange={(v) => setCustom(i, { content: v })} />
+            </Entry>
+          );
+        })}
+      </Card>
+
+      {/* Lignes du document absentes de tous les champs */}
+      {sourceText && (
+        <div className={cn("rounded-lg border px-3.5 py-2.5", unplaced.length ? "border-warning/30 bg-panel" : "border-border/70 bg-panel")}>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className={cn("flex items-center gap-1.5 text-xs font-semibold", unplaced.length ? "text-warning" : "text-muted-foreground")}>
+              {unplaced.length ? <AlertTriangle size={13} /> : <Check size={13} />}
+              {unplaced.length ? t("unplaced_title", { count: unplaced.length }) : t("unplaced_none")}
+            </p>
+            <Button variant="ghost" size="sm" className="ml-auto h-7 gap-1.5 px-2 text-[11px] text-muted-foreground" onClick={() => setShowSource((s) => !s)} aria-expanded={showSource}>
+              <Eye size={13} />
+              {showSource ? t("source_hide") : t("source_show")}
+            </Button>
+          </div>
+          {unplaced.length > 0 && (
+            <>
+              <p className="mt-1 text-[11px] leading-snug text-muted-foreground">{t("unplaced_hint")}</p>
+              <ul className="mt-2 flex flex-col gap-1">
+                {unplaced.map((line, i) => (
+                  <li key={`${i}-${line}`} className="flex items-start gap-2 rounded-md border border-divider bg-elevated px-2 py-1">
+                    <span className="min-w-0 flex-1 select-text break-words text-[11px] leading-relaxed">{line}</span>
+                    <Button variant="ghost" size="sm" className="h-6 shrink-0 gap-1 px-1.5 text-[11px] text-muted-foreground" onClick={() => copyLine(line, i)}>
+                      {copied === i ? <Check size={12} /> : <Copy size={12} />}
+                      {copied === i ? t("unplaced_copied") : t("unplaced_copy")}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              <Button variant="outline" size="sm" className="mt-2 h-7 gap-1.5 text-[11px]" onClick={keepUnplaced}>
+                <Plus size={13} />
+                {t("unplaced_add")}
+              </Button>
+            </>
+          )}
+          {showSource && (
+            <div className="mt-2 max-h-80 overflow-y-auto rounded-md border border-divider bg-elevated px-3 py-2">
+              {unplaced.length > 0 && <p className="mb-1.5 text-[10px] text-muted-foreground">{t("source_legend")}</p>}
+              <pre className="whitespace-pre-wrap break-words font-sans text-[11px] leading-relaxed text-foreground/85">
+                {sourceText.split("\n").map((line, i) => (
+                  <span key={i} className={cn("block", missing.has(i) && "rounded-sm bg-warning/15 text-foreground")}>
+                    {line || " "}
+                  </span>
+                ))}
+              </pre>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Provider qui a réellement analysé le CV (peut être un secours). */}
-      <p className="flex items-center gap-1.5 px-0.5 text-[11px] text-muted-foreground">
-        <span className="size-2 rounded-full" style={{ backgroundColor: PROVIDER_META[result.provider]?.color }} />
-        {t("analyzed_by", { provider: PROVIDER_META[result.provider]?.label ?? result.provider, model: getModelName(result.model) })}
-      </p>
+      {result.engine === "local" || !result.provider ? (
+        <p className="flex items-center gap-1.5 px-0.5 text-[11px] text-muted-foreground">
+          <ShieldCheck size={12} aria-hidden />
+          {t("analyzed_locally")}
+        </p>
+      ) : (
+        <p className="flex items-center gap-1.5 px-0.5 text-[11px] text-muted-foreground">
+          <span className="size-2 rounded-full" style={{ backgroundColor: PROVIDER_META[result.provider]?.color }} />
+          {t("analyzed_by", { provider: PROVIDER_META[result.provider]?.label ?? result.provider, model: getModelName(result.model ?? "") })}
+        </p>
+      )}
 
-      {/* Ce qui manque */}
+      {/* Ce qui manque (recalculé sur le brouillon) */}
       {warnings.length > 0 && (
         <div className="rounded-lg border border-warning/30 bg-panel px-3.5 py-2.5 text-xs text-warning">
           <p className="mb-1 flex items-center gap-1.5 font-semibold">
@@ -104,7 +395,7 @@ export function ImportReview({ result, canCreateProfile, applying, onRestart, on
         <Button
           size="sm"
           className="h-8 text-xs"
-          onClick={() => onApply(cv, mode === "new" ? { mode: "new", profileName: profileName.trim() } : { mode: "replace" })}
+          onClick={() => onApply(finalize(withTitles(draft)), mode === "new" ? { mode: "new", profileName: profileName.trim() } : { mode: "replace" })}
           disabled={applying || (mode === "new" && !profileName.trim())}
         >
           <Check size={13} />
@@ -115,25 +406,87 @@ export function ImportReview({ result, canCreateProfile, applying, onRestart, on
   );
 }
 
-function Section({ icon, label, count, items }: { icon: React.ReactNode; label: string; count: number; items: string[] }) {
-  const t = useTranslations("CVImport");
-  const shown = items.slice(0, 3);
+function Card({ icon, title, count, action, children }: { icon: React.ReactNode; title: string; count?: number; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className={cn("rounded-lg border px-3 py-2.5", count === 0 ? "border-dashed border-border text-muted-foreground" : "border-border/70 bg-panel")}>
-      <p className="flex items-center gap-1.5 text-xs font-semibold">
-        <span className={count ? "text-primary" : ""}>{icon}</span>
-        {label}
-        <span className={cn("ml-auto rounded-full border px-1.5 text-[10px] font-semibold tabular-nums", count ? "border-primary/30 text-primary" : "border-border")}>{count}</span>
-      </p>
-      {count === 0 ? (
-        <p className="mt-1 text-[11px]">{t("none_found")}</p>
-      ) : (
-        <ul className="mt-1 space-y-0.5">
-          {shown.map((s, i) => <li key={i} className="truncate text-[11px] text-muted-foreground" title={s}>{s}</li>)}
-          {items.length > shown.length && <li className="text-[11px] text-muted-foreground">{t("and_more", { count: items.length - shown.length })}</li>}
-        </ul>
-      )}
-    </div>
+    <section className="flex flex-col gap-2 rounded-lg border border-divider bg-panel px-3.5 py-3">
+      <h3 className="flex items-center gap-1.5 text-xs font-semibold">
+        <span className="text-primary">{icon}</span>
+        {title}
+        {count !== undefined && (
+          <span className={cn("rounded-full border px-1.5 text-[10px] font-semibold tabular-nums", count ? "border-primary/30 text-primary" : "border-border text-muted-foreground")}>{count}</span>
+        )}
+        {action && <span className="ml-auto">{action}</span>}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+/** Entrée repliable (poste, formation, projet, rubrique) : résumé lisible, champs modifiables à l'ouverture. */
+function Entry({
+  summary, meta, flagged, defaultOpen, removeLabel, onRemove, children,
+}: { summary: string; meta: string; flagged: boolean; defaultOpen?: boolean; removeLabel: string; onRemove: () => void; children: React.ReactNode }) {
+  // Ouverte au départ si incomplète ; ensuite, seule la personne la replie ou l'ouvre
+  // (elle ne se referme pas pendant qu'on complète le champ manquant).
+  const [initiallyOpen] = useState(flagged || !!defaultOpen);
+  return (
+    <details className="group rounded-md border border-divider bg-elevated" open={initiallyOpen}>
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-2.5 py-1.5 [&::-webkit-details-marker]:hidden">
+        <ChevronDown size={13} className="shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+        <span className="min-w-0 flex-1">
+          <span className={cn("block truncate text-xs font-medium", flagged && "text-warning")}>{summary}</span>
+          {meta && <span className="block truncate text-[11px] text-muted-foreground">{meta}</span>}
+        </span>
+        <RemoveButton label={removeLabel} onClick={onRemove} />
+      </summary>
+      <div className="flex flex-col gap-2 border-t border-divider px-2.5 py-2">{children}</div>
+    </details>
+  );
+}
+
+function TextField({ label, value, onChange, className, placeholder }: { label: string; value: string; onChange: (v: string) => void; className?: string; placeholder?: string }) {
+  return (
+    <label className={cn("flex min-w-0 flex-col gap-0.5", className)}>
+      <span className="text-[10px] font-medium text-muted-foreground">{label}</span>
+      <Input value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className="h-8 bg-elevated text-xs" />
+    </label>
+  );
+}
+
+function TextArea({ label, value, rows, onChange }: { label: string; value: string; rows: number; onChange: (v: string) => void }) {
+  return (
+    <label className="flex flex-col gap-0.5">
+      <span className="text-[10px] font-medium text-muted-foreground">{label}</span>
+      <Textarea value={value} rows={rows} onChange={(e) => onChange(e.target.value)} className="min-h-0 bg-elevated text-xs leading-relaxed" />
+    </label>
+  );
+}
+
+function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-[11px] font-normal text-muted-foreground" onClick={onClick}>
+      <Plus size={12} />
+      {label}
+    </Button>
+  );
+}
+
+function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="mb-px h-7 w-7 shrink-0 p-0 text-muted-foreground hover:text-destructive"
+      aria-label={label}
+      title={label}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onClick();
+      }}
+    >
+      <X size={13} />
+    </Button>
   );
 }
 

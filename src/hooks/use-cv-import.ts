@@ -12,7 +12,8 @@ import { aiBackups } from "@/lib/ai-fallback";
  *  choose    → l'utilisateur choisit un fichier ou colle son texte ;
  *  reading   → lecture du fichier DANS le navigateur ;
  *  ready     → texte prêt, rien n'est encore parti (avertissement de confidentialité) ;
- *  analyzing → texte envoyé au provider IA choisi ;
+ *  analyzing → texte envoyé au provider IA choisi, ou structuré sur l'appareil
+ *              sans IA (`analyzeLocally`) ;
  *  review    → écran de vérification avant d'appliquer.
  */
 export type ImportPhase = "choose" | "reading" | "ready" | "analyzing" | "review";
@@ -49,6 +50,8 @@ interface UseCVImportDeps {
 
 export function useCVImport({ provider, model, apiKey }: UseCVImportDeps) {
   const [phase, setPhase] = useState<ImportPhase>("choose");
+  /** Moteur de la dernière analyse : IA du provider, ou règles locales sans IA. */
+  const [engine, setEngine] = useState<"ai" | "local">("ai");
   const [source, setSource] = useState<ImportSource | null>(null);
   const [result, setResult] = useState<ImportCVResponse | null>(null);
   const [error, setError] = useState<ImportErrorState | null>(null);
@@ -113,6 +116,7 @@ export function useCVImport({ provider, model, apiKey }: UseCVImportDeps) {
     const controller = new AbortController();
     abortRef.current = controller;
     setError(null);
+    setEngine("ai");
     setPhase("analyzing");
     try {
       const data = await fetchJson<ImportCVResponse>(
@@ -140,6 +144,40 @@ export function useCVImport({ provider, model, apiKey }: UseCVImportDeps) {
     }
   }, [source, provider, model, apiKey]);
 
+  /** Analyse SANS IA, sur l'appareil (règles de `local-parser.ts`) : rien
+   *  n'est envoyé. Chargée à la demande ; quelques millisecondes. */
+  const analyzeLocally = useCallback(async () => {
+    if (!source) return;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setError(null);
+    setEngine("local");
+    setPhase("analyzing");
+    try {
+      const [{ parseCvTextLocally }, { isEmptyImport }] = await Promise.all([
+        import("@/lib/cv-import/local-parser"),
+        import("@/lib/cv-import/schema"),
+      ]);
+      if (controller.signal.aborted) return;
+      const { cv, warnings, rejected } = parseCvTextLocally(source.text);
+      if (rejected || isEmptyImport(cv)) {
+        // Formulaire de CV jamais rempli : message dédié (« importez un CV rempli »).
+        setError({ stage: "analyze", code: rejected ?? "not_a_cv" });
+        setPhase("ready");
+        return;
+      }
+      setResult({ cv, warnings, engine: "local" });
+      setPhase("review");
+    } catch {
+      if (controller.signal.aborted) return;
+      setError({ stage: "analyze", code: "local_failed" });
+      setPhase("ready");
+    } finally {
+      if (abortRef.current === controller) abortRef.current = null;
+    }
+  }, [source]);
+
   /** Annule l'analyse en cours (la requête est abandonnée, rien n'est appliqué). */
   const cancelAnalysis = useCallback(() => {
     abortRef.current?.abort();
@@ -147,5 +185,5 @@ export function useCVImport({ provider, model, apiKey }: UseCVImportDeps) {
     setPhase(source ? "ready" : "choose");
   }, [source]);
 
-  return { phase, source, result, error, readFile, submitPastedText, analyze, cancelAnalysis, reset };
+  return { phase, engine, source, result, error, readFile, submitPastedText, analyze, analyzeLocally, cancelAnalysis, reset };
 }

@@ -55,7 +55,7 @@ export const renderContact: SectionRenderer = (data, styles, originalData, part)
           <KeepTogether style={styles.contactItem}>
             <Text style={styles.contactLabel}>{docLabel(data, "contact_linkedin")}</Text>
             <Link src={formatUrl(personalInfo.linkedin)} style={styles.contactLink}>
-              {hasInlineHtml(personalInfo.linkedin) ? personalInfo.linkedin : wrapText(displayUrl(personalInfo.linkedin, true))}
+              {hasInlineHtml(personalInfo.linkedin) ? personalInfo.linkedin : wrapText(displayUrl(personalInfo.linkedin))}
             </Link>
           </KeepTogether>
 

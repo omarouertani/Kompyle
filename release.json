@@ -33,6 +33,41 @@
   },
   "releases": [
     {
+      "version": "0.10.0",
+      "date": "2026-12-10",
+      "type": "feature",
+      "summary": {
+        "fr": "Importez votre CV sans clé IA, directement sur votre appareil, et vérifiez le texte qu’un ATS extrait du PDF exporté.",
+        "en": "Import your CV without an AI key, right on your device, and check the text an ATS extracts from the exported PDF."
+      },
+      "features": [
+        {
+          "id": "import-without-ai",
+          "target": "import-cv",
+          "title": {
+            "fr": "Import de CV sans IA",
+            "en": "CV import without AI"
+          },
+          "body": {
+            "fr": "Importez un CV <b>PDF</b>, <b>DOCX</b>, <b>TXT</b> ou un texte collé même sans clé IA : coordonnées, expériences, formations, compétences, langues et autres sections sont reconnues sur votre appareil, en français comme en anglais, et rien n'est envoyé. Les formulaires Europass, tableaux Word, PDF en colonnes et le Markdown sont pris en charge ; un modèle de CV vierge est refusé.<br>Avant d'appliquer, modifiez chaque poste (employeur, dates, puces), les projets, certifications, rubriques libres et les autres champs, changez la langue du CV et récupérez depuis le texte source les lignes non classées.<br>Avec une clé, choisissez <b>Sans IA</b> dans l'écran d'import pour garder votre CV hors ligne.",
+            "en": "Import a <b>PDF</b>, <b>DOCX</b> or <b>TXT</b> CV, or pasted text, even without an AI key: contact details, experience, education, skills, languages and other sections are recognized on your device, in English or French, and nothing is sent. Europass forms, Word tables, multi-column PDFs and Markdown are supported; a blank CV template is refused.<br>Before applying, edit each job (employer, dates, bullets), projects, certifications, free sections and the other fields, change the CV language, and recover the lines that could not be sorted from the source text.<br>With a key, choose <b>Without AI</b> on the import screen to keep your CV offline."
+          }
+        },
+        {
+          "id": "ats-pdf-check",
+          "target": "export",
+          "title": {
+            "fr": "Vérification ATS du PDF final",
+            "en": "ATS check of the final PDF"
+          },
+          "body": {
+            "fr": "Choisissez <b>Export › ATS</b> ou <b>Vérifier le PDF</b> dans la vue ATS : Kompyle affiche le texte extrait du fichier tel qu’il sera envoyé et signale les problèmes détectables, comme des coordonnées absentes du texte ou des colonnes lues dans le désordre.",
+            "en": "Choose <b>Export › ATS</b> or <b>Check the PDF</b> in the ATS view: Kompyle shows the text extracted from the file you will send and flags detectable problems, such as contact details missing from the text or columns read out of order."
+          }
+        }
+      ]
+    },
+    {
       "version": "0.9.6",
       "date": "2026-12-06",
       "type": "fix",

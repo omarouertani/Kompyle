@@ -5,7 +5,11 @@
  *  2. PDF à une colonne avec dates alignées à droite : pas de fausse colonne ;
  *  3. DOCX : URL des liens hypertexte retrouvées ;
  *  4. post-traitement : coordonnées récupérées, sections libres rangées dans
- *     les sections du modèle, lignes oubliées détectées.
+ *     les sections du modèle, lignes oubliées détectées ;
+ *  5. import SANS IA (`local-parser.ts`) : pour chaque modèle et chaque langue,
+ *     export PDF / DOCX / TXT du CV d'exemple puis réimport, chaque champ doit
+ *     revenir à l'identique ; puis des CV synthétiques variés (deux colonnes,
+ *     titres FR/EN usuels, formats de dates).
  * Données fictives (Jane Doe).
  *
  *   npx tsx scripts/check-cv-import.ts
@@ -20,6 +24,7 @@ import { appendLinks } from "../src/lib/cv-import/limits";
 import { extractDocxLinks, extractDocxText } from "../src/lib/cv-import/docx-text";
 import { completeFromSource, measureCoverage, needsCoverageRetry, promoteCustomSections, recoverContacts, sourceLanguages } from "../src/lib/cv-import/postprocess";
 import { importedCvSchema, normalizeImportedCV, type ImportedCV } from "../src/lib/cv-import/schema";
+import { checkLocalImport } from "./check-cv-import-local";
 
 const h = React.createElement;
 const EXP = [
@@ -250,6 +255,8 @@ async function main() {
   assert.ok(shortMissing.missingLines.includes("Arabe : Langue maternelle") && shortMissing.missingLines.includes("Espagnol"), "lignes courtes manquantes détectées");
   assert.ok(!shortMissing.missingLines.includes("LANGUES"), "les titres de section ne comptent pas");
   console.log("✓ lignes courtes oubliées détectées (titres ignorés)");
+
+  await checkLocalImport();
 
   console.log("\nImport de CV : OK");
 }

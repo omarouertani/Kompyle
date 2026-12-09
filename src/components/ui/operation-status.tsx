@@ -78,7 +78,8 @@ export function OperationStatus({
           <span className="flex min-w-0 flex-col leading-tight">
             <span
               className={cn(
-                "truncate text-xs font-medium",
+                // Une erreur dit quoi faire : elle passe à la ligne au lieu d'être coupée.
+                state.phase === "error" ? "break-words text-xs font-medium" : "truncate text-xs font-medium",
                 state.phase === "error" ? "text-destructive" : state.phase === "cancelled" ? "text-muted-foreground" : "text-foreground",
               )}
               title={state.label}

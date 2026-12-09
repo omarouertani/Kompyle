@@ -1,4 +1,5 @@
 import type { ImportedCV } from "./schema";
+import { templateLineFlags } from "./placeholders";
 
 /**
  * Contrôles DÉTERMINISTES après l'extraction par l'IA (aucun appel réseau) :
@@ -217,6 +218,9 @@ const splitLanguageList = (line: string) => line.split(/\s*(?:[|·•;]|\s\/\s|,
 /** Nom de langue d'une entrée (« Anglais (C1) » → « anglais »). */
 const languageOf = (entry: string) => deaccent(entry).match(LANGUAGE_RE)?.[1];
 
+/** Vrai si le texte cite une langue parlée (« Anglais (C1) », « English, French »). */
+export const mentionsSpokenLanguage = (text: string) => !!languageOf(text);
+
 /** Entrées de langue présentes dans le texte source. */
 export function sourceLanguages(source: string): string[] {
   const entries: string[] = [];
@@ -321,6 +325,15 @@ export function completeFromSource(cv: ImportedCV, source: string): { cv: Import
   return { cv: out, added: [...new Set(added)] };
 }
 
+
+/**
+ * Détail d'une formation qui n'est ni le diplôme ni l'établissement : note,
+ * mention, distinction, cours suivis, mémoire (« GPA: 3.7/4.0 », « Dean's List »,
+ * « Mention Bien », « Cum laude », « Relevant Coursework: … »).
+ */
+export const EDUCATION_DETAIL =
+  /(?<!\p{L})(c?gpa|grade point|moyenne(?: g[ée]n[ée]rale)?\s*[:：]|mention\s+(?:tr[èe]s\s+bien|bien|assez\s+bien|passable|(?:tr[èe]s\s+)?honorable)|avec\s+(?:les\s+)?f[ée]licitations|f[ée]licitations du jury|major de (?:la )?promo(?:tion)?|dean'?s list|(?:summa |magna )?cum laude|with (?:high(?:est)? )?honou?rs|first[- ]class honou?rs|upper second|valedictorian|class rank|ranked \d|relevant coursework|coursework|cours suivis|modules? suivis|th[èe]se\s*[:：]|thesis\s*[:：]|m[ée]moire\s*[:：]|scholarship|bourse d'?excellence)(?!\p{L})/iu;
+
 // ─── Couverture du texte source ─────────────────────────────────────────────
 
 const STOP = new Set(
@@ -342,26 +355,65 @@ export interface Coverage {
   ratio: number;
   /** Lignes du source dont la plupart des mots manquent au résultat. */
   missingLines: string[];
+  /** Pour chaque ligne manquante, ses numéros de ligne dans le source (0-based). */
+  missingIndexes?: number[][];
 }
 
 export function measureCoverage(source: string, cv: ImportedCV): Coverage {
   const output = new Set(words(cvText(cv)));
+  const outputText = flat(cvText(cv));
   const all = new Set(words(source));
   let found = 0;
   for (const w of all) if (output.has(w)) found++;
   const missingLines: string[] = [];
-  for (const raw of source.split("\n")) {
+  const missingIndexes: number[][] = [];
+  // Champs de modèle laissés vides et consignes : écartés exprès, jamais « non classés ».
+  const sourceLines = source.split("\n");
+  const template = templateLineFlags(sourceLines);
+  // Puce coupée par une colonne étroite (« • GPA: 3.7/4.0, Dean's List six » ⏎
+  // « semesters ») : ses lignes de suite forment une seule ligne logique.
+  const logical: { text: string; last: string; indexes: number[] }[] = [];
+  let cur: (typeof logical)[number] | null = null;
+  for (const [index, raw] of sourceLines.entries()) {
     const line = raw.trim();
+    if (template[index] || !line) {
+      cur = null;
+      continue;
+    }
+    const tail =
+      !!cur && BULLET_START.test(cur.text) && !/[.!?;]$/.test(cur.last) && !BULLET_START.test(line) &&
+      line.length <= 40 && !/[:：]/.test(line) && !/\b(?:19|20)\d{2}\b/.test(line) && !looksLikeHeading(line);
+    if (cur && tail) {
+      cur.text = `${cur.text} ${line}`;
+      cur.last = line;
+      cur.indexes.push(index);
+      continue;
+    }
+    cur = { text: line, last: line, indexes: [index] };
+    logical.push(cur);
+  }
+  for (const { text: line, indexes } of logical) {
     const ws = words(line);
     if (!ws.length || /^liens \/ links/i.test(line) || looksLikeHeading(line)) continue;
     const present = ws.filter((w) => output.has(w)).length;
     // Ligne courte (« Anglais — Courant », « Escalade ») : manquante si aucun de
     // ses mots n'est repris ; ligne longue : si moins de 40 % le sont.
-    const missing = ws.length < 3 ? present === 0 : present / ws.length < 0.4;
-    if (missing) missingLines.push(line.slice(0, 220));
+    // Note, mention, distinction (« Mention Très bien ») : ses mots se retrouvent
+    // souvent ailleurs (« Mention Bien ») ; manquante si le texte n'y est pas tel quel.
+    const detailLost = EDUCATION_DETAIL.test(line) && !outputText.includes(flat(line));
+    const missing = detailLost || (ws.length < 3 ? present === 0 : present / ws.length < 0.4);
+    if (missing) {
+      missingLines.push(line.slice(0, 220));
+      missingIndexes.push(indexes);
+    }
   }
-  return { ratio: all.size ? found / all.size : 1, missingLines: missingLines.slice(0, 25) };
+  return { ratio: all.size ? found / all.size : 1, missingLines: missingLines.slice(0, 25), missingIndexes: missingIndexes.slice(0, 25) };
 }
+
+/** Texte comparable : sans accents, ponctuation ni puces, « \n » de JSON compris. */
+const flat = (s: string) => deaccent(s.replace(/\\n|\n/g, " ")).replace(/[^a-z0-9]+/g, " ").trim();
+
+const BULLET_START = /^[•·▪◦●■►▸‣⁃✓✔*–—-]\s/;
 
 /** Faut-il relancer pour récupérer du contenu oublié ? */
 export function needsCoverageRetry(c: Coverage): boolean {

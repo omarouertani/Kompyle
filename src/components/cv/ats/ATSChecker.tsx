@@ -15,12 +15,15 @@ import { useApiKeys } from "@/hooks/use-api-keys";
 import { ATSResultsView } from "./ATSResultsView";
 import { ATSAdaptPanel } from "./ATSAdaptPanel";
 import { ATSAIError } from "./ATSAIError";
+import { PdfAtsCheckDialog } from "../PdfAtsCheckDialog";
 import { applicationCvRevision, type ApplicationAudit } from "@/lib/applications";
 
 interface ATSCheckerProps {
   /** The ATS view is shown (kept for callers; the view stays mounted when hidden). */
   active: boolean;
   cvData: CVData;
+  /** Template of the exported PDF (ATS check of the final file). */
+  template: string;
   /** Nom long du CV courant : « Prénom Nom — Rôle · nom-de-version ». */
   cvDisplayName: string;
   /** ID de la version DB du CV courant — sert au marquage « déjà audité ». */
@@ -51,6 +54,7 @@ const MIN_POSTING = 20;
  */
 export function ATSChecker({
   cvData,
+  template,
   cvDisplayName,
   cvVersionId,
   jobDescription,
@@ -68,6 +72,7 @@ export function ATSChecker({
   const ta = useTranslations("Applications");
 
   const [adapting, setAdapting] = useState(false);
+  const [pdfCheckOpen, setPdfCheckOpen] = useState(false);
   const { keys } = useApiKeys();
   const [model, setModel] = useState<string>(DEFAULT_MODEL);
   const provider = providerForModel(model);
@@ -305,6 +310,19 @@ export function ATSChecker({
               onRetry={canRun ? runAudit : undefined}
               retryLabel={t("btn_retry")}
             />
+
+            {/* The final file: what a parser extracts from the exported PDF. */}
+            <div className="flex flex-col gap-2 border-t border-divider pt-3">
+              <div className="flex flex-col gap-0.5">
+                <span className="text-xs font-medium text-foreground">{t("pdf_check_title")}</span>
+                <span className="text-xs leading-relaxed text-muted-foreground text-pretty">{t("pdf_check_body")}</span>
+              </div>
+              <Button variant="outline" size="sm" className="h-8 w-fit gap-1.5 px-3 text-xs" onClick={() => setPdfCheckOpen(true)}>
+                <FileText size={14} />
+                {t("pdf_check_button")}
+              </Button>
+            </div>
+            <PdfAtsCheckDialog open={pdfCheckOpen} onOpenChange={setPdfCheckOpen} data={cvData} template={template} />
           </section>
 
           {/* Report */}

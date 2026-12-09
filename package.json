@@ -1,6 +1,6 @@
 {
   "name": "kompyle-app",
-  "version": "0.9.6",
+  "version": "0.10.0",
   "private": true,
   "license": "MIT",
   "scripts": {
@@ -14,6 +14,7 @@
     "ats:check": "tsx scripts/check-ats-exports.ts",
     "editor:check": "tsx scripts/check-editor.ts",
     "applications:check": "tsx scripts/check-applications.ts",
+    "pdf-ats:check": "tsx scripts/check-pdf-ats.ts",
     "ats:hybrid-check": "tsx scripts/check-hybrid-ats.ts",
     "letter:check": "tsx scripts/check-letter-exports.ts",
     "models:check": "tsx scripts/check-ai-models.ts",

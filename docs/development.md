@@ -77,7 +77,8 @@ npm run desktop:dist        # build + installer for the current OS in desktop/di
 | `npm run experience:check` | Month-based experience calculation and its guards on CV and letter text |
 | `npm run facts:check` | Invented figures and unsupported skills never reach the adapted CV or the letter |
 | `npm run letter:check` | Cover letter PDF, DOCX and TXT exports for the three layouts |
-| `npm run import:check` | CV import without AI: two-column PDFs, link URLs, contact recovery, section mapping |
+| `npm run pdf-ats:check` | ATS check of the final PDF: every template passes, synthetic files trigger each problem (missing contact, columns, order, dates, glyphs) |
+| `npm run import:check` | CV import (no AI call): two-column PDFs, link URLs, contact recovery, section mapping; import without AI (`local-parser.ts`): PDF/DOCX/TXT export → reimport round trip of every template in both languages, synthetic CVs, date formats, layout regressions (`check-cv-import-regressions.ts`: columns under a header, Europass forms via `form-cv.ts`, Word tables, running page headers, Markdown, non-CV rejection) |
 | `npm run sparse-cv:check` | CVs without professional experience, end to end with a simulated AI; nothing is invented |
 | `npm run ai:fallback-check` | AI fallback logic with a simulated network (no keys needed) |
 | `npm run models:check` | Every free AI model in `src/lib/ai-models.ts` still exists and is still free (needs network) |
