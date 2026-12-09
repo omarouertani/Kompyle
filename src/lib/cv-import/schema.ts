@@ -238,8 +238,11 @@ export interface ImportCVRequest {
 export interface ImportCVResponse {
   cv: ImportedCV;
   warnings: ImportWarning[];
-  provider: AIProvider;
-  model: string;
+  /** Absents pour un import sans IA (`engine: "local"`). */
+  provider?: AIProvider;
+  model?: string;
+  /** « local » : structuré sur l'appareil, sans IA (`local-parser.ts`). Absent = IA. */
+  engine?: "ai" | "local";
 }
 
 /** Codes d'erreur traduits côté client (namespace CVImport). */

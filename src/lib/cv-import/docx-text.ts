@@ -104,23 +104,35 @@ export function wordXmlToText(xml: string): string {
     // Codes de champ (HYPERLINK "…", PAGE…) et texte supprimé (révisions).
     .replace(/<w:instrText\b[\s\S]*?<\/w:instrText>/g, "")
     .replace(/<w:delText\b[\s\S]*?<\/w:delText>/g, "")
-    // Propriétés de run : sans texte utile.
-    .replace(/<w:rPr\b[\s\S]*?<\/w:rPr>/g, "")
+    // Propriétés de run : sans texte utile. La forme vide `<w:rPr/>` d'abord :
+    // sinon la recherche du `</w:rPr>` suivant emporterait le texte entre les deux.
+    .replace(/<w:rPr(?:\s[^>]*)?\/>/g, "")
+    .replace(/<w:rPr(?:\s[^>]*)?>[\s\S]*?<\/w:rPr>/g, "")
     // Propriétés de paragraphe : on ne garde que l'information « liste à puces »
     // (et on évite les <w:tab> des taquets de tabulation définis dans <w:tabs>).
-    .replace(/<w:pPr\b[\s\S]*?<\/w:pPr>/g, (ppr) => (/<w:numPr\b/.test(ppr) ? "<kbullet/>" : ""));
+    .replace(/<w:pPr(?:\s[^>]*)?\/>/g, "")
+    .replace(/<w:pPr(?:\s[^>]*)?>[\s\S]*?<\/w:pPr>/g, (ppr) => (/<w:numPr\b/.test(ppr) ? "<kbullet/>" : ""));
 
   let out = "";
-  const re = /<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:tab\s*\/>|<w:(?:br|cr)\b[^>]*\/>|<\/w:p>|<\/w:tc>|<\/w:tr>|<kbullet\/>/g;
+  const re = /<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:tab\s*\/>|<w:(?:br|cr)\b[^>]*\/>|<\/w:p>|<w:tc\b[^>]*>|<\/w:tc>|<\/w:tr>|<kbullet\/>/g;
+  // Début de chaque cellule ouverte (tableaux imbriqués).
+  const cells: number[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(cleaned))) {
     const tag = m[0];
     if (m[1] !== undefined) out += decodeEntities(m[1]);
     else if (tag.startsWith("<w:tab")) out += "\t";
     else if (tag === "</w:p>") out += "\n";
-    // Tableau : cellules d'une même ligne séparées par une tabulation, une ligne par rangée.
-    else if (tag === "</w:tc>") out = out.replace(/\n$/, "") + "\t";
-    else if (tag === "</w:tr>") out = out.replace(/\t$/, "") + "\n";
+    else if (tag.startsWith("<w:tc")) cells.push(out.length);
+    // Tableau : cellules courtes d'une même ligne séparées par une tabulation
+    // (« Poste ⇥ 2020 – 2022 ») ; une cellule de plusieurs paragraphes est un
+    // bloc (colonne d'une mise en page en tableau) : ligne vide après elle,
+    // pour que son dernier paragraphe ne se colle pas au premier de la suivante.
+    else if (tag === "</w:tc>") {
+      const start = cells.pop() ?? out.length;
+      const block = out.slice(start).replace(/\n+$/, "").includes("\n");
+      out = out.replace(/\n+$/, "") + (block ? "\n\n" : "\t");
+    } else if (tag === "</w:tr>") out = out.replace(/\t$/, "") + (out.endsWith("\n") ? "" : "\n");
     else if (tag === "<kbullet/>") out += "• ";
     else out += "\n"; // w:br / w:cr
   }

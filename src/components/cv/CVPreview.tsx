@@ -8,6 +8,8 @@ import { DownloadMenu } from "./DownloadMenu";
 import { ExportPreviewDialog, type TextExportFormat } from "./ExportPreviewDialog";
 import { ExportErrorNotice, exportFailure, type ExportFailure } from "./ExportErrorNotice";
 import { ApiError, readApiError } from "@/lib/api-error";
+import { renderCvPdf } from "@/lib/cv-pdf-export";
+import { PdfAtsCheckDialog } from "./PdfAtsCheckDialog";
 import type { CVData } from "@/types/cv";
 import { normalizeTemplate } from "@/lib/cv-layout";
 import { TEMPLATES } from "@/lib/cv-templates";
@@ -178,6 +180,8 @@ export default function CVPreview({
   const [isDownloadingDocx, setIsDownloadingDocx] = useState(false);
   // Word / TXT preview (same projection as the files), opened from Export.
   const [textPreview, setTextPreview] = useState<TextExportFormat | null>(null);
+  // ATS check of the exported PDF (its text layer, as a parser reads it).
+  const [pdfCheckOpen, setPdfCheckOpen] = useState(false);
   const [confirmDeleteVersion, setConfirmDeleteVersion] = useState(false);
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
 
@@ -212,16 +216,8 @@ export default function CVPreview({
     setIsDownloading(true);
     setExportError(null);
     try {
-      const res = await fetch("/api/render-pdf?pageCount=1", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ data, template }),
-      });
-      if (!res.ok) throw await readApiError(res);
-      const blob = await res.blob();
+      const { blob, pages } = await renderCvPdf(data, template);
       const filename = `${safeFileName(["CV", data.personalInfo.name, data.personalInfo.role])}.pdf`;
-      const pages = Number(res.headers.get("X-PDF-Pages"));
-      if (!Number.isInteger(pages) || pages < 1 || blob.size === 0) throw new ApiError("render_failed");
       if (pages > 1) setPendingPdf({ blob, filename, pages, onExport });
       else downloadFile(blob, filename, onExport);
     } catch (err) {
@@ -273,6 +269,13 @@ export default function CVPreview({
         onFormatChange={setTextPreview}
         busy={isDownloadingDocx}
         onDownload={(format) => (format === "docx" ? handleDownloadDocx() : handleDownloadText())}
+      />
+      <PdfAtsCheckDialog
+        open={pdfCheckOpen}
+        onOpenChange={setPdfCheckOpen}
+        data={data}
+        template={template}
+        onDownload={(blob) => downloadFile(blob, `${safeFileName(["CV", data.personalInfo.name, data.personalInfo.role])}.pdf`, onExport)}
       />
       <AlertDialog open={!!pendingPdf} onOpenChange={open => { if (!open) setPendingPdf(null); }}>
         <AlertDialogContent>
@@ -471,6 +474,7 @@ export default function CVPreview({
                     { id: "docx", label: "DOCX", description: t("format_docx_desc"), onSelect: handleDownloadDocx, busy: isDownloadingDocx },
                     { id: "txt", label: "TXT", description: t("format_txt_desc"), onSelect: handleDownloadText },
                     { id: "preview", label: t("format_preview_badge"), description: t("format_preview_desc"), onSelect: () => setTextPreview("docx") },
+                    { id: "ats", label: t("format_ats_badge"), description: t("format_ats_desc"), onSelect: () => setPdfCheckOpen(true) },
                   ]}
                 />
               </span>

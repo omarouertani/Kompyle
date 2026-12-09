@@ -22,7 +22,8 @@ const EN_WORDS = [
 const FR_SET = new Set(FR_WORDS);
 const EN_SET = new Set(EN_WORDS);
 
-export function detectJobLanguage(text: string): "en" | "fr" {
+/** Nombre de mots-outils français et anglais du texte (égalité possible). */
+export function languageScores(text: string): { fr: number; en: number } {
   const words = text.toLowerCase().match(/[a-zàâäéèêëïîôöùûüç]+/g) ?? [];
   let fr = 0;
   let en = 0;
@@ -30,5 +31,10 @@ export function detectJobLanguage(text: string): "en" | "fr" {
     if (FR_SET.has(w)) fr++;
     if (EN_SET.has(w)) en++;
   }
+  return { fr, en };
+}
+
+export function detectJobLanguage(text: string): "en" | "fr" {
+  const { fr, en } = languageScores(text);
   return en > fr ? "en" : "fr";
 }

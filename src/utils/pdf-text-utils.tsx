@@ -32,14 +32,13 @@ export const formatUrl = (url: string) => {
   return clean.startsWith("http") ? clean : `https://${clean}`;
 };
 
-export const displayUrl = (url: string, isLinkedIn = false) => {
+/** URL as printed in the PDF: without scheme, `www.` and trailing slash, but
+ *  with its host and path (linkedin.com/in/x). ATS read the text layer, not the
+ *  link, so a bare handle would lose the address. */
+export const displayUrl = (url: string) => {
   if (!url) return "";
-  let clean = stripHtml(url).replace(/^(https?:\/\/)?(www\.)?/, "");
-  if (isLinkedIn) {
-    clean = clean.replace(/^linkedin\.com\/in\//i, "");
-  }
-  if (clean.endsWith("/")) clean = clean.slice(0, -1);
-  return clean;
+  const clean = stripHtml(url).replace(/^(https?:\/\/)?(www\.)?/, "");
+  return clean.endsWith("/") ? clean.slice(0, -1) : clean;
 };
 
 // No React hooks — these components are rendered by @react-pdf/renderer's

@@ -117,7 +117,7 @@ const CVTemplate: React.FC<CVTemplateProps> = ({ data, originalData, variant = "
     };
     if (personalInfo.phone) push(<Text key="phone" style={styles.contactHeaderItem}>{personalInfo.phone}</Text>);
     if (personalInfo.email) push(<Link key="email" src={`mailto:${personalInfo.email}`} style={styles.contactHeaderLink}>{personalInfo.email}</Link>);
-    if (personalInfo.linkedin) push(<Link key="linkedin" src={formatUrl(personalInfo.linkedin)} style={styles.contactHeaderLink}>{hasInlineHtml(personalInfo.linkedin) ? personalInfo.linkedin : displayUrl(personalInfo.linkedin, true)}</Link>);
+    if (personalInfo.linkedin) push(<Link key="linkedin" src={formatUrl(personalInfo.linkedin)} style={styles.contactHeaderLink}>{hasInlineHtml(personalInfo.linkedin) ? personalInfo.linkedin : displayUrl(personalInfo.linkedin)}</Link>);
     if (collection && personalInfo.portfolio) push(<Link key="portfolio" src={formatUrl(personalInfo.portfolio)} style={styles.contactHeaderLink}>{personalInfo.portfolio}</Link>);
     if (personalInfo.location) push(<Text key="location" style={styles.contactHeaderItem}>{personalInfo.location}</Text>);
     return <View>
