@@ -73,8 +73,8 @@
             "en": "A desktop workspace"
           },
           "body": {
-            "fr": "Redimensionnez l’Assistant et les listes de la bibliothèque ou des candidatures. Utilisez <b>F6</b> pour passer du document à l’Assistant. L’éditeur regroupe les réglages avancés dans l’inspecteur et place le zoom au bas du CV.",
-            "en": "Resize the Assistant and the library or application lists. Press <b>F6</b> to move between the document and Assistant. The editor puts advanced settings in the inspector and zoom controls below the CV."
+            "fr": "Redimensionnez l’Assistant et les listes de la bibliothèque ou des candidatures. Utilisez <b>F6</b> pour passer du document à l’Assistant. Consultez les touches de votre système dans <b>Paramètres › Raccourcis clavier</b>.",
+            "en": "Resize the Assistant and the library or application lists. Press <b>F6</b> to move between the document and Assistant. Find the keys for your operating system in <b>Settings › Keyboard shortcuts</b>."
           }
         }
       ]

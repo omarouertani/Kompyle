@@ -29,7 +29,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { SHORTCUTS, shortcutKeys } from "@/lib/shortcuts";
+import { useShortcutPlatform } from "@/lib/shortcuts";
+import { shortcutAria, shortcutKeys } from "@/lib/shortcut-bindings";
 import { cn } from "@/lib/utils";
 import type { SaveStatus } from "@/hooks/use-profile-manager";
 import type { CVLang } from "@/types/cv";
@@ -68,7 +69,6 @@ interface HeaderProps {
   onOpenUpdates?: () => void;
 }
 
-const toggleShortcut = SHORTCUTS.find((s) => s.id === "togglePanel")!;
 
 /**
  * The window's title bar (desktop app) and the app header (browser). Grouped
@@ -114,7 +114,8 @@ export default function Header({
   const nextLocale = locale === "fr" ? "en" : "fr";
   const active = profiles.find((p) => p.slug === selectedSlug);
   const title = documentTitle || active?.name || t("sample_cv");
-  const assistantKeys = shortcutKeys(toggleShortcut).join("+");
+  const platform = useShortcutPlatform();
+  const assistantKeys = shortcutKeys("togglePanel", platform).join("+");
 
   const tabClass = cn(
     "h-7 gap-1.5 rounded-md px-2.5 text-xs font-medium text-muted-foreground after:hidden sm:px-3 sm:text-xs",
@@ -197,7 +198,7 @@ export default function Header({
               </Button>
             </>
           ) : hasUnsavedChanges ? (
-            <Button variant="ghost" size="xs" className="h-6 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground" onClick={onSave} title={t("save_hint")}>
+            <Button variant="ghost" size="xs" className="h-6 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground" onClick={onSave} aria-keyshortcuts={shortcutAria("save", platform)} title={t("save_hint", { shortcut: shortcutKeys("save", platform).join("+") })}>
               <Save size={12} />
               <span className="max-lg:sr-only">{tp("save")}</span>
             </Button>
@@ -244,7 +245,7 @@ export default function Header({
           onClick={onToggleAssistant}
           aria-pressed={assistantOpen}
           aria-controls="assistant-dock"
-          aria-keyshortcuts={assistantKeys.replace("Ctrl", "Control")}
+          aria-keyshortcuts={shortcutAria("togglePanel", platform)}
           data-tour="assistant-toggle"
           title={`${assistantOpen ? tw("assistant_hide") : tw("assistant_show")} (${assistantKeys})`}
           className={cn("h-7 gap-1.5 px-2 text-xs font-medium", assistantOpen ? "bg-selected text-foreground" : "text-muted-foreground")}

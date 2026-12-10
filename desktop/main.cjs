@@ -8,6 +8,7 @@
 
 const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, net: electronNet, powerMonitor, screen, shell } = require("electron");
 const { createUpdateService, canWrite } = require("./updater.cjs");
+const { global: shortcuts, canvas: canvasShortcuts } = require("./shortcuts.json");
 const { spawn } = require("child_process");
 const fs = require("fs");
 const http = require("http");
@@ -400,9 +401,10 @@ function setApplicationMenu(language) {
   if (locale === menuLanguage) return;
   menuLanguage = locale;
   const menu = shellText(locale).menu;
-  const command = (id, accelerator) => ({
+  const accelerator = (binding) => binding?.replace("Primary", "CommandOrControl");
+  const command = (id) => ({
     label: menu[id],
-    ...(accelerator ? { accelerator } : {}),
+    ...(shortcuts[id] ? { accelerator: accelerator(shortcuts[id]) } : {}),
     click: (_item, window) => {
       if (window === mainWindow && !window.isDestroyed()) window.webContents.send("kompyle:command", id);
     },
@@ -411,28 +413,30 @@ function setApplicationMenu(language) {
     Menu.buildFromTemplate([
       ...(IS_MAC ? [{
         label: app.name,
-        submenu: [{ role: "about" }, command("settings", "CmdOrCtrl+,"), { type: "separator" },
+        submenu: [{ role: "about" }, command("settings"), { type: "separator" },
           { role: "services" }, { type: "separator" }, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" },
           { type: "separator" }, { role: "quit" }],
       }] : []),
       {
         label: menu.file,
-        submenu: [command("import", "CmdOrCtrl+O"), command("library"), { type: "separator" },
-          command("save", "CmdOrCtrl+S"), command("export", "CmdOrCtrl+Shift+E"), { type: "separator" }, { role: "close" }],
+        submenu: [command("import"), command("library"), { type: "separator" },
+          command("save"), command("export"), { type: "separator" }, { role: "close" }],
       },
       {
         role: "editMenu",
         label: menu.edit,
-        submenu: [{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }],
+        submenu: [{ role: "undo" }, { role: "redo", accelerator: accelerator(canvasShortcuts.redo[process.platform]) },
+          { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }],
       },
       {
         role: "viewMenu",
         label: menu.view,
         submenu: [
           command("viewCV"), command("viewLetter"), command("viewATS"), command("viewApplications"),
-          { type: "separator" }, command("togglePanel"), command("cyclePanes", "F6"),
+          { type: "separator" }, command("togglePanel"), command("cyclePanes"),
           { type: "separator" },
-          { role: "resetZoom" },
+          // Primary+0 fits the CV canvas. Whole-window zoom can still be reset from this menu.
+          { role: "resetZoom", accelerator: "CommandOrControl+Shift+0" },
           { role: "zoomIn", accelerator: "CmdOrCtrl+=" },
           { role: "zoomOut" },
           { type: "separator" },
@@ -444,7 +448,7 @@ function setApplicationMenu(language) {
       {
         role: "help",
         label: menu.help,
-        submenu: [command("tour", "F1"), ...(!IS_MAC ? [command("settings", "CmdOrCtrl+,")] : [])],
+        submenu: [command("tour"), ...(!IS_MAC ? [command("settings")] : [])],
       },
     ]),
   );

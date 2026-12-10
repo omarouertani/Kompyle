@@ -24,7 +24,8 @@ import { ApiKeysPanel } from "@/components/ApiKeysDialog";
 import { routing } from "@/i18n/routing";
 import { useDesktop, type DesktopInfo } from "@/lib/desktop";
 import { APP_VERSION, RELEASE_MANIFEST } from "@/lib/release";
-import { SHORTCUTS, shortcutKeys } from "@/lib/shortcuts";
+import { useShortcutPlatform } from "@/lib/shortcuts";
+import { SHORTCUT_GROUPS, shortcutKeys, type ShortcutId } from "@/lib/shortcut-bindings";
 import { cn } from "@/lib/utils";
 import type { UpdateCheckResponse } from "@/app/api/update-check/route";
 import { UpdatesSection } from "@/components/settings/UpdatesSection";
@@ -234,21 +235,30 @@ function DataSection() {
 
 function ShortcutsSection() {
   const t = useTranslations("Shortcuts");
+  const platform = useShortcutPlatform();
   return (
-    <ul className="overflow-hidden rounded-md border border-divider bg-panel">
-      {SHORTCUTS.map((s) => (
-        <li key={s.id} className="flex items-center justify-between gap-4 border-b border-divider px-4 py-2.5 last:border-b-0">
-          <span className="text-sm text-foreground">{t(s.id)}</span>
-          <span className="flex items-center gap-1">
-            {shortcutKeys(s).map((k) => (
-              <kbd key={k} className="min-w-6 rounded-md border border-border bg-muted px-1.5 py-0.5 text-center font-sans text-[11px] font-medium text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]">
-                {k}
-              </kbd>
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">{t("platform", { system: t(`systems.${platform}`) })}</p>
+      {(Object.keys(SHORTCUT_GROUPS) as (keyof typeof SHORTCUT_GROUPS)[]).map((group) => (
+        <section key={group}>
+          <h3 className="mb-2 text-sm font-medium text-foreground">{t(`groups.${group}`)}</h3>
+          <ul className="overflow-hidden rounded-md border border-divider bg-panel">
+            {(Object.keys(SHORTCUT_GROUPS[group]) as ShortcutId[]).map((id) => (
+              <li key={id} className="flex items-center justify-between gap-4 border-b border-divider px-4 py-2.5 last:border-b-0">
+                <span className="text-sm text-foreground">{t(id)}</span>
+                <kbd className="flex shrink-0 gap-1" aria-label={shortcutKeys(id, platform).map((key) => key === "⌘" ? t("commandKey") : key).join(" + ")}>
+                  {shortcutKeys(id, platform).map((key) => (
+                    <kbd key={key} className="min-w-6 rounded-md border border-border bg-muted px-1.5 py-0.5 text-center font-sans text-[11px] font-medium text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]">
+                      {key}
+                    </kbd>
+                  ))}
+                </kbd>
+              </li>
             ))}
-          </span>
-        </li>
+          </ul>
+        </section>
       ))}
-    </ul>
+    </div>
   );
 }
 

@@ -40,8 +40,6 @@ import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion";
 import { ModelSelect } from "@/components/ai/ModelSelect";
 import {
   effectiveLetterIntent,
-  isMacPlatform,
-  isSubmitShortcut,
   resolveAIAction,
   snapshotContent,
   type AIAction,
@@ -50,6 +48,8 @@ import {
   type CVIntent,
   type LetterIntent,
 } from "@/lib/ai-action";
+import { useShortcutPlatform } from "@/lib/shortcuts";
+import { matchesShortcut, shortcutAria, shortcutKeys } from "@/lib/shortcut-bindings";
 import {
   cvScopeExists,
   cvScopeKey,
@@ -256,9 +256,10 @@ export function AssistantPanel(props: AssistantPanelProps) {
     if (outcome !== "ok" && sentInstruction) setDrafts((d) => (d[key] ? d : { ...d, [key]: sentInstruction }));
   };
 
-  const shortcut = isMacPlatform() ? "⌘ Enter" : "Ctrl+Enter";
+  const platform = useShortcutPlatform();
+  const shortcut = shortcutKeys("submitAssistant", platform).join("+");
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (isSubmitShortcut(e)) {
+    if (!e.repeat && !e.nativeEvent.isComposing && matchesShortcut("submitAssistant", e, platform)) {
       e.preventDefault();
       void submit();
     }
@@ -413,7 +414,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
             <SquarePen />
           </IconButton>
           {onHide && (
-            <IconButton label={tw("assistant_hide")} shortcut="Ctrl+\" onClick={onHide}>
+            <IconButton label={tw("assistant_hide")} shortcut={shortcutKeys("togglePanel", platform).join("+")} onClick={onHide}>
               <X />
             </IconButton>
           )}
@@ -523,7 +524,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
                         onClick={() => void submit()}
                         aria-disabled={!action.canSubmit}
                         aria-label={tc(`action_${action.label}`)}
-                        aria-keyshortcuts="Control+Enter Meta+Enter"
+                        aria-keyshortcuts={shortcutAria("submitAssistant", platform)}
                         className="grid size-7 place-items-center rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-90 aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
                       >
                         <ArrowUp className="size-4" />

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { matchesShortcut, type ShortcutId } from "@/lib/shortcut-bindings";
+import { getShortcutPlatform } from "@/lib/shortcuts";
 import type { CVData, CVLayout } from "@/types/cv";
 import type { BlockPos } from "./snap";
 
@@ -54,23 +56,25 @@ export function useKeyboardShortcuts({
   const copiedRef = useRef<string[]>([]);
 
   useEffect(() => {
+    const platform = getShortcutPlatform();
     const handler = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
+      if (e.defaultPrevented || e.isComposing || target.closest("[role=dialog], [role=alertdialog]")) return;
       const isEditingText = target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA";
+      const matches = (id: ShortcutId) => matchesShortcut(id, e, platform);
 
       // Undo / Redo — actifs même sans sélection, et AUSSI dans un éditeur du
       // canvas (contentEditable) : une seule pile pour le texte et les blocs.
       // `undo`/`redo` commitent d'abord l'éditeur actif. Les <input>/<textarea>
       // (champs de la barre d'outils, formulaires) gardent leur undo natif.
       const isNativeField = target.tagName === "INPUT" || target.tagName === "TEXTAREA";
-      if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z")) {
+      if (matches("undo")) {
         if (isNativeField) return;
         e.preventDefault();
-        if (e.shiftKey) redo();
-        else undo();
+        undo();
         return;
       }
-      if ((e.ctrlKey || e.metaKey) && (e.key === "y" || e.key === "Y")) {
+      if (matches("redo") || (platform !== "darwin" && matchesShortcut("redo", e, platform === "win32" ? "linux" : "win32"))) {
         if (isNativeField) return;
         e.preventDefault();
         redo();
@@ -78,7 +82,7 @@ export function useKeyboardShortcuts({
       }
 
       // Ctrl/Cmd + 0 → « Ajuster à la largeur visible » (actif sans sélection)
-      if ((e.ctrlKey || e.metaKey) && e.key === "0") {
+      if (matches("fitCanvas")) {
         if (isEditingText) return;
         e.preventDefault();
         fitToScreen();
@@ -86,19 +90,18 @@ export function useKeyboardShortcuts({
       }
 
       // Ctrl/Cmd + A / C / V : dans un champ texte, on laisse le natif.
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !isEditingText) {
-        const k = e.key.toLowerCase();
-        if (k === "a") {
+      if (!isEditingText) {
+        if (matches("selectBlocks")) {
           e.preventDefault();
           setSelectedIds(getActivePageBlockIds());
           return;
         }
-        if (k === "c" && selectedIds.length > 0) {
+        if (matches("copyBlocks") && selectedIds.length > 0) {
           // Pas de preventDefault : une sélection de texte native reste copiable.
           copiedRef.current = selectedIds.filter(canDuplicate);
           return;
         }
-        if (k === "v" && copiedRef.current.length > 0) {
+        if (matches("pasteBlocks") && copiedRef.current.length > 0) {
           e.preventDefault();
           const pasted = pasteItems(copiedRef.current);
           if (pasted.length > 0) setSelectedIds(pasted);
@@ -110,7 +113,7 @@ export function useKeyboardShortcuts({
       if (isEditingText) return;
 
       // Ctrl/Cmd + G → grouper · Ctrl/Cmd + Shift + G → dégrouper
-      if ((e.ctrlKey || e.metaKey) && (e.key === "g" || e.key === "G")) {
+      if (matches("groupBlocks") || matches("ungroupBlocks")) {
         e.preventDefault();
         if (e.shiftKey) ungroupSelected();
         else groupSelected();
@@ -132,7 +135,7 @@ export function useKeyboardShortcuts({
       }
 
       // Ctrl/Cmd + D → duplique le 1er élément duplicable sélectionné
-      if ((e.ctrlKey || e.metaKey) && (e.key === "d" || e.key === "D")) {
+      if (matches("duplicateBlock")) {
         const duplicable = selectedIds.find(canDuplicate);
         if (duplicable) {
           e.preventDefault();

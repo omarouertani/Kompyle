@@ -3,6 +3,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useDismiss } from "@/hooks/use-dismiss";
+import { useShortcutPlatform } from "@/lib/shortcuts";
+import { shortcutKeys, type ShortcutId } from "@/lib/shortcut-bindings";
 import { cn } from "@/lib/utils";
 import { toolbarPill } from "./toolbar-styles";
 import {
@@ -128,6 +130,8 @@ export function CanvasToolbar({
   blockPage,
 }: CanvasToolbarProps) {
   const t = useTranslations("Canvas");
+  const platform = useShortcutPlatform();
+  const keys = (id: ShortcutId) => shortcutKeys(id, platform).join("+");
   const fmt = useCanvasFormat();
   const [showColorDrawer, setShowColorDrawer] = useState(false);
   // Couleurs récentes / de marque persistées dans le thème (survivent au
@@ -379,10 +383,10 @@ export function CanvasToolbar({
           {/* Thème & dimensions (palettes, couleurs, sidebar, compétences,
               tailles). Compact : police/taille restent inline ci-dessous. */}
           <ToolGroup>
-            <ToolButton title={t("undo")} disabled={!canUndo} onClick={() => onUndo?.()}>
+            <ToolButton title={t("undo", { shortcut: keys("undo") })} disabled={!canUndo} onClick={() => onUndo?.()}>
               <Undo2 size={13} strokeWidth={2.25} />
             </ToolButton>
-            <ToolButton title={t("redo")} disabled={!canRedo} onClick={() => onRedo?.()}>
+            <ToolButton title={t("redo", { shortcut: keys("redo") })} disabled={!canRedo} onClick={() => onRedo?.()}>
               <Redo2 size={13} strokeWidth={2.25} />
             </ToolButton>
           </ToolGroup>
@@ -476,7 +480,7 @@ export function CanvasToolbar({
 
           <ToolGroup>
             <ToolButton
-              title={t("format_bold")}
+              title={t("format_bold", { shortcut: keys("bold") })}
               disabled={noTarget}
               active={fmt.state.bold}
               onClick={() => applyFmt(() => fmt.exec("bold"), () => onBlockCommand?.("bold", undefined, { toggle: true }) ?? false)}
@@ -497,7 +501,7 @@ export function CanvasToolbar({
               <span aria-hidden className="text-[10px] leading-none tracking-tight" style={{ fontWeight: 600 }}>{t("format_semibold_glyph")}</span>
             </ToolButton>
             <ToolButton
-              title={t("format_italic")}
+              title={t("format_italic", { shortcut: keys("italic") })}
               disabled={noTarget}
               active={fmt.state.italic}
               onClick={() => applyFmt(() => fmt.exec("italic"), () => onBlockCommand?.("italic", undefined, { toggle: true }) ?? false)}
@@ -505,7 +509,7 @@ export function CanvasToolbar({
               <Italic size={13} strokeWidth={2.5} />
             </ToolButton>
             <ToolButton
-              title={t("format_underline")}
+              title={t("format_underline", { shortcut: keys("underline") })}
               disabled={noTarget}
               active={fmt.state.underline}
               onClick={() => applyFmt(() => fmt.exec("underline"), () => onBlockCommand?.("underline", undefined, { toggle: true }) ?? false)}
@@ -565,6 +569,7 @@ export function CanvasStatusBar({ page, pageCount, zoom, onPage, onZoom, onFit }
   onPage: (index: number) => void; onZoom: (value: number) => void; onFit: () => void;
 }) {
   const t = useTranslations("Canvas");
+  const platform = useShortcutPlatform();
   return (
     <div data-canvas-toolbar role="group" aria-label={t("view_controls")}
       className="flex min-h-9 shrink-0 items-center justify-between gap-2 border-t border-divider bg-chrome px-3">
@@ -580,7 +585,7 @@ export function CanvasStatusBar({ page, pageCount, zoom, onPage, onZoom, onFit }
         <ToolButton title={t("zoom_out")} disabled={zoom <= ZOOM_MIN} onClick={() => onZoom(Math.max(ZOOM_MIN, zoom - 0.1))}><Minus size={13} /></ToolButton>
         <span role="status" aria-label={t("zoom_level", { value: Math.round(zoom * 100) })} className="min-w-10 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span>
         <ToolButton title={t("zoom_in")} disabled={zoom >= ZOOM_MAX} onClick={() => onZoom(Math.min(ZOOM_MAX, zoom + 0.1))}><Plus size={13} /></ToolButton>
-        <ToolButton title={t("zoom_fit_tooltip")} onClick={onFit} className="px-2 font-medium">{t("zoom_fit")}</ToolButton>
+        <ToolButton title={t("zoom_fit_tooltip", { shortcut: shortcutKeys("fitCanvas", platform).join("+") })} onClick={onFit} className="px-2 font-medium">{t("zoom_fit")}</ToolButton>
       </div>
     </div>
   );
@@ -838,6 +843,7 @@ function FontSizeStepper({
 
 function ShortcutsHelpButton({ compact }: { compact: boolean }) {
   const t = useTranslations("Canvas");
+  const platform = useShortcutPlatform();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(open, () => setOpen(false), ref);
@@ -850,7 +856,11 @@ function ShortcutsHelpButton({ compact }: { compact: boolean }) {
         <>
           <div className={cn("absolute right-0 top-full z-40 w-72 popover-surface motion-pop p-3 text-[11px] text-foreground/90 leading-relaxed", compact && "max-w-full")}>
             <div className="font-semibold text-xs text-foreground mb-1.5">{t("shortcuts_title")}</div>
-            <div className="text-muted-foreground">{t("hint")}</div>
+            <div className="text-muted-foreground">{t("hint", {
+              group: shortcutKeys("groupBlocks", platform).join("+"),
+              fit: shortcutKeys("fitCanvas", platform).join("+"),
+              undo: shortcutKeys("undo", platform).join("+"),
+            })}</div>
           </div>
         </>
       )}

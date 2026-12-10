@@ -117,13 +117,6 @@ export function resolveAIAction(input: AIActionInput): AIAction {
   );
 }
 
-/** Ctrl+Enter (⌘+Enter on macOS) sends; Enter alone always inserts a new line. */
-export function isSubmitShortcut(e: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean; nativeEvent?: { isComposing?: boolean } }): boolean {
-  return e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && !e.nativeEvent?.isComposing;
-}
-
-export const isMacPlatform = () => typeof navigator !== "undefined" && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent);
-
 // ─── Snapshot ───────────────────────────────────────────────────────────────
 
 /**

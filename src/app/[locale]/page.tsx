@@ -36,7 +36,8 @@ import { OnboardingTour, requestTour } from "@/components/OnboardingTour";
 import { ProfileLibrary } from "@/components/profiles/ProfileLibrary";
 import { SettingsView, type SettingsSection } from "@/components/settings/SettingsDialog";
 import { takeLaunchIntent } from "@/lib/launch-intent";
-import { OPEN_EXPORT_EVENT, useShortcuts } from "@/lib/shortcuts";
+import { getShortcutPlatform, OPEN_EXPORT_EVENT, useShortcuts } from "@/lib/shortcuts";
+import { shortcutKeys } from "@/lib/shortcut-bindings";
 import { getDesktop } from "@/lib/desktop";
 import { DesktopUpdateBanner } from "@/components/DesktopUpdateBanner";
 import { desktopUpdates } from "@/hooks/use-desktop-update";
@@ -422,7 +423,7 @@ export default function AdaptPage() {
     profile.setCoverLetterData(null);
     setActiveRightTab("cv");
     toast.success(ti("toast_applied"), {
-      description: ti("toast_applied_hint"),
+      description: ti("toast_applied_hint", { shortcut: shortcutKeys("undo", getShortcutPlatform()).join("+") }),
       duration: 10_000,
       action: {
         label: ti("undo"),

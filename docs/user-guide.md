@@ -194,17 +194,14 @@ Free tiers have rate and daily limits. When one is reached, Kompyle says so: wai
 
 ## Settings and shortcuts
 
-**Settings** (gear icon or <kbd>Ctrl</kbd>+<kbd>,</kbd>) holds the interface language and theme (light, dark, system), AI keys, a shortcut to the CV library, data and log folders (desktop app), keyboard shortcuts, the version and updates. **Back** or <kbd>Esc</kbd> returns to the document.
+**Settings** (gear icon) holds the interface language and theme, AI keys, the CV library link, desktop data and log folders, keyboard shortcuts, and updates. **Back** or <kbd>Esc</kbd> returns to the document.
 
-| Shortcut | Action |
-| --- | --- |
-| <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save |
-| <kbd>Ctrl</kbd>+<kbd>O</kbd> | Import a CV |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> | Export |
-| <kbd>Ctrl</kbd>+<kbd>\\</kbd> | Show or hide the Assistant |
-| <kbd>F1</kbd> | Guided tour |
+Open **Settings › Keyboard shortcuts** for the application, Assistant, and CV editor shortcuts. Kompyle detects your system automatically. For example, <kbd>⌘</kbd>+<kbd>,</kbd> opens Settings on macOS and <kbd>Ctrl</kbd>+<kbd>,</kbd> opens it on Windows and Linux.
 
-On macOS, use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd>.
+| CV editor action | Windows | macOS | Linux |
+| --- | --- | --- | --- |
+| Undo | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | <kbd>⌘</kbd>+<kbd>Z</kbd> | <kbd>Ctrl</kbd>+<kbd>Z</kbd> |
+| Redo | <kbd>Ctrl</kbd>+<kbd>Y</kbd> | <kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> |
 
 ## Guided tour and What's new
 
