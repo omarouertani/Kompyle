@@ -48,17 +48,14 @@ export interface AIReply {
 interface UseAISubmissionDeps {
   /** Clé API du provider sélectionné (BYOK). Vide → l'appel est bloqué avant le réseau. */
   apiKey: string | undefined;
-  locale: string;
   selectedProfile: string;
   /** Ligne DB active : une réponse tardive n'est jamais appliquée à une autre version. */
   currentProfileId: string | null;
   currentCV: CVData;
   coverLetterData: CoverLetterData | null;
-  selectedTemplate: string;
   /** Creates the adapted version; resolves true once it is saved. */
   applyAdaptation: (cv: CVData) => Promise<boolean>;
   /** Saves pending edits before the page reloads in another language. */
-  flushPending?: () => Promise<boolean>;
   /** Recovery actions offered on failures. */
   onRetry?: (snapshot: AIRequestSnapshot) => void;
   onOpenKeys?: () => void;
@@ -88,8 +85,8 @@ export const identityOf = (profile: string, versionId: string | null) => `${prof
 
 export function useAISubmission(deps: UseAISubmissionDeps) {
   const {
-    apiKey, locale, selectedProfile, currentProfileId, currentCV, coverLetterData, selectedTemplate,
-    applyAdaptation, flushPending, onRetry, onOpenKeys, setCurrentCV, setCoverLetterData, setStatus, setStatusMessage, setStatusDetails, setLoadingType, onReply, t,
+    apiKey, selectedProfile, currentProfileId, currentCV, coverLetterData,
+    applyAdaptation, onRetry, onOpenKeys, setCurrentCV, setCoverLetterData, setStatus, setStatusMessage, setStatusDetails, setLoadingType, onReply, t,
   } = deps;
   const describeError = useErrorText();
 
@@ -267,30 +264,7 @@ export function useAISubmission(deps: UseAISubmissionDeps) {
 
       if (s.kind === "adapt-cv") {
         // A NEW version is created from the CV as it was sent: nothing is overwritten.
-        const jobLang = detectJobLanguage(s.job ?? "");
-        if (jobLang !== locale) {
-          // The page reloads in the posting's language: pending edits are saved
-          // first, and the adaptation is handed over (it is saved there).
-          if (flushPending && !(await flushPending())) {
-            fail(new ApiError("storage_unavailable"));
-            return false;
-          }
-          try {
-            sessionStorage.setItem("pending_adapted_cv", JSON.stringify({
-              adaptedCV: data.adaptedCV, originalCV: s.cv, jobDescription: s.job, profile: s.profile, template: selectedTemplate, model: data.model,
-            }));
-          } catch {
-            // No session storage (quota, private mode): stay here, in this language.
-            const saved = await applyAdaptation(data.adaptedCV);
-            const text = t("status_success_cv", { provider: via });
-            setDocStatus("success", text, saved ? null : tc("reply_adapted_unsaved"));
-            onReply(s.id, { ...meta, status: "success", text: saved ? text : `${text} ${tc("reply_adapted_unsaved")}` });
-            return true;
-          }
-          window.location.href = `/${jobLang}`;
-          return true;
-        }
-        const saved = await applyAdaptation(data.adaptedCV);
+        const saved = await applyAdaptation({ ...data.adaptedCV, language: detectJobLanguage(s.job ?? "") });
         const text = t("status_success_cv", { provider: via });
         // Shown either way; "saved" is claimed only once the server confirmed it.
         setDocStatus("success", text, saved ? null : tc("reply_adapted_unsaved"));
@@ -409,7 +383,7 @@ export function useAISubmission(deps: UseAISubmissionDeps) {
       setLoadingType(null);
       setPendingId((cur) => (cur === s.id ? null : cur));
     }
-  }, [apiKey, locale, selectedTemplate, applyAdaptation, flushPending, onRetry, onOpenKeys, describeError, setCurrentCV, setCoverLetterData, setLoadingType, setDocStatus, onReply, staleFor, holdForConflict, offerReview, t, tOp, tc]);
+  }, [apiKey, applyAdaptation, onRetry, onOpenKeys, describeError, setCurrentCV, setCoverLetterData, setLoadingType, setDocStatus, onReply, staleFor, holdForConflict, offerReview, t, tOp, tc]);
 
   return {
     run,

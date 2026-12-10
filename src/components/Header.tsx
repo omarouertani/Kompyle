@@ -31,17 +31,20 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SHORTCUTS, shortcutKeys } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
-import type { SettingsProfile } from "@/components/settings/SettingsDialog";
 import type { SaveStatus } from "@/hooks/use-profile-manager";
+import type { CVLang } from "@/types/cv";
 
 export type DocumentView = "cv" | "letter" | "ats" | "applications";
 
 interface HeaderProps {
-  profiles: SettingsProfile[];
+  profiles: { slug: string; name: string; archived?: boolean }[];
   selectedSlug: string;
   profilesLoading: boolean;
   onSelectProfile: (slug: string) => void;
   onManageProfiles: () => void;
+  documentLanguages: CVLang[];
+  currentDocumentLanguage: CVLang;
+  onDocumentLanguageChange: (language: CVLang) => void;
   onImport: () => void;
   onOpenSettings: () => void;
   saveStatus: SaveStatus;
@@ -49,7 +52,7 @@ interface HeaderProps {
   onSave: () => void;
   /** Why the last save failed (localized), shown with the Retry save action. */
   saveErrorText?: string | null;
-  /** Switching language reloads the profile: pending edits are saved first. */
+  /** The application locale can change independently of the document. */
   onSwitchLanguage?: (locale: string) => void;
   /** Document view shown in the workspace (CV, letter, ATS). */
   view: DocumentView;
@@ -78,6 +81,9 @@ export default function Header({
   profilesLoading,
   onSelectProfile,
   onManageProfiles,
+  documentLanguages,
+  currentDocumentLanguage,
+  onDocumentLanguageChange,
   onImport,
   onOpenSettings,
   saveStatus,
@@ -97,6 +103,7 @@ export default function Header({
   const inAppUpdates = !!useDesktop()?.updates;
   const t = useTranslations("Header");
   const tp = useTranslations("Profiles");
+  const tl = useTranslations("ProfileLibrary");
   const tt = useTranslations("Tour");
   const tw = useTranslations("Workspace");
   const locale = useLocale();
@@ -133,25 +140,37 @@ export default function Header({
                 }
               />
               <DropdownMenuContent align="start" className="w-56">
-                {profiles.map((p) => (
+                {profiles.filter((p) => !p.archived || p.slug === selectedSlug).map((p) => (
                   <DropdownMenuItem key={p.slug} onClick={() => onSelectProfile(p.slug)}>
                     <span className="min-w-0 flex-1 truncate">{p.name}</span>
                     {p.slug === selectedSlug && <Check className="text-foreground!" />}
                   </DropdownMenuItem>
                 ))}
                 {profiles.length > 0 && <DropdownMenuSeparator />}
+                {documentLanguages.map((language) => (
+                  <DropdownMenuItem key={language} onClick={() => onDocumentLanguageChange(language)}>
+                    <FileText />
+                    <span className="flex-1">{tl("base_language", { language: tl(language) })}</span>
+                    {currentDocumentLanguage === language && <span className="text-xs text-muted-foreground">{language.toUpperCase()}</span>}
+                  </DropdownMenuItem>
+                ))}
+                {documentLanguages.length > 0 && <DropdownMenuSeparator />}
                 <DropdownMenuItem onClick={onImport}>
                   <FileUp />
                   {t("import_cv")}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={onManageProfiles}>
                   <UsersRound />
-                  {t("manage_profiles")}
+                  {tl("title")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           )}
         </span>
+        <Button variant="ghost" size="icon-sm" className="hidden shrink-0 md:inline-flex"
+          onClick={onManageProfiles} aria-label={tl("title")} title={tl("title")}>
+          <UsersRound />
+        </Button>
 
         {/* Save state: quiet text, a button only when there is something to save.
             A failed save stays visible (document-level) with its Retry action. */}

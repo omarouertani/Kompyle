@@ -2,7 +2,7 @@ import type { ImportedCV } from "./schema";
 import { templateLineFlags } from "./placeholders";
 
 /**
- * Contrôles DÉTERMINISTES après l'extraction par l'IA (aucun appel réseau) :
+ * Contrôles après la structuration du texte extrait :
  *  - coordonnées oubliées récupérées dans le texte source (e-mail, téléphone,
  *    LinkedIn, site / GitHub) ;
  *  - sections libres qui correspondent à une section du modèle (Langues,
@@ -75,73 +75,11 @@ export function recoverContacts(cv: ImportedCV, source: string): { cv: ImportedC
   return { cv: { ...cv, personalInfo: pi }, recovered };
 }
 
-// ─── Sections libres → sections du modèle ───────────────────────────────────
-
 const deaccent = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-
-const SECTION_MATCHERS: { field: "languages" | "certifications" | "interests" | "skills" | "summary"; re: RegExp }[] = [
-  { field: "languages", re: /^(langues?( parlees| etrangeres| vivantes)?|languages?( spoken)?|competences linguistiques|language skills|langues et niveaux)$/ },
-  { field: "certifications", re: /^(certifications?|certificats?|certificates?|licences? et certifications|licenses? (?:&|and) certifications)$/ },
-  { field: "interests", re: /^(centres? d'interets?|interets?|loisirs|hobbies|interests|passions|activites extra-?professionnelles)$/ },
-  { field: "skills", re: /^(competences( techniques)?|skills|technical skills|savoir-faire|outils|technologies)$/ },
-  { field: "summary", re: /^(profil( professionnel)?|a propos( de moi)?|resume|summary|about( me)?|objectif|profile|professional summary)$/ },
-];
-
-const splitLines = (content: string) =>
-  content
-    .split(/\n|•|·|;/)
-    .map((l) => l.replace(/^[-–*▪◦●]\s*/, "").trim())
-    .filter(Boolean);
-
-/** Range une section libre dans la section équivalente du modèle si celle-ci est vide. */
-export function promoteCustomSections(cv: ImportedCV): ImportedCV {
-  const out: ImportedCV = { ...cv, personalInfo: { ...cv.personalInfo }, customSections: [] };
-  for (const section of cv.customSections ?? []) {
-    const match = SECTION_MATCHERS.find((m) => m.re.test(deaccent(section.title).replace(/[:.]$/, "")));
-    const lines = splitLines(section.content);
-    let moved = false;
-    if (match && lines.length) {
-      switch (match.field) {
-        case "languages":
-          if (!out.spokenLanguages.length) {
-            out.spokenLanguages = lines;
-            moved = true;
-          }
-          break;
-        case "certifications":
-          if (!out.personalInfo.certifications) {
-            out.personalInfo.certifications = lines.join(", ");
-            moved = true;
-          }
-          break;
-        case "interests":
-          if (!out.personalInfo.interests) {
-            out.personalInfo.interests = lines.join(" · ");
-            moved = true;
-          }
-          break;
-        case "skills":
-          if (!out.skills.length) {
-            out.skills = [{ id: section.id, category: section.title, items: lines.join(", ") }];
-            moved = true;
-          }
-          break;
-        case "summary":
-          if (!out.personalInfo.summary) {
-            out.personalInfo.summary = section.content.trim();
-            moved = true;
-          }
-          break;
-      }
-    }
-    if (!moved) out.customSections!.push(section);
-  }
-  return out;
-}
 
 // ─── Sections courtes lues directement dans le texte source ─────────────────
 // Les langues, certifications et centres d'intérêt sont des listes courtes que
-// les modèles oublient souvent (colonne latérale, une ou deux lignes). On les
+// peuvent se trouver dans une colonne latérale ou tenir sur une ligne. On les
 // relit dans le texte source, sous leur titre, et on complète ce qui manque.
 
 /** Titres de section connus (comparés sans accents, en minuscules). */
@@ -266,7 +204,7 @@ export function completeFromSource(cv: ImportedCV, source: string): { cv: Import
   const out: ImportedCV = { ...cv, personalInfo: { ...cv.personalInfo }, spokenLanguages: [...cv.spokenLanguages], skills: [] };
   const added: string[] = [];
 
-  // L'IA range souvent « Langues : Arabe, Français… » parmi les compétences :
+  // Une mise en page compacte peut ranger « Langues : Arabe, Français… » parmi les compétences :
   // ce groupe va dans la section Langues du modèle (de même pour les
   // certifications et les centres d'intérêt quand leur section est vide).
   for (const group of cv.skills) {
@@ -415,7 +353,7 @@ const flat = (s: string) => deaccent(s.replace(/\\n|\n/g, " ")).replace(/[^a-z0-
 
 const BULLET_START = /^[•·▪◦●■►▸‣⁃✓✔*–—-]\s/;
 
-/** Faut-il relancer pour récupérer du contenu oublié ? */
-export function needsCoverageRetry(c: Coverage): boolean {
+/** La vérification doit-elle signaler des lignes non reprises ? */
+export function hasPartialCoverage(c: Coverage): boolean {
   return c.missingLines.length >= 2 && c.ratio < 0.9;
 }

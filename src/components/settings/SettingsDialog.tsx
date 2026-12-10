@@ -6,29 +6,22 @@ import { useTheme } from "next-themes";
 import {
   ArrowLeft,
   ArrowUpCircle,
-  Check,
   Database,
   ExternalLink,
-  FileUp,
   FolderOpen,
   Info,
   Keyboard,
   KeyRound,
   Monitor,
   Moon,
-  Pencil,
-  Plus,
   SlidersHorizontal,
   Sun,
-  Trash2,
   UsersRound,
-  X,
 } from "@/components/icons";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { ApiKeysPanel } from "@/components/ApiKeysDialog";
-import { routing, usePathname, useRouter } from "@/i18n/routing";
+import { routing } from "@/i18n/routing";
 import { useDesktop, type DesktopInfo } from "@/lib/desktop";
 import { APP_VERSION, RELEASE_MANIFEST } from "@/lib/release";
 import { SHORTCUTS, shortcutKeys } from "@/lib/shortcuts";
@@ -49,12 +42,6 @@ const SECTION_ICONS: Record<SettingsSection, React.ComponentType<{ size?: number
   about: Info,
 };
 
-export interface SettingsProfile {
-  id: string;
-  slug: string;
-  name: string;
-}
-
 interface SettingsViewProps {
   /** Back to where Settings was opened from (the document, or the import). */
   onClose: () => void;
@@ -62,13 +49,8 @@ interface SettingsViewProps {
   backLabel: string;
   section: SettingsSection;
   onSectionChange: (section: SettingsSection) => void;
-  profiles: SettingsProfile[];
-  selectedSlug: string;
-  onSelectProfile: (slug: string) => void;
-  onCreateProfile: (name: string) => Promise<unknown>;
-  onRenameProfile: (id: string, name: string) => Promise<boolean>;
-  onDeleteProfile: (id: string) => Promise<boolean>;
-  onImport: () => void;
+  onOpenLibrary: () => void;
+  onSwitchLanguage: (locale: string) => void;
   onReplayTour: () => void;
   /** Desktop: "Restart and update" (the page checks for work in progress first). */
   onInstallUpdate?: () => void;
@@ -155,9 +137,9 @@ export function SettingsView(props: SettingsViewProps) {
               <h3 className="text-base font-semibold text-foreground text-balance">{t(`nav_${current}`)}</h3>
               <p className="mt-1 text-sm text-muted-foreground text-pretty">{t(`${current}_intro`)}</p>
               <div className="mt-5">
-                {current === "general" && <GeneralSection />}
+                {current === "general" && <GeneralSection onSwitchLanguage={props.onSwitchLanguage} />}
                 {current === "ai" && <ApiKeysPanel />}
-                {current === "profiles" && <ProfilesSection {...props} />}
+                {current === "profiles" && <Button variant="outline" onClick={props.onOpenLibrary}><UsersRound data-icon="inline-start" />{t("open_library")}</Button>}
                 {current === "data" && desktop && <DataSection />}
                 {current === "updates" && desktop?.updates && <UpdatesSection onInstall={props.onInstallUpdate} />}
                 {current === "shortcuts" && <ShortcutsSection />}
@@ -190,11 +172,9 @@ function Row({ label, help, children }: { label: string; help?: string; children
   );
 }
 
-function GeneralSection() {
+function GeneralSection({ onSwitchLanguage }: { onSwitchLanguage: (locale: string) => void }) {
   const t = useTranslations("Settings");
   const locale = useLocale();
-  const router = useRouter();
-  const pathname = usePathname();
   const { theme, setTheme } = useTheme();
 
   return (
@@ -204,7 +184,7 @@ function GeneralSection() {
           value={locale}
           aria-label={t("language")}
           options={routing.locales.map((l) => ({ value: l, label: t(`language_${l}`) }))}
-          onChange={(l) => router.replace(pathname, { locale: l })}
+          onChange={onSwitchLanguage}
         />
       </Row>
       <Row label={t("theme")} help={t("theme_help")}>
@@ -220,138 +200,6 @@ function GeneralSection() {
         />
       </Row>
     </Rows>
-  );
-}
-
-function ProfilesSection({
-  profiles,
-  selectedSlug,
-  onSelectProfile,
-  onCreateProfile,
-  onRenameProfile,
-  onDeleteProfile,
-  onImport,
-}: SettingsViewProps) {
-  const t = useTranslations("Settings");
-  const [editing, setEditing] = useState<string | null>(null); // profile id, or "new"
-  const [value, setValue] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [toDelete, setToDelete] = useState<SettingsProfile | null>(null);
-
-  const startEdit = (id: string, initial: string) => {
-    setError(null);
-    setEditing(id);
-    setValue(initial);
-  };
-  const cancel = () => {
-    setEditing(null);
-    setValue("");
-  };
-  const submit = async () => {
-    const name = value.trim();
-    if (!name || !editing) return;
-    if (editing === "new") {
-      await onCreateProfile(name);
-    } else if (!(await onRenameProfile(editing, name))) {
-      setError(t("profiles_rename_error"));
-      return;
-    }
-    cancel();
-  };
-
-  const nameInput = (
-    <span className="flex items-center gap-1.5">
-      <input
-        autoFocus
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") submit();
-          if (e.key === "Escape") cancel();
-        }}
-        placeholder={t("profiles_name_placeholder")}
-        className="h-8 w-56 max-w-full rounded-md border border-input bg-elevated px-2.5 text-sm focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus/30"
-      />
-      <Button size="icon" className="size-8" onClick={submit} disabled={!value.trim()} aria-label={t("profiles_confirm")}>
-        <Check size={15} />
-      </Button>
-      <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" onClick={cancel} aria-label={t("profiles_cancel")}>
-        <X size={15} />
-      </Button>
-    </span>
-  );
-
-  return (
-    <div className="flex flex-col gap-5">
-      <ul className="overflow-hidden rounded-md border border-divider bg-panel">
-        {profiles.length === 0 && <li className="px-4 py-5 text-sm text-muted-foreground">{t("profiles_empty")}</li>}
-        {profiles.map((p) => {
-          const active = p.slug === selectedSlug;
-          return (
-            <li key={p.slug} className="flex min-h-12 items-center gap-3 border-b border-divider px-4 last:border-b-0">
-              {editing === p.id ? (
-                nameInput
-              ) : (
-                <>
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{p.name}</span>
-                  {active ? (
-                    <span className="flex items-center gap-1 px-1 text-xs font-medium text-muted-foreground"><Check size={13} className="text-primary" />{t("profiles_active")}</span>
-                  ) : (
-                    <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => onSelectProfile(p.slug)}>
-                      {t("profiles_open")}
-                    </Button>
-                  )}
-                  <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" onClick={() => startEdit(p.id, p.name)} title={t("profiles_rename")} aria-label={t("profiles_rename")}>
-                    <Pencil size={15} />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-8 text-muted-foreground hover:text-destructive"
-                    onClick={() => setToDelete(p)}
-                    title={t("profiles_delete")}
-                    aria-label={t("profiles_delete")}
-                  >
-                    <Trash2 size={15} />
-                  </Button>
-                </>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {error && <p className="-mt-2 text-xs text-destructive">{error}</p>}
-
-      <div className="flex items-center gap-2">
-        {editing === "new" ? (
-          nameInput
-        ) : (
-          <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => startEdit("new", "")}>
-            <Plus size={15} />
-            {t("profiles_new")}
-          </Button>
-        )}
-        <Button variant="ghost" size="sm" className="h-8 gap-1.5" onClick={onImport}>
-          <FileUp size={15} />
-          {t("profiles_import")}
-        </Button>
-      </div>
-
-      <ConfirmDialog
-        open={!!toDelete}
-        onOpenChange={(o) => !o && setToDelete(null)}
-        destructive
-        title={t("profiles_delete_title")}
-        description={toDelete ? t("profiles_delete_confirm", { name: toDelete.name }) : undefined}
-        cancelLabel={t("profiles_cancel")}
-        confirmLabel={t("profiles_delete")}
-        onConfirm={async () => {
-          const target = toDelete;
-          setToDelete(null);
-          if (target && !(await onDeleteProfile(target.id))) setError(t("profiles_delete_error"));
-        }}
-      />
-    </div>
   );
 }
 

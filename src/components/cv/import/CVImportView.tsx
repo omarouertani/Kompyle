@@ -2,19 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowLeft, Check, ChevronRight, ClipboardPaste, FileText, FileUp, KeyRound, RotateCcw, ScanText, ShieldCheck } from "@/components/icons";
+import { ArrowLeft, Check, ChevronRight, ClipboardPaste, FileText, FileUp, RotateCcw, ScanText, ShieldCheck } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { OperationStatus, type OperationState } from "@/components/ui/operation-status";
 import { cn } from "@/lib/utils";
-import type { AIProvider } from "@/types/cv";
-import { defaultModelFor, getModelName } from "@/lib/ai-models";
-import { backupProvidersFor } from "@/lib/ai-fallback";
-import { PROVIDER_META } from "@/hooks/use-ai-provider-config";
-import { useApiKeys } from "@/hooks/use-api-keys";
-import { useCVImport, type ImportErrorState, type ImportPhase } from "@/hooks/use-cv-import";
-import { useErrorText } from "@/hooks/use-error-text";
-import { isAIFailureCode } from "@/lib/api-error";
+import { useCVImport, type ImportPhase } from "@/hooks/use-cv-import";
 import { IMPORT_ACCEPT } from "@/lib/cv-import/limits";
 import type { ImportedCV } from "@/lib/cv-import/schema";
 import { ImportReview } from "./ImportReview";
@@ -26,20 +19,11 @@ interface CVImportViewProps {
   onClose: () => void;
   /** File dropped on the window: read (locally) as soon as the view opens. */
   initialFile?: File | null;
-  provider: AIProvider;
-  model: string;
-  apiKey: string | undefined;
   /** A new profile can be created (database available). */
   canCreateProfile: boolean;
-  /** Opens Settings › AI keys over the import; the draft stays as it is. */
-  onOpenKeySettings: () => void;
-  /** Applies the imported CV; false if applying failed (the view stays open). */
   /** true once applied; otherwise the localized reason, shown here (the review and its choices are kept). */
   onApply: (cv: ImportedCV, target: ImportTarget, pageCount?: number) => Promise<true | string> | true | string;
 }
-
-/** Failure reasons for which another provider has a real chance to succeed. */
-const RETRYABLE_ELSEWHERE = new Set(["rate_limit", "quota", "model_unavailable", "timeout", "server", "network", "empty", "unknown", "auth"]);
 
 /** The import's real phases, as the stepper shows them (driven by useCVImport). */
 const STEPS: { id: string; phases: ImportPhase[] }[] = [
@@ -57,31 +41,20 @@ function formatOf(fileName: string | undefined): string | null {
   return ext && ext !== fileName ? ext.toUpperCase() : null;
 }
 
-/**
- * Import of an existing CV, shown in the workspace in place of the document
- * (a temporary view, not a modal): choose (file, drag and drop or pasted text,
- * read locally) → provider disclosure, nothing sent before an explicit
- * « Extract » → analysis by the chosen provider → review → explicit Apply.
- * Without an AI key (or on request) the text is structured on this device,
- * without AI (`local-parser.ts`): nothing is sent, same review.
- */
-export function CVImportView({ onClose, initialFile, provider, model, apiKey, canCreateProfile, onOpenKeySettings, onApply }: CVImportViewProps) {
+/** Lit et structure le CV sur cet appareil avant de le présenter à la vérification. */
+export function CVImportView({ onClose, initialFile, canCreateProfile, onApply }: CVImportViewProps) {
   const t = useTranslations("CVImport");
   const tw = useTranslations("Workspace");
   const tOp = useTranslations("Operation");
-  const describeError = useErrorText();
   const [applyError, setApplyError] = useState<string | null>(null);
-  const imp = useCVImport({ provider, model, apiKey });
+  const imp = useCVImport();
   const { readFile } = imp;
-  const { keys } = useApiKeys();
   const [source, setSource] = useState<"file" | "paste">("file");
   const [pasted, setPasted] = useState("");
   const [dragOver, setDragOver] = useState(false);
   const [applying, setApplying] = useState(false);
   /** The user stopped waiting for the last analysis (shown until the next action). */
   const [cancelled, setCancelled] = useState(false);
-  // Provider actually used for the last analysis (after « Retry with… »).
-  const [activeProvider, setActiveProvider] = useState<AIProvider>(provider);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   // File dropped on the window: read (locally) when the view opens.
@@ -94,45 +67,11 @@ export function CVImportView({ onClose, initialFile, provider, model, apiKey, ca
     headingRef.current?.focus();
   }, []);
 
-  const providerLabel = PROVIDER_META[provider]?.label ?? provider;
-  const modelLabel = getModelName(model);
-  const others = backupProvidersFor(provider);
-  const keyMissing = !apiKey?.trim();
-
   const restart = () => {
     imp.reset();
     setPasted("");
     setCancelled(false);
-    setActiveProvider(provider);
   };
-
-  const errorMessage = (e: ImportErrorState): string => {
-    // Reading the file here: the import's own messages.
-    if (e.stage === "read") return t.has(`error_${e.code}`) ? t(`error_${e.code}`) : t("error_read_failed");
-    // The analysis: a provider failure names the provider and its cause.
-    if (e.error && (isAIFailureCode(e.code) || !t.has(`error_${e.code}`))) return describeError(e.error).message;
-    return t(`error_${e.code}`);
-  };
-
-  const analyzeLocally = () => {
-    setCancelled(false);
-    void imp.analyzeLocally();
-  };
-
-  const analyze = (override?: AIProvider) => {
-    setCancelled(false);
-    if (override) {
-      setActiveProvider(override);
-      void imp.analyze({ provider: override, model: defaultModelFor(override), apiKey: keys[override] ?? "" });
-    } else {
-      setActiveProvider(provider);
-      void imp.analyze();
-    }
-  };
-
-  const canRetryElsewhere =
-    !!imp.error && imp.phase === "ready" && others.length > 0 &&
-    imp.error.stage === "analyze" && (imp.error.code === "ai_failed" || imp.error.code === "invalid_output" || RETRYABLE_ELSEWHERE.has(imp.error.code));
 
   const apply = async (cv: ImportedCV, target: ImportTarget) => {
     setApplying(true);
@@ -157,7 +96,6 @@ export function CVImportView({ onClose, initialFile, provider, model, apiKey, ca
     }
   };
 
-  const analyzingLabel = PROVIDER_META[activeProvider]?.label ?? activeProvider;
   const stepIndex = STEPS.findIndex((s) => s.phases.includes(imp.phase));
 
   // One status for the operation in progress (the only live region of the view).
@@ -165,7 +103,7 @@ export function CVImportView({ onClose, initialFile, provider, model, apiKey, ca
     imp.phase === "reading"
       ? { phase: "running", label: t("reading") }
       : imp.phase === "analyzing"
-        ? { phase: "running", label: imp.engine === "local" ? t("step_analyze_local") : t("step_analyze", { provider: analyzingLabel }) }
+        ? { phase: "running", label: t("step_analyze") }
         : applying
           ? { phase: "running", label: tw("import_applying") }
           : cancelled
@@ -173,7 +111,7 @@ export function CVImportView({ onClose, initialFile, provider, model, apiKey, ca
             : imp.phase === "review" && applyError
               ? { phase: "error", label: applyError }
               : imp.error
-                ? { phase: "error", label: errorMessage(imp.error) }
+                ? { phase: "error", label: t.has("error_" + imp.error) ? t("error_" + imp.error) : t("error_analysis_failed") }
                 : null;
 
   const choosing = imp.phase === "choose" || imp.phase === "reading";
@@ -321,73 +259,24 @@ export function CVImportView({ onClose, initialFile, provider, model, apiKey, ca
 
                 {(imp.phase === "ready" || imp.phase === "analyzing") && (
                   <>
-                    {/* Disclosure, right next to the explicit send */}
                     <div className="flex gap-2.5 text-xs leading-relaxed text-muted-foreground">
-                      <ShieldCheck size={16} className="mt-px shrink-0 text-muted-foreground" />
-                      <p className="text-pretty">
-                        {keyMissing ? t("local_notice") : t("privacy_notice", { provider: providerLabel, model: modelLabel })}
-                      </p>
+                      <ShieldCheck size={16} className="mt-px shrink-0" aria-hidden />
+                      <p className="text-pretty">{t("privacy_notice")}</p>
                     </div>
-
-                    {keyMissing && imp.phase === "ready" && (
-                      <div className="flex flex-wrap items-center gap-2 rounded-md border border-divider bg-panel px-3 py-2 text-xs">
-                        <KeyRound size={14} className="shrink-0 text-muted-foreground" />
-                        <span className="min-w-40 flex-1 text-pretty text-muted-foreground">{t("no_key_hint")}</span>
-                        <Button variant="outline" size="sm" className="h-8 text-xs" onClick={onOpenKeySettings}>
-                          {tw("open_ai_keys")}
-                        </Button>
-                      </div>
-                    )}
-
                     <div className="flex flex-wrap items-center gap-3">
-                      {imp.phase === "ready" && keyMissing && (
-                        <Button size="sm" className="h-8 text-xs" onClick={analyzeLocally}>
+                      {imp.phase === "ready" && (
+                        <Button size="sm" className="h-8 text-xs" onClick={() => { setCancelled(false); void imp.analyze(); }}>
                           <ScanText size={14} />
-                          {t("analyze_local")}
+                          {t("analyze")}
                         </Button>
-                      )}
-                      {imp.phase === "ready" && !keyMissing && (
-                        <>
-                          <Button size="sm" className="h-8 text-xs" onClick={() => analyze()}>
-                            <ScanText size={14} />
-                            {t("analyze", { provider: providerLabel })}
-                          </Button>
-                          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={analyzeLocally} title={t("analyze_local_hint")}>
-                            {t("analyze_local_short")}
-                          </Button>
-                        </>
                       )}
                       <OperationStatus
                         state={status}
                         className="min-w-0 flex-1"
-                        onCancel={() => {
-                          imp.cancelAnalysis();
-                          setCancelled(true);
-                        }}
+                        onCancel={() => { imp.cancelAnalysis(); setCancelled(true); }}
                         cancelLabel={t("cancel_analysis")}
                       />
                     </div>
-
-                    {imp.phase === "ready" && !keyMissing && imp.error?.stage === "analyze" && imp.error.error && describeError(imp.error.error).action === "check_key" && (
-                      <div>
-                        <Button variant="outline" size="sm" className="h-8 text-xs" onClick={onOpenKeySettings}>
-                          <KeyRound size={14} />
-                          {describeError(imp.error.error).actionLabel}
-                        </Button>
-                      </div>
-                    )}
-
-                    {canRetryElsewhere && (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-xs text-muted-foreground">{t("retry_elsewhere")}</span>
-                        {others.map((p) => (
-                          <Button key={p} variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => analyze(p)}>
-                            <span className="size-2 rounded-full" style={{ backgroundColor: PROVIDER_META[p].color }} aria-hidden />
-                            {PROVIDER_META[p].label}
-                          </Button>
-                        ))}
-                      </div>
-                    )}
                   </>
                 )}
 

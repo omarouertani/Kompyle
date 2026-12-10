@@ -3,24 +3,22 @@
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
-  AlertTriangle, Award, Briefcase, Check, ChevronDown, Copy, Eye, GraduationCap, Languages, Layers, Plus, RotateCcw, User, Wrench, FolderGit2, ShieldCheck, X,
+  AlertTriangle, Award, Briefcase, Check, ChevronDown, Copy, Eye, GraduationCap, Languages, Layers, Plus, RotateCcw, User, Wrench, FolderGit2, X,
 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/utils";
-import { getModelName } from "@/lib/ai-models";
-import { PROVIDER_META } from "@/hooks/use-ai-provider-config";
-import { importWarnings, type ImportCVResponse, type ImportedCV, type ImportWarning } from "@/lib/cv-import/schema";
-import { measureCoverage, needsCoverageRetry } from "@/lib/cv-import/postprocess";
+import { importWarnings, type ImportResult, type ImportedCV, type ImportWarning } from "@/lib/cv-import/schema";
+import { measureCoverage, hasPartialCoverage } from "@/lib/cv-import/postprocess";
 import { isPageNumber } from "@/lib/cv-import/local-parser";
 import type { CVLang } from "@/types/cv";
 import { cvDocText } from "@/lib/cv-i18n";
 import type { ImportTarget } from "./CVImportView";
 
 interface ImportReviewProps {
-  result: ImportCVResponse;
+  result: ImportResult;
   /** Texte extrait du document : lignes non classées et texte source. */
   sourceText?: string;
   canCreateProfile: boolean;
@@ -87,7 +85,7 @@ export function ImportReview({ result, sourceText, canCreateProfile, applying, o
   const unplaced = unplacedAll.map((u) => u.line);
   const warnings: ImportWarning[] = useMemo(() => {
     const live = importWarnings(draft);
-    if (coverage ? needsCoverageRetry(coverage) : result.warnings.includes("partial")) live.push("partial");
+    if (coverage ? hasPartialCoverage(coverage) : result.warnings.includes("partial")) live.push("partial");
     return live;
   }, [draft, coverage, result.warnings]);
 
@@ -341,19 +339,6 @@ export function ImportReview({ result, sourceText, canCreateProfile, applying, o
             </div>
           )}
         </div>
-      )}
-
-      {/* Provider qui a réellement analysé le CV (peut être un secours). */}
-      {result.engine === "local" || !result.provider ? (
-        <p className="flex items-center gap-1.5 px-0.5 text-[11px] text-muted-foreground">
-          <ShieldCheck size={12} aria-hidden />
-          {t("analyzed_locally")}
-        </p>
-      ) : (
-        <p className="flex items-center gap-1.5 px-0.5 text-[11px] text-muted-foreground">
-          <span className="size-2 rounded-full" style={{ backgroundColor: PROVIDER_META[result.provider]?.color }} />
-          {t("analyzed_by", { provider: PROVIDER_META[result.provider]?.label ?? result.provider, model: getModelName(result.model ?? "") })}
-        </p>
       )}
 
       {/* Ce qui manque (recalculé sur le brouillon) */}

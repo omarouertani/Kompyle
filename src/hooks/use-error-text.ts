@@ -60,7 +60,7 @@ export function useErrorText() {
       } else {
         const key = tE.has(`code_${code}`) ? `code_${code}` : "code_internal";
         message = code === "rate_limited" && seconds !== undefined ? tE("code_rate_limited_retry", { seconds }) : tE(key);
-        action = ["invalid_request", "too_large", "too_short", "not_a_cv", "not_found", "cancelled"].includes(code)
+        action = ["invalid_request", "too_large", "too_short", "not_found", "cancelled"].includes(code)
           ? "none"
           : code === "rate_limited" && seconds
             ? "wait"

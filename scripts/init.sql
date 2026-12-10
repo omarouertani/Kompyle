@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS cv_profiles (
   cover_letter JSONB,
   original_cv JSONB,
   is_adaptation BOOLEAN NOT NULL DEFAULT false,
-  parent_id  UUID REFERENCES cv_profiles(id) ON DELETE SET NULL,
+  parent_id  UUID REFERENCES cv_profiles(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE(slug, locale)
@@ -24,6 +24,13 @@ UPDATE cv_profiles SET template = 'modern' WHERE template = 'chaima';
 CREATE INDEX IF NOT EXISTS idx_cv_profiles_slug ON cv_profiles(slug);
 CREATE INDEX IF NOT EXISTS idx_cv_profiles_locale ON cv_profiles(locale);
 CREATE INDEX IF NOT EXISTS idx_cv_profiles_gin ON cv_profiles USING GIN (cv_data);
+CREATE INDEX IF NOT EXISTS idx_cv_profiles_parent ON cv_profiles(parent_id);
+
+CREATE TABLE IF NOT EXISTS cv_profile_preferences (
+  slug TEXT PRIMARY KEY,
+  favorite BOOLEAN NOT NULL DEFAULT false,
+  archived BOOLEAN NOT NULL DEFAULT false
+);
 
 -- Named revisions of one document (a profile row = profile + job version +
 -- language). Distinct from job versions: they never appear in the version

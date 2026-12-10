@@ -43,7 +43,7 @@ export function setFallbackEnabled(on: boolean) {
 }
 
 /** Autres providers gratuits avec une clé enregistrée (hors provider choisi). */
-export function backupProvidersFor(provider: AIProvider): AIProvider[] {
+function backupProvidersFor(provider: AIProvider): AIProvider[] {
   const keys = getApiKeys();
   return PROVIDERS.filter((p) => p !== provider && FREE_PROVIDERS.has(p) && !!keys[p]?.trim());
 }
