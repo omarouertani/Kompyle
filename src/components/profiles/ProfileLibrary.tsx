@@ -12,6 +12,8 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PaneDivider, usePaneSize } from "@/components/ui/pane-divider";
+import { moveListFocus } from "@/components/ui/roving-list";
 import type { CVProfile, useProfileManager } from "@/hooks/use-profile-manager";
 import type { Application } from "@/lib/applications";
 import { fetchJson, toApiError } from "@/lib/api-error";
@@ -47,10 +49,14 @@ const searchKey = (value: string) => value.normalize("NFD").replace(/\p{Diacriti
 export function ProfileLibrary({ manager, applications, refreshApplications, onLinkApplication,
   onOpenApplication, onOpenDocument, onDocumentReady, onClose, onImport }: Props) {
   const t = useTranslations("ProfileLibrary");
+  const tw = useTranslations("Workspace");
   const locale = useLocale();
   const format = useFormatter();
   const describeError = useErrorText();
   const title = useRef<HTMLHeadingElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const detailTitle = useRef<HTMLHeadingElement>(null);
+  const listPane = usePaneSize("kompyle_library_list_width", 310, 253, 460);
   const groups = useMemo(() => groupLibrary(manager.libraryRows), [manager.libraryRows]);
   const [filter, setFilter] = useState<Filter>("active");
   const [query, setQuery] = useState("");
@@ -101,6 +107,11 @@ export function ProfileLibrary({ manager, applications, refreshApplications, onL
   const changeFilter = (next: Filter) => {
     setFilter(next);
     setMobileDetail(false);
+  };
+
+  const returnToList = () => {
+    setMobileDetail(false);
+    requestAnimationFrame(() => list.current?.querySelector<HTMLButtonElement>("[data-list-row][aria-current=true]")?.focus());
   };
 
   const open = (row: CVProfile) => {
@@ -180,7 +191,7 @@ export function ProfileLibrary({ manager, applications, refreshApplications, onL
         if (form || linkTarget) { setForm(null); setLinkTarget(null); setError(""); }
         else onClose();
       }}>
-      <div className="flex min-h-0 w-full max-w-[1120px] flex-col overflow-hidden rounded-lg border border-divider bg-elevated">
+      <div className="@container flex min-h-0 w-full max-w-[1120px] flex-col overflow-hidden rounded-lg border border-divider bg-elevated">
         <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-divider bg-chrome px-2 py-1.5 sm:px-3">
           <div className="flex min-w-0 items-center gap-2">
             <Button variant="ghost" size="sm" onClick={onClose}><ArrowLeft data-icon="inline-start" />{t("back")}</Button>
@@ -229,8 +240,8 @@ export function ProfileLibrary({ manager, applications, refreshApplications, onL
             <Button variant="outline" size="sm" onClick={manager.retryLibrary}>{t("retry")}</Button>
           </div>
         )}
-        <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(270px,1fr)_minmax(0,2fr)]">
-          <aside aria-label={t("profile_list")} className={cn("min-h-0 flex-col bg-panel lg:flex lg:border-r lg:border-divider", mobileDetail && detail ? "hidden" : "flex")}>
+        <div className="workspace-list-split grid min-h-0 flex-1" style={{ "--list-width": `${listPane.size}px` } as React.CSSProperties}>
+          <aside id="profile-library-list" aria-label={t("profile_list")} className={cn("min-h-0 min-w-0 flex-col bg-panel @3xl:flex", mobileDetail && detail ? "hidden" : "flex")}>
             <div className="flex flex-col gap-2 border-b border-divider p-3">
               <div className="relative">
                 <Search size={15} className="pointer-events-none absolute left-3 top-3 text-muted-foreground" aria-hidden />
@@ -254,11 +265,16 @@ export function ProfileLibrary({ manager, applications, refreshApplications, onL
             ) : visible.length === 0 ? (
               <p className="p-4 text-sm text-muted-foreground">{t(query.trim() ? "no_matches" : filter === "active" ? "empty" : "empty_filter")}</p>
             ) : (
-              <ul className="scrollbar-thin overflow-y-auto p-2">
+              <ul ref={list} onKeyDown={moveListFocus} className="scrollbar-thin overflow-y-auto p-2">
                 {visible.map(({ root, bases, adaptations, updatedAt }) => (
                   <li key={root.slug}>
-                    <button type="button" aria-current={root.slug === detail?.root.slug || undefined}
-                      onClick={() => { setSelected(root.slug); setMobileDetail(true); }}
+                    <button type="button" data-list-row tabIndex={root.slug === detail?.root.slug ? 0 : -1} aria-current={root.slug === detail?.root.slug || undefined}
+                      onClick={(event) => {
+                        const narrow = (event.currentTarget.closest(".workspace-list-split")?.clientWidth ?? 0) < 768;
+                        setSelected(root.slug);
+                        setMobileDetail(true);
+                        if (narrow) requestAnimationFrame(() => detailTitle.current?.focus());
+                      }}
                       className={cn("flex w-full flex-col gap-1 rounded-md px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         root.slug === detail?.root.slug ? "bg-selected" : "hover:bg-muted")}>
                       <span className="flex w-full items-center gap-2 text-sm font-semibold">
@@ -276,12 +292,20 @@ export function ProfileLibrary({ manager, applications, refreshApplications, onL
               </ul>
             )}
           </aside>
+          <PaneDivider pane={listPane} label={tw("resize_list")} controls="profile-library-list" fraction={0.5} className="hidden @3xl:flex" />
 
-          {detail && <div className={cn("scrollbar-thin min-w-0 overflow-y-auto p-4 sm:p-6", mobileDetail ? "block" : "hidden lg:block")}>
-            <Button variant="ghost" size="sm" className="mb-2 lg:hidden" onClick={() => setMobileDetail(false)}><ArrowLeft data-icon="inline-start" />{t("profile_list")}</Button>
+          {detail && <div className={cn("scrollbar-thin min-w-0 overflow-y-auto p-4 sm:p-6", mobileDetail ? "block" : "hidden @3xl:block")}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && !event.defaultPrevented && mobileDetail && !form && !linkTarget && !deletion &&
+                (event.currentTarget.parentElement?.clientWidth ?? 768) < 768) {
+                event.preventDefault();
+                returnToList();
+              }
+            }}>
+            <Button variant="ghost" size="sm" className="mb-2 @3xl:hidden" onClick={returnToList}><ArrowLeft data-icon="inline-start" />{t("profile_list")}</Button>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="break-words text-xl font-semibold">{detail.root.name}</h2>
+                <h2 ref={detailTitle} tabIndex={-1} className="break-words text-xl font-semibold outline-none">{detail.root.name}</h2>
                 {detail.root.is_adaptation && <p className="mt-1 text-sm text-muted-foreground">{t("recovered")}</p>}
                 {detail.root.archived && <Badge className="mt-2" variant="secondary">{t("archived_label")}</Badge>}
               </div>
@@ -327,7 +351,7 @@ export function ProfileLibrary({ manager, applications, refreshApplications, onL
             </section>
           </div>}
           {!detail && !manager.initialLoading && (
-            <div className="hidden flex-col items-center justify-center gap-2 p-6 text-center text-muted-foreground lg:flex">
+            <div className="hidden flex-col items-center justify-center gap-2 p-6 text-center text-muted-foreground @3xl:flex">
               <UsersRound size={23} aria-hidden />
               <p className="text-sm">{t("select_profile")}</p>
             </div>

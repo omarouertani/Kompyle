@@ -56,7 +56,7 @@
 	--destructive: oklch(0.52 0.17 31);
 	--destructive-foreground: #ffffff;
 	--border: var(--divider);
-	--input: #cdc3b6;
+	--input: #8a7b6d;
 	--ring: var(--focus);
 	--chart-1: oklch(0.5583 0.1276 42.9956);
 	--chart-2: oklch(0.6898 0.1581 290.4107);
@@ -86,9 +86,8 @@
 	--ats-warning: oklch(0.68 0.13 75);
 	--ats-poor: oklch(0.58 0.22 27.33);
 
-	/* États (toasts, statuts, badges) : jamais de vert générique — succès =
-	   couleur principale, avertissement = ambre chaud, erreur = destructive. */
-	--success: var(--primary);
+	/* États distincts des actions et de la sélection. */
+	--success: #376652;
 	--warning: oklch(0.6 0.13 68);
 }
 
@@ -119,7 +118,7 @@
 	--destructive: oklch(0.68 0.17 28);
 	--destructive-foreground: #241c18;
 	--border: var(--divider);
-	--input: #4a443d;
+	--input: #8b8074;
 	--ring: var(--focus);
 	--chart-1: oklch(0.5583 0.1276 42.9956);
 	--chart-2: oklch(0.6898 0.1581 290.4107);
@@ -140,7 +139,7 @@
 	--ats-warning: oklch(0.78 0.12 80);
 	--ats-poor: var(--destructive);
 
-	--success: var(--primary);
+	--success: #91c6ab;
 	--warning: oklch(0.78 0.12 80);
 }
 
@@ -677,6 +676,90 @@
 .app-titlebar :is(button, a, input, select, [role="button"], [data-no-drag]) {
 	-webkit-app-region: no-drag;
 	app-region: no-drag;
+}
+
+.editor-split {
+	flex-direction: column;
+}
+.editor-assistant:not([hidden]) {
+	display: flex;
+	flex: none;
+	height: min(var(--assistant-height), max(176px, calc(100% - 160px)));
+	flex-direction: column;
+	align-items: center;
+	container: assistant / size;
+}
+.editor-divider-inline {
+	display: none;
+}
+@container assistant (max-height: 300px) {
+	.assistant-composer { max-height: calc(100% - 44px); }
+	.assistant-composer .assistant-suggestions { display: none; }
+	.assistant-composer textarea {
+		--prompt-min-height: 34px;
+		max-height: 64px;
+		padding-block: 6px;
+	}
+}
+@container workspace (min-width: 56rem) {
+	.editor-split { flex-direction: row; }
+	.editor-assistant:not([hidden]) {
+		height: auto;
+		width: min(var(--assistant-width), 45%);
+	}
+	.editor-divider-inline { display: flex; }
+	.editor-divider-stacked { display: none; }
+}
+
+.pane-divider {
+	background: var(--chrome);
+}
+.pane-divider > span {
+	background: var(--muted-foreground);
+	opacity: 0.65;
+}
+.pane-divider:is(:hover, :focus-visible, :active) {
+	background: var(--selected);
+	outline: 2px solid var(--focus);
+	outline-offset: -2px;
+}
+
+@container (min-width: 48rem) {
+	.workspace-list-split {
+		grid-template-columns: minmax(0, min(var(--list-width), 50%)) 8px minmax(0, 1fr);
+	}
+}
+
+@media (forced-colors: active) {
+	[data-slot="button"]:focus-visible,
+	[data-slot="input"]:focus-visible,
+	[role="tab"]:focus-visible,
+	[role="radio"]:focus-visible,
+	[role="radiogroup"] label:has(:focus-visible),
+	[data-list-row]:focus-visible,
+	.pane-divider:focus-visible {
+		outline: 2px solid Highlight;
+		outline-offset: -2px;
+	}
+	[role="tab"][aria-selected="true"],
+	[role="radio"][aria-checked="true"],
+	[role="radiogroup"] label:has(:checked),
+	[data-list-row][aria-current="true"] {
+		border: 1px solid Highlight;
+	}
+	.pane-divider > span { background: ButtonText; }
+}
+
+:root[data-window-material],
+:root[data-window-material] body,
+:root[data-window-material] [data-desktop-workspace] {
+	background-color: transparent;
+}
+:root[data-window-material] .app-titlebar {
+	background-color: color-mix(in srgb, var(--chrome) 85%, transparent);
+}
+:root[data-window-inactive] .app-titlebar {
+	--selected: var(--muted);
 }
 /* macOS draws its traffic lights on the left of the hidden title bar: keep
    them clear (the preload sets data-platform on <html>). The window buttons

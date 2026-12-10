@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { DesktopCommand } from "@/lib/shortcuts";
 
 /**
  * The desktop app (Electron, desktop/preload.cjs) exposes this small API as
@@ -84,6 +85,9 @@ export interface DesktopUpdatesBridge {
 
 export interface DesktopBridge {
   platform: string;
+  setDocumentTitle?(title: string, locale: string): void;
+  setWindowMaterials?(enabled: boolean): Promise<boolean>;
+  onCommand?(callback: (command: DesktopCommand) => void): () => void;
   getInfo(): Promise<DesktopInfo>;
   openDataFolder(): Promise<void>;
   openLogsFolder(): Promise<void>;

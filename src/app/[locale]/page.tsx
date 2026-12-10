@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "@/i18n/routing";
 import { cvLanguage, detectCVLanguage, isCVLang } from "@/lib/cv-i18n";
 import { useTranslations, useLocale } from "next-intl";
 import Header, { type DocumentView } from "@/components/Header";
+import { PaneDivider, usePaneSize } from "@/components/ui/pane-divider";
 import {
   CloudOff,
   FileText,
@@ -170,8 +171,11 @@ export default function AdaptPage() {
   const [thread, setThread] = useState<ChatItem[]>([]);
   /** Assistant dock (trailing). Closed until the stored preference is read. */
   const [assistantOpen, setAssistantOpenState] = useState(false);
+  const assistantWidth = usePaneSize("kompyle_assistant_width", 356, 280, 510);
+  const assistantHeight = usePaneSize("kompyle_assistant_height", 248, 176, 420);
   const assistantButtonRef = useRef<HTMLButtonElement>(null);
   const dockRef = useRef<HTMLElement>(null);
+  const documentRef = useRef<HTMLElement>(null);
   /** Element focused before Import/Settings opened: focus returns there. */
   const returnFocusRef = useRef<HTMLElement | null>(null);
   /** Settings window (title-bar gear, Ctrl+,) and the section it shows. */
@@ -227,6 +231,14 @@ export default function AdaptPage() {
     });
   }, []);
   const toggleAssistant = () => setAssistantOpen(!assistantOpen);
+  const handleAssistantCommand = () => {
+    if (importOpen || settingsOpen || libraryOpen || activeRightTab === "applications") {
+      goToRightTab(activeRightTab === "applications" ? "cv" : activeRightTab);
+      setAssistantOpen(true);
+    } else {
+      toggleAssistant();
+    }
+  };
 
   /** Shows a document view; closes Import/Settings if one covers the document. */
   const goToRightTab = (tab: RightTab) => {
@@ -461,13 +473,26 @@ export default function AdaptPage() {
     save: () => profile.handleSave(),
     import: () => openImport(),
     export: () => {
-      if (activeRightTab !== "cv" && activeRightTab !== "letter") setActiveRightTab("cv");
+      goToRightTab(activeRightTab === "letter" ? "letter" : "cv");
       // The export menu of the visible document opens itself (DownloadMenu).
       window.setTimeout(() => window.dispatchEvent(new Event(OPEN_EXPORT_EVENT)), 0);
     },
     settings: () => openSettings(),
-    togglePanel: () => setAssistantOpen(!assistantOpen),
+    togglePanel: handleAssistantCommand,
+    cyclePanes: () => {
+      if (libraryOpen || importOpen || settingsOpen) return;
+      if (assistantOpen && activeRightTab !== "applications" && !dockRef.current?.contains(document.activeElement)) {
+        dockRef.current?.querySelector("textarea")?.focus();
+      } else {
+        documentRef.current?.focus();
+      }
+    },
     tour: requestTour,
+    library: openLibrary,
+    viewCV: () => goToRightTab("cv"),
+    viewLetter: () => goToRightTab("letter"),
+    viewATS: () => goToRightTab("ats"),
+    viewApplications: () => goToRightTab("applications"),
   });
 
   const aiConfig = useAIProviderConfig();
@@ -540,6 +565,13 @@ export default function AdaptPage() {
     const head = role ? `${fullName} — ${role}` : fullName;
     return versionName ? `${head} · ${versionName}` : head;
   })();
+  const versionTitle = profile.isAdapted
+    ? stripHtml(profile.libraryRows.find((row) => row.id === profile.currentProfileId)?.name ?? "")
+    : "";
+  const windowTitle = versionTitle || profileList.find((row) => row.slug === profile.selectedProfile)?.name || "";
+  useEffect(() => {
+    getDesktop()?.setDocumentTitle?.(windowTitle, locale);
+  }, [windowTitle, locale]);
 
   const retrySnapshotRef = useRef<(s: AIRequestSnapshot) => void>(() => {});
   const { run: runAI, cancel: aiCancel, conflict, dismissConflict } = useAISubmission({
@@ -758,10 +790,12 @@ export default function AdaptPage() {
 
   return (
     // A file dropped anywhere on the window opens the import (desktop-first).
-    <div className="relative flex h-dvh flex-col overflow-hidden bg-chrome font-sans text-foreground" {...fileDropHandlers}>
+    <div data-desktop-workspace className="relative flex h-dvh flex-col overflow-hidden bg-chrome font-sans text-foreground" {...fileDropHandlers}>
       <Header
         profiles={profileList}
         selectedSlug={profile.selectedProfile}
+        documentTitle={versionTitle}
+        documentSaved={!!profile.currentProfileId}
         profilesLoading={profile.initialLoading}
         onSelectProfile={(slug) => { profile.handleProfileChange(slug); goToRightTab("cv"); }}
         onManageProfiles={openLibrary}
@@ -783,17 +817,7 @@ export default function AdaptPage() {
         onViewChange={goToRightTab}
         viewCovered={layerOpen}
         assistantOpen={dockVisible}
-        onToggleAssistant={() => {
-          if (layerOpen) {
-            if (importOpen) closeImport();
-            if (settingsOpen) setSettingsOpen(false);
-            if (libraryOpen) closeLibrary();
-            setAssistantOpen(true);
-          } else if (activeRightTab === "applications") {
-            goToRightTab("cv");
-            setAssistantOpen(true);
-          } else toggleAssistant();
-        }}
+        onToggleAssistant={handleAssistantCommand}
         assistantButtonRef={assistantButtonRef}
         onOpenUpdates={() => openSettings("updates")}
       />
@@ -804,14 +828,17 @@ export default function AdaptPage() {
       {/* Guided tour: first launch, then the title bar's help button */}
       <OnboardingTour ready={!profile.initialLoading} prepare={prepareTour} />
 
-      <div className="@container/workspace relative isolate flex min-h-0 min-w-0 flex-1">
+      <div className="@container/workspace relative isolate min-h-0 min-w-0 flex-1">
+        <div className="editor-split flex h-full min-h-0 min-w-0"
+          style={{ "--assistant-width": `${assistantWidth.size}px`, "--assistant-height": `${assistantHeight.size}px` } as React.CSSProperties}>
         {/* The document: inert while Import or Settings covers it (its scroll,
             selection and inputs are kept: nothing is unmounted). */}
-        <main className={`relative flex min-w-0 flex-1 flex-col bg-workspace ${dockVisible ? "@max-6xl/workspace:invisible" : ""}`} inert={layerOpen || undefined}>
+        <main ref={documentRef} tabIndex={-1} className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-workspace focus-visible:outline-focus focus-visible:outline-offset-[-2px]" inert={layerOpen || undefined}>
           {activeRightTab !== "applications" && libraryBlocked && profile.libraryError && <LibraryLoadError error={profile.libraryError} onRetry={profile.retryLibrary} />}
           {!libraryBlocked && activeRightTab === "cv" && profile.initialLoading && <LoadingSpinner type="cv" />}
+          <div id="workspace-panel-cv" role="tabpanel" aria-labelledby="workspace-tab-cv"
+            className={!libraryBlocked && activeRightTab === "cv" && !profile.initialLoading ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
           {!libraryBlocked && activeRightTab === "cv" && !profile.initialLoading && (
-            <div className="flex min-h-0 flex-1 flex-col">
               <CVPreview
                 data={profile.currentCV}
                 onChange={(next, docKey) => void profile.updateCV(next, docKey)}
@@ -835,9 +862,11 @@ export default function AdaptPage() {
                 statusSlot={operationStatus}
                 revisions={{ savedDocumentId: profile.savedDocumentId, onRestore: profile.restoreRevision }}
               />
-            </div>
           )}
+          </div>
 
+          <div id="workspace-panel-letter" role="tabpanel" aria-labelledby="workspace-tab-letter"
+            className={!libraryBlocked && activeRightTab === "letter" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
           {!libraryBlocked && activeRightTab === "letter" && (
             <CoverLetterPreview
               data={profile.coverLetterData || initialCoverLetter}
@@ -849,8 +878,9 @@ export default function AdaptPage() {
               statusSlot={operationStatus}
             />
           )}
+          </div>
 
-          <div className={activeRightTab === "ats" && !libraryBlocked ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+          <div id="workspace-panel-ats" role="tabpanel" aria-labelledby="workspace-tab-ats" className={activeRightTab === "ats" && !libraryBlocked ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
             <ATSChecker
               active={activeRightTab === "ats"}
               cvData={profile.currentCV}
@@ -872,7 +902,7 @@ export default function AdaptPage() {
               onOpenKeys={() => openSettings("ai")}
             />
           </div>
-          <div className={activeRightTab === "applications" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+          <div id="workspace-panel-applications" role="tabpanel" aria-labelledby="workspace-tab-applications" className={activeRightTab === "applications" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
             <ApplicationsView
               active={activeRightTab === "applications"}
               store={applications}
@@ -890,17 +920,28 @@ export default function AdaptPage() {
           </div>
         </main>
 
-        {/* Assistant: optional trailing dock. Hidden, never unmounted, so the
+        {dockVisible && <>
+          <PaneDivider pane={assistantWidth} label={tw("resize_assistant")} controls="assistant-dock" edge="end" fraction={0.45} className="editor-divider-inline" />
+          <PaneDivider pane={assistantHeight} label={tw("resize_assistant")} controls="assistant-dock" edge="end" orientation="horizontal" className="editor-divider-stacked" />
+        </>}
+        {/* Assistant: hidden, never unmounted, so the
             conversation and the draft in the composer are kept. */}
         <aside
           id="assistant-dock"
           ref={dockRef}
           aria-label={tw("assistant")}
           hidden={!dockVisible}
-          className="absolute inset-0 z-20 flex min-w-0 flex-col items-center overflow-clip bg-panel @6xl/workspace:static @6xl/workspace:w-80 @6xl/workspace:shrink-0 @6xl/workspace:border-l @6xl/workspace:border-divider @7xl/workspace:w-[360px]"
+          className="editor-assistant min-w-0 overflow-hidden bg-panel"
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !event.defaultPrevented) {
+              event.preventDefault();
+              setAssistantOpen(false);
+            }
+          }}
         >
           <div className="flex min-h-0 w-full max-w-2xl flex-1 flex-col">{renderAIPanel()}</div>
         </aside>
+        </div>
 
         {/* Import: a temporary workspace view (stays mounted under Settings so
             the draft survives a detour to add an API key). */}

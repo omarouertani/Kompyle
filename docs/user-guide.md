@@ -161,6 +161,14 @@ Changes save automatically. <kbd>Ctrl</kbd>+<kbd>S</kbd> saves at once, includin
 
 Choose the interface language and the CV language independently. Section titles follow the CV’s language and preserve your custom titles. Import detects the source language. You can review it before saving.
 
+## Desktop workspace
+
+The title bar shows the active CV or tailored version and its save status. Use **File**, **View** and **Help** in the desktop menu to reach the same commands as the workspace. On Windows or Linux, press <kbd>Alt</kbd> to reveal the menu.
+
+Open the Assistant next to the document in a wide window, or below it in a narrow one. Drag the divider to resize it, or focus the divider and use the arrow keys. <kbd>F6</kbd> switches focus between the document and the Assistant. In the library and application lists, use the arrow keys to move between entries and <kbd>Enter</kbd> to open one.
+
+The CV’s **Inspector** holds formatting and layout settings. Use the bar below the page to change the page or zoom level. The CV and cover letter both offer a preview of Word and text content from **Export**.
+
 ## AI providers
 
 Kompyle uses the API key you enter in **Settings › AI**. A provider’s models become selectable as soon as you enter its key. Enter your keys again after reloading the page or reopening Kompyle.

@@ -260,6 +260,7 @@
     "format_ats_desc": "Check the text an ATS reads in the PDF"
   },
   "ATS": {
+    "score_details": "Score details",
     "header_title": "ATS analysis",
     "header_subtitle": "Analyzing: {name}",
     "powered_by": "Analysed by {provider}",
@@ -492,6 +493,10 @@
     "pdf_check_button": "Check the PDF"
   },
   "Canvas": {
+    "inspector": "Inspector",
+    "view_controls": "CV navigation and zoom",
+    "select_page": "Go to page",
+    "page_position": "Page {page} of {count}",
     "insert": "Insert",
     "insert_portrait": "Profile photo",
     "insert_text": "Text box",
@@ -975,6 +980,7 @@
     "sign_off": "Sincerely,"
   },
   "Theme": {
+    "close_inspector": "Close Inspector",
     "button_title": "Theme & dimensions",
     "button": "Theme",
     "heading": "Customize theme",
@@ -1183,6 +1189,7 @@
     "export_interrupted_hint": "The file on disk may be incomplete. Export it again."
   },
   "Shortcuts": {
+    "cyclePanes": "Move focus between the document and Assistant",
     "save": "Save the CV",
     "import": "Import a CV",
     "export": "Export the document",
@@ -1256,6 +1263,8 @@
     "about_update_see": "Updates are installed from Settings › Updates."
   },
   "Workspace": {
+    "resize_assistant": "Resize the Assistant pane",
+    "resize_list": "Resize the list pane",
     "views_label": "Document views",
     "view_cv": "CV",
     "view_letter": "Cover letter",
@@ -1519,6 +1528,7 @@
     "error_unknown": "An unexpected error occurred. Details are in the updater log (Settings › Data › Logs)."
   },
   "ExportPreview": {
+    "letter_description": "Review the letter text before saving it as Word or plain text.",
     "title": "Word and text preview",
     "description": "Word and TXT use one column, in reading order. Hidden content is never included.",
     "format_label": "Format",

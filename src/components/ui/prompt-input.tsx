@@ -52,7 +52,6 @@ export const PromptInputTextarea = React.forwardRef<
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, maxHeight)}px`;
-    el.style.overflowY = el.scrollHeight > maxHeight ? "auto" : "hidden";
   }, [maxHeight]);
 
   // Re-mesure quand la valeur change (saisie ou reset programmatique).
@@ -69,9 +68,9 @@ export const PromptInputTextarea = React.forwardRef<
         onChange?.(e);
         resize();
       }}
-      style={{ minHeight }}
+      style={{ minHeight: `var(--prompt-min-height, ${minHeight}px)` }}
       className={cn(
-        "w-full resize-none bg-transparent px-3 py-2.5 text-[13px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-60",
+        "w-full resize-none overflow-y-auto bg-transparent px-3 py-2.5 text-[13px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-60",
         className,
       )}
       {...props}

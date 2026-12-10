@@ -1,13 +1,11 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { useDismiss } from "@/hooks/use-dismiss";
 import type { CVData, CVTheme, CVFontFamily, PhotoShape, SkillMode } from "@/types/cv";
 import { TextStylesSection } from "./TextStylesSection";
-import { Palette, Check, AlignLeft, Tags, BarChart3 } from "@/components/icons";
+import { Palette, Check, AlignLeft, Tags, BarChart3, X } from "@/components/icons";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
-import { toolbarPill } from "./toolbar-styles";
 import { PHOTO_BORDER_WIDTHS, DEFAULT_PHOTO_BORDER_WIDTH } from "@/lib/photo-frame";
 import { ITEM_SEPARATORS, separatorSpec } from "@/lib/item-separator";
 
@@ -309,6 +307,7 @@ interface ThemePanelProps {
   /** En mode compact (toolbar Canva-style), masque les sections déplacées
    *  inline (police, taille). Le bouton garde son rôle de "presets + dimensions". */
   compact?: boolean;
+  onClose: () => void;
   /** The CV (Styles › remove inline formatting). */
   data?: CVData;
   onDataChange?: (data: CVData) => void;
@@ -316,41 +315,28 @@ interface ThemePanelProps {
 
 /** Bouton "Thème" de la toolbar canvas + popover de personnalisation
  *  (presets, couleurs, police, compétences, tailles, espacements). */
-export function ThemePanel({ theme, onThemeChange, compact = false, data, onDataChange }: ThemePanelProps) {
+export function ThemePanel({ theme, onThemeChange, compact = false, data, onDataChange, onClose }: ThemePanelProps) {
   const t = useTranslations("Theme");
-  const [open, setOpen] = useState(false);
-  const panelRef = useRef<HTMLDivElement>(null);
-
-  // Clic ailleurs ou Échap : fermeture.
-  useDismiss(open, () => setOpen(false), panelRef);
-
   const activeFont = theme.fontFamily ?? "sans";
   const activeSkillMode = theme.skillMode ?? "text";
 
   return (
-    <div className="relative shrink-0" ref={panelRef}>
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        className={toolbarPill(open)}
-        title={t("button_title")}
-      >
-        <Palette size={10} />
-        <span className="toolbar-pill-label">{t("button")}</span>
-      </button>
-
-      {open && (
-        <div
-          data-toolbar-popover
-          className="absolute left-0 top-8 z-50 w-80 popover-surface p-5 flex flex-col gap-5 cursor-default select-text max-h-[76vh] overflow-y-auto scrollbar-thin"
-          onMouseDown={(e) => e.stopPropagation()}
-        >
+    <aside id="canvas-theme-inspector" aria-label={t("heading")} className="w-[min(300px,46%)] shrink-0 overflow-y-auto border-l border-divider bg-panel p-4 scrollbar-thin"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !event.defaultPrevented) {
+          event.preventDefault();
+          onClose();
+        }
+      }}>
+      <div className="flex flex-col gap-4">
           {/* En-tête */}
           <div className="flex items-center gap-2 -mb-1">
             <span className="flex size-6 items-center justify-center rounded-lg bg-primary/10 text-primary">
               <Palette size={13} />
             </span>
-            <span className="text-sm font-semibold text-foreground">{t("heading")}</span>
+            <h2 tabIndex={-1} className="min-w-0 flex-1 text-sm font-semibold text-foreground outline-none">{t("heading")}</h2>
+            <button type="button" aria-label={t("close_inspector")} title={t("close_inspector")} onClick={onClose}
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-focus"><X size={15} /></button>
           </div>
 
           {/* Presets — palettes 2 couleurs (accent + fond) */}
@@ -600,8 +586,7 @@ export function ThemePanel({ theme, onThemeChange, compact = false, data, onData
               />
             </div>
           </Section>
-        </div>
-      )}
-    </div>
+      </div>
+    </aside>
   );
 }

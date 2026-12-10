@@ -64,6 +64,18 @@
             "fr": "Choisissez un fichier ou collez le texte de votre CV, puis cliquez sur <b>Extraire les informations</b>. Vérifiez le résultat avant de l’enregistrer dans la langue choisie.",
             "en": "Choose a file or paste your CV text, then select <b>Extract information</b>. Review the result before saving it in the selected language."
           }
+        },
+        {
+          "id": "desktop-workspace",
+          "target": "cv-page",
+          "title": {
+            "fr": "Un espace de travail pour ordinateur",
+            "en": "A desktop workspace"
+          },
+          "body": {
+            "fr": "Redimensionnez l’Assistant et les listes de la bibliothèque ou des candidatures. Utilisez <b>F6</b> pour passer du document à l’Assistant. L’éditeur regroupe les réglages avancés dans l’inspecteur et place le zoom au bas du CV.",
+            "en": "Resize the Assistant and the library or application lists. Press <b>F6</b> to move between the document and Assistant. The editor puts advanced settings in the inspector and zoom controls below the CV."
+          }
         }
       ]
     },

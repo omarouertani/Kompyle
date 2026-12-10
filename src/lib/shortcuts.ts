@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { getDesktop } from "@/lib/desktop";
 
 /**
  * Keyboard shortcuts of the app (desktop-first). One list for the handlers and
@@ -12,10 +13,12 @@ export const SHORTCUTS = [
   { id: "export", mod: true, shift: true, key: "e" },
   { id: "settings", mod: true, shift: false, key: "," },
   { id: "togglePanel", mod: true, shift: false, key: "\\" },
+  { id: "cyclePanes", mod: false, shift: false, key: "F6" },
   { id: "tour", mod: false, shift: false, key: "F1" },
 ] as const;
 
 export type ShortcutId = (typeof SHORTCUTS)[number]["id"];
+export type DesktopCommand = ShortcutId | "library" | "viewCV" | "viewLetter" | "viewATS" | "viewApplications";
 export type Shortcut = (typeof SHORTCUTS)[number];
 
 const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -35,7 +38,7 @@ function matches(s: Shortcut, e: KeyboardEvent): boolean {
 }
 
 /** Runs the handler of a shortcut pressed anywhere in the app. */
-export function useShortcuts(handlers: Partial<Record<ShortcutId, () => void>>) {
+export function useShortcuts(handlers: Partial<Record<DesktopCommand, () => void>>) {
   // Latest handlers, without re-registering the listener on every render.
   const ref = useRef(handlers);
   useEffect(() => {
@@ -52,7 +55,11 @@ export function useShortcuts(handlers: Partial<Record<ShortcutId, () => void>>) 
       run();
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    const removeMenuListener = getDesktop()?.onCommand?.((command) => ref.current[command]?.());
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      removeMenuListener?.();
+    };
   }, []);
 }
 

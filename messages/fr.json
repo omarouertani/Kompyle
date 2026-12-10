@@ -260,6 +260,7 @@
     "format_ats_desc": "Vérifier le texte qu'un ATS lit dans le PDF"
   },
   "ATS": {
+    "score_details": "Détail du score",
     "header_title": "Analyse ATS",
     "header_subtitle": "CV analysé : {name}",
     "powered_by": "Analyse par {provider}",
@@ -492,6 +493,10 @@
     "pdf_check_button": "Vérifier le PDF"
   },
   "Canvas": {
+    "inspector": "Inspecteur",
+    "view_controls": "Navigation et zoom du CV",
+    "select_page": "Aller à la page",
+    "page_position": "Page {page} sur {count}",
     "insert": "Insérer",
     "insert_portrait": "Photo de profil",
     "insert_text": "Zone de texte",
@@ -975,6 +980,7 @@
     "sign_off": "Je vous prie d’agréer, Madame, Monsieur, mes salutations distinguées."
   },
   "Theme": {
+    "close_inspector": "Fermer l’inspecteur",
     "button_title": "Thème & dimensions",
     "button": "Thème",
     "heading": "Personnaliser le thème",
@@ -1183,6 +1189,7 @@
     "export_interrupted_hint": "Le fichier sur le disque est peut-être incomplet. Exportez-le de nouveau."
   },
   "Shortcuts": {
+    "cyclePanes": "Basculer le focus entre le document et l’Assistant",
     "save": "Enregistrer le CV",
     "import": "Importer un CV",
     "export": "Exporter le document",
@@ -1256,6 +1263,8 @@
     "about_update_see": "Les mises à jour s’installent depuis Paramètres › Mises à jour."
   },
   "Workspace": {
+    "resize_assistant": "Redimensionner le panneau Assistant",
+    "resize_list": "Redimensionner la liste",
     "views_label": "Vues du document",
     "view_cv": "CV",
     "view_letter": "Lettre",
@@ -1519,6 +1528,7 @@
     "error_unknown": "Une erreur inattendue s’est produite. Le détail est dans le journal des mises à jour (Paramètres › Données › Journaux)."
   },
   "ExportPreview": {
+    "letter_description": "Relisez le texte de la lettre avant de l’enregistrer en Word ou en texte brut.",
     "title": "Aperçu Word et texte",
     "description": "Word et TXT utilisent une seule colonne, dans l'ordre de lecture. Le contenu masqué n'y figure jamais.",
     "format_label": "Format",

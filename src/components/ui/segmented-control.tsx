@@ -32,36 +32,34 @@ export function SegmentedControl<T extends string>({
   fullWidth?: boolean;
   "aria-label"?: string;
 }) {
+  const name = React.useId();
   return (
     <div
-      role="tablist"
+      role="radiogroup"
       aria-label={ariaLabel}
       className={cn(fullWidth ? "flex w-full" : "inline-flex", "h-8 shrink-0 items-center gap-0.5 rounded-lg border border-divider bg-transparent p-0.5", className)}
     >
       {options.map((opt) => {
         const active = opt.value === value;
         return (
-          <button
+          <label
             key={opt.value}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            disabled={opt.disabled}
             title={opt.title}
-            onClick={() => onChange(opt.value)}
             className={cn(
-              "inline-flex h-full min-w-0 items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors",
+              "relative inline-flex h-full min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors",
               fullWidth && "flex-1",
-              "disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted-foreground",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              opt.disabled && "cursor-not-allowed opacity-40",
+              "has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-focus",
               active
                 ? "bg-selected text-foreground"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
           >
+            <input name={name} type="radio" checked={active} disabled={opt.disabled}
+              className="sr-only" onChange={() => onChange(opt.value)} />
             {opt.icon}
             {opt.label}
-          </button>
+          </label>
         );
       })}
     </div>

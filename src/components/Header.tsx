@@ -39,6 +39,8 @@ export type DocumentView = "cv" | "letter" | "ats" | "applications";
 interface HeaderProps {
   profiles: { slug: string; name: string; archived?: boolean }[];
   selectedSlug: string;
+  documentTitle?: string;
+  documentSaved?: boolean;
   profilesLoading: boolean;
   onSelectProfile: (slug: string) => void;
   onManageProfiles: () => void;
@@ -78,6 +80,8 @@ const toggleShortcut = SHORTCUTS.find((s) => s.id === "togglePanel")!;
 export default function Header({
   profiles,
   selectedSlug,
+  documentTitle,
+  documentSaved = false,
   profilesLoading,
   onSelectProfile,
   onManageProfiles,
@@ -109,6 +113,7 @@ export default function Header({
   const locale = useLocale();
   const nextLocale = locale === "fr" ? "en" : "fr";
   const active = profiles.find((p) => p.slug === selectedSlug);
+  const title = documentTitle || active?.name || t("sample_cv");
   const assistantKeys = shortcutKeys(toggleShortcut).join("+");
 
   const tabClass = cn(
@@ -133,8 +138,8 @@ export default function Header({
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
-                  <Button variant="ghost" size="sm" className="h-7 min-w-0 max-w-60 gap-1.5 px-2 font-semibold" title={t("cv_switcher")} aria-label={`${t("cv_switcher")}: ${active?.name ?? t("sample_cv")}`}>
-                    <span className="truncate">{active?.name ?? t("sample_cv")}</span>
+                  <Button variant="ghost" size="sm" className="h-8 min-w-0 max-w-72 gap-1.5 px-2 font-semibold" title={title} aria-label={`${t("cv_switcher")}: ${title}`}>
+                    <span className="truncate">{title}</span>
                     <ChevronDown className="size-3.5 shrink-0 opacity-60" />
                   </Button>
                 }
@@ -197,10 +202,10 @@ export default function Header({
               <span className="max-lg:sr-only">{tp("save")}</span>
             </Button>
           ) : (
-            saveStatus === "saved" && (
-              <span className="flex items-center gap-1 px-1.5 text-muted-foreground" aria-hidden>
-                <Check size={13} className="text-primary" />
-                <span className="max-lg:sr-only">{tp("saved")}</span>
+            (documentSaved || saveStatus === "saved") && (
+              <span className="flex items-center gap-1 px-1 text-muted-foreground" title={tp("saved")}>
+                <Check size={13} className="text-success" aria-hidden />
+                <span className="sr-only">{tp("saved")}</span>
               </span>
             )
           )}
@@ -210,19 +215,19 @@ export default function Header({
       {/* Where you are: the three document views */}
       <Tabs value={viewCovered ? "" : view} onValueChange={(v) => onViewChange(v as DocumentView)}>
         <TabsList data-tour="doc-tabs" aria-label={tw("views_label")} className="h-8 gap-0.5 rounded-lg p-0.5">
-          <TabsTrigger title={tw("view_cv")} value="cv" className={tabClass}>
+          <TabsTrigger title={tw("view_cv")} value="cv" id="workspace-tab-cv" aria-controls="workspace-panel-cv" className={tabClass}>
             <FileText size={14} />
             <span className="max-lg:sr-only">{tw("view_cv")}</span>
           </TabsTrigger>
-          <TabsTrigger title={tw("view_letter")} value="letter" data-tour="letter-tab" className={tabClass}>
+          <TabsTrigger title={tw("view_letter")} value="letter" id="workspace-tab-letter" aria-controls="workspace-panel-letter" data-tour="letter-tab" className={tabClass}>
             <Mail size={14} />
             <span className="max-lg:sr-only">{tw("view_letter")}</span>
           </TabsTrigger>
-          <TabsTrigger title={tw("view_ats")} value="ats" data-tour="ats-tab" className={tabClass}>
+          <TabsTrigger title={tw("view_ats")} value="ats" id="workspace-tab-ats" aria-controls="workspace-panel-ats" data-tour="ats-tab" className={tabClass}>
             <ShieldCheck size={14} />
             <span className="max-lg:sr-only">{tw("view_ats")}</span>
           </TabsTrigger>
-          <TabsTrigger title={tw("view_applications")} value="applications" data-tour="applications" className={tabClass}>
+          <TabsTrigger title={tw("view_applications")} value="applications" id="workspace-tab-applications" aria-controls="workspace-panel-applications" data-tour="applications" className={tabClass}>
             <Briefcase size={15} />
             <span className="max-lg:sr-only">{tw("view_applications")}</span>
           </TabsTrigger>

@@ -446,10 +446,10 @@ export function AssistantPanel(props: AssistantPanelProps) {
       </Conversation>
 
       {/* Composer */}
-      <div className="flex max-h-[68%] shrink-0 flex-col gap-1.5 overflow-y-auto px-3 pt-1 pb-3">
+      <div className="assistant-composer flex max-h-[68%] shrink-0 flex-col gap-1.5 overflow-y-auto px-3 pt-1 pb-3">
         {/* Suggestions fill the field; sending stays an explicit action */}
         {suggestionKeys.length > 0 && !busy && (
-          <div className="no-scrollbar -mx-3 flex gap-1 overflow-x-auto px-3">
+          <div className="assistant-suggestions no-scrollbar -mx-3 flex gap-1 overflow-x-auto px-3">
             {suggestionKeys.map((k) => (
               <Suggestion key={k} className="shrink-0" onClick={() => setInstruction(instruction.trim() ? `${instruction.trim()} ${tc(k)}` : tc(k))}>
                 {tc(k)}
@@ -458,7 +458,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
           </div>
         )}
 
-        <PromptInput data-tour="composer">
+        <PromptInput data-tour="composer" className="shrink-0">
           {/* Context: target document, version, job posting — visible before sending */}
           <div role="group" aria-label={tc("context_label")} className="flex min-w-0 items-center gap-1 px-2 pt-1.5 text-[11px] text-muted-foreground">
             <span className="flex min-w-0 items-center gap-1 rounded-md bg-muted/70 px-1.5 py-0.5" title={`${docLabel} · ${versionLabel}`}>
