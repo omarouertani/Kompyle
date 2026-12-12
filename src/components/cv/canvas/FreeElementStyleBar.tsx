@@ -1,5 +1,7 @@
 "use client";
 
+import { ColorPicker } from "./ColorPicker";
+
 import React from "react";
 import { useTranslations } from "next-intl";
 import type { FreeElement } from "@/types/cv";
@@ -59,15 +61,7 @@ export function FreeElementStyleBar({ el, defaultTextColor, accent, brandColors 
         {palette.map((c) => (
           <Swatch key={c} title={c} active={same(value, c)} onClick={() => onValue(c)} style={{ backgroundColor: c }} />
         ))}
-        <label className="relative size-5 cursor-pointer rounded-full border border-dashed border-border bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)]" title={t("free_custom_color")}>
-          <input
-            type="color"
-            value={value && /^#[0-9a-f]{6}$/i.test(value) ? value : "#ffffff"}
-            onChange={(e) => onValue(e.target.value)}
-            className="absolute inset-0 cursor-pointer opacity-0"
-            aria-label={t("free_custom_color")}
-          />
-        </label>
+        <ColorPicker label={label + " · " + t("free_custom_color")} onPick={onValue} value={value} />
       </div>
     </Field>
   );

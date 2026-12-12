@@ -8,7 +8,7 @@ import type { CoverLetterData, CoverLetterTemplateId, CVTheme, PersonalInfo } fr
 import { defaultLetterDate } from "./CoverLetterTemplate";
 import { displayUrl, fillNamePlaceholders, letterSender } from "@/lib/letter-content";
 import { HEADER_LINE_GAP, SHORT_RULE, letterLayout } from "@/lib/letter-layout";
-import { FONT_FAMILIES } from "./canvas/ThemePanel";
+import { FONT_FAMILIES } from "@/lib/cv-fonts";
 import { resizeImageToDataUrl } from "@/utils/resize-image";
 import { cn } from "@/lib/utils";
 

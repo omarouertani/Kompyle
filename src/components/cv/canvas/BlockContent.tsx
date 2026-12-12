@@ -87,7 +87,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
   // --- Header ---
   if (blockId === "name") {
     return (
-      <EditableText value={personalInfo.name} onChange={(v) => updatePersonalInfo("name", v)} className={cn("font-bold tracking-tight select-text text-zinc-900 leading-snug", isChaima && "uppercase")} style={{ fontSize: toPx(baseFontSize * 2.4) }} placeholder={tf("full_name")} />
+      <EditableText value={personalInfo.name} onChange={(v) => updatePersonalInfo("name", v)} className={cn("font-bold tracking-tight select-text text-inherit leading-snug", isChaima && "uppercase")} style={{ fontSize: toPx(baseFontSize * 2.4) }} placeholder={tf("full_name")} />
     );
   }
 
@@ -227,7 +227,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
       <EditableText
         value={cs.content}
         onChange={(v) => updateCustom({ content: v })}
-        className="text-zinc-700 w-full text-left"
+        className="text-inherit w-full text-left"
         style={{ fontSize: toPx(baseFontSize), lineHeight: lh, ...roleStyle("body") }}
         multiline
         placeholder={tf("section_content")}
@@ -282,7 +282,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
         {fields.map(({ label, field, value }) => (
           <div key={field} className="flex flex-col">
             <span className="uppercase tracking-wider text-zinc-500" style={{ fontSize: toPx(baseFontSize - 2), lineHeight: 1 }}>{label}</span>
-            <EditableText value={value ?? ""} onChange={(v) => updatePersonalInfo(field, v)} className="font-medium text-zinc-800 break-all" style={{ fontSize: toPx(baseFontSize), lineHeight: lh }} placeholder={label} />
+            <EditableText value={value ?? ""} onChange={(v) => updatePersonalInfo(field, v)} className="font-medium text-inherit break-all" style={{ fontSize: toPx(baseFontSize), lineHeight: lh }} placeholder={label} />
           </div>
         ))}
         {addable.length > 0 && (
@@ -329,7 +329,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
       updateSkillGroup(idx, "levels", setSkillLevel(group, item, level).levels);
 
     const category = (
-      <EditableText value={group.category} onChange={(v) => updateSkillGroup(idx, "category", v)} className="font-bold text-zinc-800" style={{ fontSize: toPx(baseFontSize), lineHeight: lh }} placeholder={tf("category")} />
+      <EditableText value={group.category} onChange={(v) => updateSkillGroup(idx, "category", v)} className="font-bold text-inherit" style={{ fontSize: toPx(baseFontSize), lineHeight: lh }} placeholder={tf("category")} />
     );
 
     // Tags / barres : catégorie à gauche, compétences sur toute la largeur restante
@@ -378,7 +378,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
                   className="flex items-center"
                   style={{ width: `${100 / SKILL_BAR_COLUMNS}%`, paddingRight: toPx(SKILL_BAR_CELL_GAP), marginBottom: toPx(SKILL_BAR_ROW_GAP) }}
                 >
-                  <EditableText value={item} onChange={(v) => updateItemAt(i, v)} className="text-zinc-700 flex-1 min-w-0" style={{ fontSize: toPx(baseFontSize - 0.5), lineHeight: lh, paddingRight: toPx(6) }} placeholder={tf("skill")} />
+                  <EditableText value={item} onChange={(v) => updateItemAt(i, v)} className="text-inherit flex-1 min-w-0" style={{ fontSize: toPx(baseFontSize - 0.5), lineHeight: lh, paddingRight: toPx(6) }} placeholder={tf("skill")} />
                   <SkillLevelBar
                     fill={skillFill(group, item)}
                     level={getSkillLevel(group, item)}
@@ -398,7 +398,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
       <div className="flex flex-col w-full text-left">
         {category}
 
-          <EditableText value={group.items} onChange={(v) => updateSkillGroup(idx, "items", v)} className="text-zinc-600 mt-0.5 break-words" style={{ fontSize: toPx(baseFontSize), lineHeight: lh }} placeholder={tf("skills_list")} />
+          <EditableText value={group.items} onChange={(v) => updateSkillGroup(idx, "items", v)} className="mt-0.5 break-words" style={{ fontSize: toPx(baseFontSize), lineHeight: lh }} placeholder={tf("skills_list")} />
       </div>
     );
   }
@@ -415,7 +415,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
                 next[i] = v;
                 onChange({ ...data, spokenLanguages: next });
               }}
-              className="text-zinc-800 break-words"
+              className="text-inherit break-words"
               style={{ fontSize: toPx(baseFontSize), lineHeight: lh }}
               placeholder={tf("language_example")}
             />
@@ -449,7 +449,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
     if (!edu) return null;
     return (
       <div className="flex flex-col w-full text-left">
-        <EditableText value={edu.degree} onChange={(v) => updateEducation(idx, "degree", v)} className="font-bold text-zinc-900 leading-snug break-words" style={{ fontSize: toPx(baseFontSize) }} placeholder={tf("degree")} />
+        <EditableText value={edu.degree} onChange={(v) => updateEducation(idx, "degree", v)} className="font-bold text-inherit leading-snug break-words" style={{ fontSize: toPx(baseFontSize) }} placeholder={tf("degree")} />
         <EditableText value={edu.institution} onChange={(v) => updateEducation(idx, "institution", v)} className="text-zinc-600 italic leading-snug mt-0.5 break-words" style={{ fontSize: toPx(baseFontSize) }} placeholder={tf("institution")} />
         <EditableText value={edu.date ?? ""} onChange={(v) => updateEducation(idx, "date", v)} className="text-zinc-500 leading-snug mt-0.5" style={{ fontSize: toPx(baseFontSize - 1), ...roleStyle("date") }} placeholder="2020 — 2023" />
       </div>
@@ -458,7 +458,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
 
   if (blockId === "content_summary") {
     return (
-      <EditableText value={personalInfo.summary} onChange={(v) => updatePersonalInfo("summary", v)} className="text-justify text-zinc-700 w-full" style={{ fontSize: toPx(baseFontSize), lineHeight: lh, ...roleStyle("body") }} multiline placeholder={tf("summary")} />
+      <EditableText value={personalInfo.summary} onChange={(v) => updatePersonalInfo("summary", v)} className="text-justify text-inherit w-full" style={{ fontSize: toPx(baseFontSize), lineHeight: lh, ...roleStyle("body") }} multiline placeholder={tf("summary")} />
     );
   }
 
@@ -477,7 +477,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
         <>
         {idx > 0 && <ItemSeparatorLine theme={cvTheme} accent={primaryColor} />}
         <div className="flex justify-between items-start leading-snug">
-          <div className="flex-1 font-bold text-zinc-900 pr-4">
+          <div className="flex-1 font-bold text-inherit pr-4">
             <EditableText value={exp.title} onChange={(v) => updateExperience(idx, "title", v)} placeholder={tf("position")} style={{ fontSize: toPx(baseFontSize + 0.5), ...roleStyle("jobTitle") }} />
             <span className="text-zinc-400 mx-1">—</span>
             <EditableText value={exp.org} onChange={(v) => updateExperience(idx, "org", v)} placeholder={tf("company")} style={{ fontSize: toPx(baseFontSize + 0.5), color: primaryColor !== "#1a1a1a" ? primaryColor : undefined }} />
@@ -502,7 +502,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
                   next[bulletIdx] = v;
                   updateBullets(idx, next);
                 }}
-                className="text-zinc-700 flex-1 leading-relaxed"
+                className="text-inherit flex-1 leading-relaxed"
                 style={{ fontSize: toPx(baseFontSize), lineHeight: lh, ...roleStyle("body") }}
                 multiline
               />
@@ -536,11 +536,11 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
     if (!proj) return null;
     return (
       <div className="flex flex-col w-full text-left">
-        <EditableText value={proj.title} onChange={(v) => updateProject(idx, "title", v)} className="font-bold text-zinc-950 leading-snug" style={{ fontSize: toPx(baseFontSize + 0.5) }} placeholder={tf("project_name")} />
-        <EditableText value={proj.description} onChange={(v) => updateProject(idx, "description", v)} className="text-zinc-700 text-justify leading-relaxed mt-0.5" style={{ fontSize: toPx(baseFontSize), lineHeight: lh, ...roleStyle("body") }} multiline placeholder={tf("description")} />
+        <EditableText value={proj.title} onChange={(v) => updateProject(idx, "title", v)} className="font-bold text-inherit leading-snug" style={{ fontSize: toPx(baseFontSize + 0.5) }} placeholder={tf("project_name")} />
+        <EditableText value={proj.description} onChange={(v) => updateProject(idx, "description", v)} className="text-inherit text-justify leading-relaxed mt-0.5" style={{ fontSize: toPx(baseFontSize), lineHeight: lh, ...roleStyle("body") }} multiline placeholder={tf("description")} />
         {proj.stack && (
           <div className="text-zinc-500 mt-0.5" style={{ fontSize: toPx(baseFontSize - 0.5) }}>
-            <span className="font-bold text-zinc-800">{doc.stack}</span>
+            <span className="font-bold text-inherit">{doc.stack}</span>
             <EditableText value={proj.stack} onChange={(v) => updateProject(idx, "stack", v)} placeholder="React, Node..." className="italic" />
           </div>
         )}
@@ -549,11 +549,11 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
   }
 
   if (blockId === "content_certifications") {
-    return <EditableText value={personalInfo.certifications ?? ""} onChange={(v) => updatePersonalInfo("certifications", v)} className="text-zinc-800 w-full text-left" style={{ fontSize: toPx(baseFontSize), lineHeight: lh }} multiline placeholder={tf("certifications")} />;
+    return <EditableText value={personalInfo.certifications ?? ""} onChange={(v) => updatePersonalInfo("certifications", v)} className="text-inherit w-full text-left" style={{ fontSize: toPx(baseFontSize), lineHeight: lh }} multiline placeholder={tf("certifications")} />;
   }
 
   if (blockId === "content_interests") {
-    return <EditableText value={personalInfo.interests ?? ""} onChange={(v) => updatePersonalInfo("interests", v)} className="text-zinc-800 w-full text-left" style={{ fontSize: toPx(baseFontSize), lineHeight: lh }} multiline placeholder={tf("interests")} />;
+    return <EditableText value={personalInfo.interests ?? ""} onChange={(v) => updatePersonalInfo("interests", v)} className="text-inherit w-full text-left" style={{ fontSize: toPx(baseFontSize), lineHeight: lh }} multiline placeholder={tf("interests")} />;
   }
 
   return null;

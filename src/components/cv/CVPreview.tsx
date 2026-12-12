@@ -334,7 +334,7 @@ export default function CVPreview({
                 <LayoutTemplate size={13} className="shrink-0 text-muted-foreground" />
                 <SelectValue>{t(`template_${tpl}`)}</SelectValue>
               </SelectTrigger>
-              <SelectContent className="p-1 w-[300px]" alignItemWithTrigger={false}>
+              <SelectContent className="p-1 w-[min(360px,94vw)]" alignItemWithTrigger={false}>
                 <SelectGroup className="grid grid-cols-3 gap-1">
                   {TEMPLATE_OPTIONS.map((opt) => (
                     <SelectItem
@@ -343,7 +343,7 @@ export default function CVPreview({
                       className="cursor-pointer text-xs pr-2"
                     >
                       <div className="flex w-full min-w-0 flex-col items-center gap-1">
-                        <TemplateThumbnail templateId={opt.id} className="!size-auto w-full rounded-sm shadow-sm" />
+                        <TemplateThumbnail templateId={opt.id} className="!h-auto !w-full max-w-24 rounded-sm shadow-sm" />
                         <span className="w-full truncate text-center">{opt.label}</span>
                         <span className="text-center text-[10px] leading-tight text-muted-foreground">{t(`use_${opt.id}`)}</span>
                       </div>

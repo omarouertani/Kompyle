@@ -1,5 +1,6 @@
 import { useLocale } from "next-intl";
 import { getSectionLabel } from "@/lib/cv-layout";
+import { FONT_FAMILIES } from "@/lib/cv-fonts";
 import { mockCV } from "@/lib/mock-cv";
 
 /** Compact preview of the preset's actual font, accent and section order. */
@@ -7,7 +8,7 @@ export function TemplateThumbnail({ templateId, className }: { templateId: strin
   const data = mockCV(templateId, useLocale() === "fr" ? "fr" : "en");
   const layout = data.layout!;
   const accent = layout.theme?.primaryColor;
-  const family = templateId === "atlas" ? "Georgia, serif" : "Arial, sans-serif";
+  const family = FONT_FAMILIES[layout.theme?.fontFamily ?? "sans"].stack;
   const sections = layout.pages[0].main.slice(0, 4);
   const gap = layout.theme?.sectionMargin ?? 12;
 
@@ -20,7 +21,7 @@ export function TemplateThumbnail({ templateId, className }: { templateId: strin
       <path d="M17 60H193" stroke={accent} strokeWidth="1" />
       {sections.map((id, i) => (
         <g key={id} transform={`translate(17 ${79 + i * (40 + gap)})`}>
-          <text fontSize="9" fontWeight="700" fill={accent}>{getSectionLabel(id, data)}</text>
+          <text fontSize={(layout.theme?.headingSize ?? 12) * 0.75} fontWeight="700" fill={accent}>{getSectionLabel(id, data)}</text>
           {[166, 174, 121].map((width, row) => (
             <rect key={row} y={8 + row * 7} width={width} height="2.5" rx="1" fill="#c7c9cc" />
           ))}

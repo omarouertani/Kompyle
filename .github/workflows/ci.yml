@@ -51,6 +51,12 @@ jobs:
           npm run shortcuts:check
           npm run translation:check
 
+      - name: Check editor and ATS exports
+        run: |
+          npm run editor:check
+          npm run ats:check
+          npm run pdf-ats:check
+
       - name: Build
         run: npm run build
         env:

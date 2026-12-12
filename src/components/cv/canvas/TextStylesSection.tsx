@@ -7,7 +7,8 @@ import { Minus, Plus, RotateCcw, RemoveFormatting } from "@/components/icons";
 import { clearInlineFormatting, setTextStyle, TEXT_STYLE_ROLES, textStyleOf } from "@/lib/cv-text-styles";
 import { cn } from "@/lib/utils";
 
-const HEX_RE = /^#[0-9a-f]{6}$/i;
+import { palettes, swatches } from "@/lib/cv-colors";
+import { ColorField } from "./ColorField";
 
 /** Look of each kind of text in the templates, shown while no style is set. */
 function templateLook(theme: CVTheme, role: CVTextStyleRole) {
@@ -125,24 +126,16 @@ export function TextStylesSection({ theme, onThemeChange, data, onDataChange }: 
             </button>
           </div>
         </div>
-        <label className="flex flex-col gap-1">
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t("style_color")}</span>
-          <span className="flex h-8 items-center gap-1.5">
-            <input
-              type="color"
-              value={HEX_RE.test(color) ? color : "#000000"}
-              onChange={(e) => update({ color: e.target.value }, false)}
-              aria-label={t("style_color")}
-              className="size-7 cursor-pointer rounded-md border border-border/70 bg-transparent p-0.5"
-            />
-            {style.color && (
-              <button type="button" onClick={() => update({ color: undefined }, false)} className="text-[10px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
-                {t("style_color_template")}
-              </button>
-            )}
-          </span>
-        </label>
+        {style.color && (
+          <button type="button" onClick={() => update({ color: undefined }, false)} className="pb-1 text-xs text-muted-foreground hover:text-foreground hover:underline">
+            {t("style_color_template")}
+          </button>
+        )}
       </div>
+      <ColorField label={t("style_color")} value={color}
+        colors={swatches(theme.primaryColor, theme.textColor, ...(theme.brandColors ?? []),
+          ...(theme.recentColors ?? []), "#18181b", ...palettes.map(p => p.primaryColor), "#075968")}
+        onChange={color => update({ color }, false)} />
 
       <div className="flex flex-wrap gap-1.5">
         <button

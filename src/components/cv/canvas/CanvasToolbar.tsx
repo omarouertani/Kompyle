@@ -32,10 +32,11 @@ import {
   Layers,
 } from "@/components/icons";
 import type { BlockTextAlign, CVData, CVTheme, CVFontFamily } from "@/types/cv";
-import { FONT_FAMILIES, fontKeyFromStack } from "./ThemePanel";
+import { FONT_FAMILIES, fontKeyFromStack } from "@/lib/cv-fonts";
 import { withProfilePhoto } from "@/lib/cv-layout";
 import { InsertMenu, type InsertHandler } from "./InsertMenu";
 import { SectionsMenu } from "./SectionsMenu";
+import { recentWith, swatches } from "@/lib/cv-colors";
 import { ColorDrawer } from "./ColorDrawer";
 import { useCanvasFormat } from "./use-canvas-format";
 import { parseFontSize } from "@/lib/font-size";
@@ -88,10 +89,10 @@ interface CanvasToolbarProps {
 
 /** Bar widths (px): below them, groups move into the "More" menu, in a fixed
  *  order (view controls first, then advanced formatting). Never wraps. */
-const VIEW_INLINE_PX = 1240;
-const ADVANCED_INLINE_PX = 1200;
+const VIEW_INLINE_PX = 1540;
+const ADVANCED_INLINE_PX = 1430;
 /** Below it, Theme / Sections / Insert / Layers show their icon only. */
-const LABELS_PX = 880;
+const LABELS_PX = 1080;
 
 export const ZOOM_MIN = 0.3;
 export const ZOOM_MAX = 2.5;
@@ -133,10 +134,12 @@ export function CanvasToolbar({
   const platform = useShortcutPlatform();
   const keys = (id: ShortcutId) => shortcutKeys(id, platform).join("+");
   const fmt = useCanvasFormat();
+  const colorTrigger = useRef<HTMLSpanElement>(null);
+  const [inlineColors, setInlineColors] = useState<string[]>([]);
   const [showColorDrawer, setShowColorDrawer] = useState(false);
   // Couleurs récentes / de marque persistées dans le thème (survivent au
   // rechargement et au changement de navigateur, via cv_data JSONB).
-  const recentColors = theme.recentColors ?? [];
+  const recentColors = swatches(...inlineColors, ...(theme.recentColors ?? [])).slice(0, 8);
   const brandColors = theme.brandColors ?? [];
 
 
@@ -217,14 +220,14 @@ export function CanvasToolbar({
 
   const handlePickColor = (color: string) => {
     const c = normalizeHex(color);
-    const applied = noTarget
-      ? (onThemeChange({ textColor: c }), true)
-      : applyFmt(() => fmt.exec("foreColor", color), () => onBlockCommand?.("foreColor", color) ?? false);
-    if (applied) {
-      onThemeChange({
-        recentColors: [c, ...recentColors.filter((x) => x.toLowerCase() !== c)].slice(0, 8),
-      });
+    if (noTarget) {
+      onThemeChange({ textColor: c, recentColors: recentWith(theme, c) });
+    } else {
+      if (applyFmt(() => fmt.exec("foreColor", color), () => onBlockCommand?.("foreColor", color) ?? false)) {
+        setInlineColors(previous => swatches(c, ...previous).slice(0, 8));
+      }
     }
+    setShowColorDrawer(false);
   };
 
   const handleAddBrand = (color: string) => {
@@ -380,8 +383,6 @@ export function CanvasToolbar({
         className="relative z-30 w-full shrink-0 border-b border-divider bg-chrome"
       >
         <div ref={rowRef} data-narrow={rowWidth < LABELS_PX || undefined} className="flex min-h-10 min-w-0 flex-wrap items-center gap-1 px-3 py-1">
-          {/* Thème & dimensions (palettes, couleurs, sidebar, compétences,
-              tailles). Compact : police/taille restent inline ci-dessous. */}
           <ToolGroup>
             <ToolButton title={t("undo", { shortcut: keys("undo") })} disabled={!canUndo} onClick={() => onUndo?.()}>
               <Undo2 size={13} strokeWidth={2.25} />
@@ -462,20 +463,27 @@ export function CanvasToolbar({
           </ToolGroup>
 
           <ToolGroup>
-            <ToolButton
-              title={t("format_text_color_open")}
-              active={showColorDrawer}
-              onClick={() => setShowColorDrawer((v) => !v)}
-              className="px-1.5"
-            >
-              <span className="flex flex-col items-center leading-none">
-                <span className="text-[11px] font-bold text-foreground">A</span>
-                <span
-                  className="block h-[3px] w-3.5 rounded-sm"
-                  style={{ backgroundColor: currentColor }}
-                />
-              </span>
-            </ToolButton>
+            <span ref={colorTrigger} className="inline-flex">
+              <ToolButton
+                title={t("format_text_color_open")}
+                expanded={showColorDrawer} active={showColorDrawer}
+                onClick={() => setShowColorDrawer((v) => !v)}
+                className="px-1.5"
+              >
+                <span className="flex flex-col items-center leading-none">
+                  <span className="text-[11px] font-bold text-foreground">A</span>
+                  <span
+                    className="block h-[3px] w-3.5 rounded-sm"
+                    style={{ backgroundColor: currentColor }}
+                  />
+                </span>
+              </ToolButton>
+            </span>
+            {swatches(theme.primaryColor, ...recentColors.slice(0, 1), ...brandColors, ...recentColors, "#18181b", "#214d87").slice(0, 3).map(color =>
+              <ToolButton key={color} title={t("apply_color", { color })}
+                active={currentColor === color} onClick={() => handlePickColor(color)}>
+                <span className="size-4 rounded-full border border-black/20 ring-1 ring-white/40" style={{ backgroundColor: color }} />
+              </ToolButton>)}
           </ToolGroup>
 
           <ToolGroup>
@@ -548,6 +556,7 @@ export function CanvasToolbar({
       </div>
 
       <ColorDrawer
+        trigger={colorTrigger}
         open={showColorDrawer}
         value={currentColor}
         recent={recentColors}

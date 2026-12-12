@@ -9,6 +9,7 @@ export interface TemplateDef {
   engine: TemplateEngine;
   /** Thème de départ (CV vierge, vignette, changement de modèle). */
   theme: CVTheme;
+  order?: readonly string[];
 
 }
 
@@ -18,9 +19,22 @@ export const TEMPLATES: readonly TemplateDef[] = [
   { id: DEFAULT_TEMPLATE, engine: "canadian",
     theme: { primaryColor: "#203d63", fontFamily: "lato", skillMode: "text", sectionMargin: 12 } },
   { id: "aurore", engine: "canadian",
+    order: ["summary", "education", "projects", "skills", "experience"],
     theme: { primaryColor: "#195746", fontFamily: "sans", skillMode: "text", sectionMargin: 15 } },
   { id: "atlas", engine: "canadian",
     theme: { primaryColor: "#473344", fontFamily: "merriweather", skillMode: "text", sectionMargin: 9 } },
+  { id: "prisme", engine: "canadian",
+    order: ["summary", "skills", "experience", "projects", "education"],
+    theme: { primaryColor: "#075968", fontFamily: "sourcesans", skillMode: "text",
+      fontSize: 10.5, headingSize: 12, sectionMargin: 10, lineHeight: 1.15 } },
+  { id: "cap", engine: "canadian",
+    order: ["experience", "summary", "skills", "education", "projects"],
+    theme: { primaryColor: "#20242b", fontFamily: "serif", skillMode: "text",
+      fontSize: 11, headingSize: 13, sectionMargin: 14, lineHeight: 1.2 } },
+  { id: "plume", engine: "canadian",
+    order: ["summary", "projects", "experience", "skills", "education"],
+    theme: { primaryColor: "#883b21", fontFamily: "opensans", skillMode: "text",
+      fontSize: 10, headingSize: 11.5, sectionMargin: 8, lineHeight: 1.1 } },
 ];
 
 export const isCollectionTemplate = (id: string) => TEMPLATES.some(template => template.id === id);
@@ -47,5 +61,5 @@ export function applyTemplateTheme(theme: CVTheme | undefined, from: string, to:
       if (next[key] === fromDef.theme[key]) delete next[key];
     }
   }
-  return { ...next, ...toDef.theme };
+  return isCollectionTemplate(from) ? { ...toDef.theme, ...next } : { ...next, ...toDef.theme };
 }

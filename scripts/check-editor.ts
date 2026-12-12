@@ -60,7 +60,10 @@ export function paginated(template: string, lang: CVLang, extraJobs = 0): CVData
     data.experiences.push({ ...first, org: `Studio Example ${i + 1}`, date: String(2015 - i), bullets: first.bullets.slice(0, 2) });
   }
   const flow = computePaginatedFlow(template, data, measure);
-  data.layout = { ...data.layout!, absolutePositions: flow.positions as Record<string, ElementPosition>, autoPaginated: true };
+  data.layout = {
+    ...data.layout!, pages: pagesFromPositions(data.layout!, data, flow.positions, flow.pageCount),
+    absolutePositions: flow.positions as Record<string, ElementPosition>, autoPaginated: true,
+  };
   return data;
 }
 

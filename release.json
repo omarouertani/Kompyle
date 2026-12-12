@@ -33,6 +33,50 @@
   },
   "releases": [
     {
+      "version": "0.14.0",
+      "date": "2026-12-12",
+      "type": "feature",
+      "summary": {
+        "fr": "Trois nouveaux modèles de CV à une colonne, un ajustement plus lisible et des couleurs accessibles en un clic.",
+        "en": "Three new single-column CV templates, smarter page fitting and one-click colours."
+      },
+      "features": [
+        {
+          "id": "ats-layouts",
+          "title": {
+            "fr": "Prisme, Cap et Plume",
+            "en": "Prisme, Cap and Plume"
+          },
+          "body": {
+            "fr": "Dans <b>Modèle</b>, mettez en avant vos compétences, votre expérience ou vos projets. Les trois modèles utilisent une seule colonne et du texte sélectionnable pour faciliter la lecture par les logiciels de recrutement.",
+            "en": "Use <b>Template</b> to highlight skills, experience or projects. All three templates use one column and selectable text to help recruitment software read your CV."
+          }
+        },
+        {
+          "id": "theme-colours",
+          "title": {
+            "fr": "Couleurs en un clic",
+            "en": "One-click colours"
+          },
+          "body": {
+            "fr": "Choisissez une couleur dans la barre d’outils ou ouvrez <b>Inspecteur</b> pour appliquer une palette entière. Cliquez sur une pastille pour choisir parmi 60 nuances ou ajuster la teinte, la saturation et la luminosité. Un avertissement signale les contrastes faibles.",
+            "en": "Pick a colour in the toolbar or open <b>Inspector</b> to apply a whole palette. Open a colour chip to pick from 60 shades or fine-tune hue, saturation and lightness. A warning flags low contrast."
+          }
+        },
+        {
+          "id": "measured-realign",
+          "title": {
+            "fr": "Ajustement automatique",
+            "en": "Smarter fitting"
+          },
+          "body": {
+            "fr": "Utilisez <b>Tout réaligner</b> pour resserrer les espacements avant de réduire le texte. Les sauts de page explicites sont conservés.",
+            "en": "Use <b>Realign all</b> to tighten spacing before reducing text size. Explicit page breaks are preserved."
+          }
+        }
+      ]
+    },
+    {
       "version": "0.13.1",
       "date": "2026-12-12",
       "type": "fix",

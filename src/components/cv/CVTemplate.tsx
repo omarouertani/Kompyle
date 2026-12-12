@@ -75,7 +75,7 @@ const CVTemplate: React.FC<CVTemplateProps> = ({ data, originalData, variant = "
   const renderPortrait = () => {
     if (!portrait || !personalInfo.photo) return null;
     const size = portrait.w ?? 64;
-    const frame = photoFrame(layout.theme, size, "#203d63");
+    const frame = photoFrame(layout.theme, size, layout.theme?.primaryColor ?? "#203d63");
     const imageSize = size - 2 * frame.borderWidth;
     return (
       <View key="photo" style={{

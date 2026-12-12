@@ -93,7 +93,7 @@ The snapshot reads all five workspace tables in a single statement. Restore lock
 | `npm run release:notes -- <version>` | Print bilingual GitHub release notes from `release.json` |
 | `npm run desktop-update:check` | Desktop updates with a simulated updater: offline and failed checks, broken downloads, cancelled installs, read-only AppImage, timing, and the release-asset validator |
 | `npm run desktop-update:assets -- <folder> <version>` | Validate the update files of a desktop release (manifests, names, architectures, sizes, SHA-512, blockmaps) |
-| `npm run ats:check` | PDF and Word text extraction for the three templates in French and English |
+| `npm run ats:check` | PDF and Word text extraction for all six templates in French and English |
 | `npm run editor:check` | CV editor regressions with Jane Doe fixtures (1 and 2 columns, multi-page, French and English): hidden content in PDF/Word/TXT, undo per document, template switch and page delete, long experiences split across pages, delete and font size parsing, page breaks, CV styles, revisions API (temporary embedded database) |
 | `npm run ats:hybrid-check` | ATS matching, scoring, engine failures and the adaptation safeguards (simulated AI, no network) |
 | `npm run experience:check` | Month-based experience calculation and its guards on CV and letter text |

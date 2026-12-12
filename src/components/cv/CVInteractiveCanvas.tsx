@@ -33,7 +33,8 @@ import { getPageDims } from "@/lib/page-size";
 import { type BlockTheme } from "./canvas/BlockContent";
 import { CanvasStatusBar, CanvasToolbar } from "./canvas/CanvasToolbar";
 import { CanvasFormatProvider } from "./canvas/use-canvas-format";
-import { FONT_FAMILIES, ThemePanel } from "./canvas/ThemePanel";
+import { FONT_FAMILIES } from "@/lib/cv-fonts";
+import { ThemePanel } from "./canvas/ThemePanel";
 import { ContextMenu } from "./canvas/ContextMenu";
 import { OverflowBanner } from "./canvas/OverflowBanner";
 import { MultiSelectToolbar } from "./canvas/MultiSelectToolbar";
@@ -703,7 +704,7 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
         ))}
       </div>
 
-      {inspectorOpen && <ThemePanel theme={theme} onThemeChange={updateTheme} data={data} onDataChange={onChange}
+      {inspectorOpen && <ThemePanel onRealign={realign} theme={theme} onThemeChange={updateTheme} data={data} onDataChange={onChange}
         onClose={() => toggleInspector(false)} />}
       </div>
       <CanvasStatusBar page={activePageIndex} pageCount={layout.pages.length} zoom={zoom} onZoom={setZoom} onFit={fitToScreen}
