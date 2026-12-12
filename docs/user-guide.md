@@ -13,6 +13,7 @@ How to build, tailor and export a CV with Kompyle. To install the app, see [Inst
 - [Profiles and versions](#profiles-and-versions)
 - [Languages](#languages)
 - [AI providers](#ai-providers)
+- [Back up and restore](#back-up-and-restore)
 - [Privacy](#privacy)
 - [Settings and shortcuts](#settings-and-shortcuts)
 - [Guided tour and What's new](#guided-tour-and-whats-new)
@@ -192,6 +193,21 @@ Kompyle uses the API key you enter in **Settings › AI**. A provider’s models
 
 Free tiers have rate and daily limits. When one is reached, Kompyle says so: wait for the reset or switch provider.
 
+## Back up and restore
+
+Open **Settings › Backups**, or press **Ctrl+K** (**⌘+K** on macOS) and search for “restore”.
+
+1. Choose **Download backup**. Save the `.kompyle` file somewhere separate from your computer. Backups are manual. Without a password, anyone with the file can read its contents.
+2. To protect the file, enable **Protect the file with a password** before downloading. Enter the password twice and keep it separately. Lost passwords cannot be reset. This option requires the desktop app, localhost or HTTPS.
+3. On the destination, finish any edits and close other Kompyle tabs. Select **Choose a .kompyle file** and unlock it if needed. Only open backups you trust. Review the date, version and counts. Cancelling leaves the workspace intact.
+4. **Replace and restore** replaces the entire workspace for this instance. The app reloads. To undo, use **Recover previous workspace** in Backups. One recovery copy is kept in the same database until the next restore. It is independent of the file password and does not protect against device loss.
+
+![Preview of the workspace before and after restoration](screenshots/backup-v0130.png)
+
+The archive includes active and archived profiles, favorites, CVs and tailored versions, layouts, photos, letters, signatures, revisions, applications, saved ATS reviews, history, submissions and attached files. It carries this browser’s theme, panel preferences, recent documents, checked versions and model choice when local storage is available. It excludes API keys, provider fallback consent, unsaved forms, chat sessions, logs and device settings. Re-enter your API keys after reloading.
+
+In self-hosted mode, your own Kompyle server prepares and validates backups. Password protection is applied in the browser after export and removed before uploading for preview. No backup is sent to an AI provider. The limit is 128 MiB before and after compression.
+
 ## Privacy
 
 - **Your CV text is sent only to the AI provider you choose**, when you click an AI action (adapt, refine, cover letter, ATS review, optional translation). Translation sends text fields such as your summary, skills and job descriptions. It excludes dedicated contact fields, photo, employer names and dates. Check free text for personal information before translating. Import extracts and structures the CV on your device, then saves the reviewed CV to your Kompyle database when you apply it. It is never sent to another provider unless you turn on *Automatic fallback to my other free keys*. There is no analytics or tracking.
@@ -202,7 +218,7 @@ Free tiers have rate and daily limits. When one is reached, Kompyle says so: wai
 
 ## Settings and shortcuts
 
-**Settings** (gear icon) holds the interface language and theme, AI keys, the CV library link, desktop data and log folders, keyboard shortcuts, and updates. **Back** or <kbd>Esc</kbd> returns to the document.
+**Settings** (gear icon) holds the interface language and theme, AI keys, backups, the CV library link, desktop data and log folders, keyboard shortcuts, and updates. **Back** or <kbd>Esc</kbd> returns to the document.
 
 Open **Settings › Keyboard shortcuts** for the application, Assistant, and CV editor shortcuts. Kompyle detects your system automatically. For example, <kbd>⌘</kbd>+<kbd>,</kbd> opens Settings on macOS and <kbd>Ctrl</kbd>+<kbd>,</kbd> opens it on Windows and Linux.
 

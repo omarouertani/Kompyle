@@ -63,3 +63,10 @@ CREATE TABLE IF NOT EXISTS job_application_submissions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_application_submissions ON job_application_submissions(application_id, sent_on DESC);
+
+-- Single recovery point replaced atomically with the workspace.
+CREATE TABLE IF NOT EXISTS workspace_recovery (
+  singleton BOOLEAN PRIMARY KEY CHECK (singleton),
+  saved_at TIMESTAMPTZ NOT NULL,
+  archive BYTEA NOT NULL
+);

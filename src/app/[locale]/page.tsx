@@ -146,6 +146,15 @@ export default function AdaptPage() {
   const t = useTranslations("LeftPanel");
   const tr = useTranslations("RightPanel");
   const th = useTranslations("Home");
+  const tb = useTranslations("Backup");
+  useEffect(() => {
+    try {
+      const result = sessionStorage.getItem("kompyle_restore_result");
+      sessionStorage.removeItem("kompyle_restore_result");
+      if (result === "done") toast.success(tb("done"));
+      if (result === "partial") toast.warning(tb("partial"));
+    } catch { /* Storage may be disabled. */ }
+  }, [tb]);
   const tp = useTranslations("Profiles");
   const tw = useTranslations("Workspace");
   const tOp = useTranslations("Operation");
@@ -849,6 +858,7 @@ export default function AdaptPage() {
     commands: toggleCommands,
     settings: () => openSettings(),
     assistant: handleAssistantCommand,
+    backup: () => openSettings("data"),
     exportDocument,
   };
 
@@ -1064,6 +1074,8 @@ export default function AdaptPage() {
 
         {settingsOpen && (
           <SettingsView
+            saveWorkspace={profile.saveNow}
+            backupBlocked={isLoading || importOpen || profile.initialLoading || !!applicationDraft}
             onClose={closeSettings}
             backLabel={importOpen ? tw("back_to_import") : onHome ? th("back") : tw("back_to_document")}
             section={settingsSection}

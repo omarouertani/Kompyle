@@ -67,7 +67,7 @@ Profiles are stored in the app-data folder. They are kept when you update or uni
 | macOS | `~/Library/Application Support/Kompyle/data` |
 | Linux | `~/.config/Kompyle/data` |
 
-**Settings › Data** opens the data and logs folders.
+**Settings › Backups** opens the data and logs folders and lets you [back up or restore your workspace](user-guide.md#back-up-and-restore).
 
 ## Self-host with Docker
 
@@ -140,6 +140,8 @@ Docker Compose reads `.env`; for `npm run dev`, use `.env.local`. [`.env.example
 AI provider keys are entered in the app, not in variables.
 
 ## Troubleshooting
+
+**Backup upload rejected.** Check the request body limit of any reverse proxy. The workspace must fit within 128 MiB both as JSON and as a compressed archive. Allow room for the multipart form. Larger PostgreSQL deployments should use a database backup. Restoring from the app replaces the entire instance, so stop edits in other sessions first.
 
 - **"Save failed" when editing (Docker)**: PostgreSQL is not reachable. Check `docker compose ps` and `docker compose logs db`.
 - **The desktop app does not start**: read its server log in the app-data folder, `logs/server.log` (`%APPDATA%\Kompyle\logs\server.log` on Windows).

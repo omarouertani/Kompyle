@@ -33,6 +33,41 @@
   },
   "releases": [
     {
+      "version": "0.13.0",
+      "date": "2026-12-12",
+      "type": "feature",
+      "summary": {
+        "fr": "Sauvegardez votre espace Kompyle dans un fichier et restaurez-le sur cet appareil ou sur un autre.",
+        "en": "Back up your Kompyle workspace to a file and restore it on this or another device."
+      },
+      "features": [
+        {
+          "id": "workspace-backup",
+          "target": "settings",
+          "title": {
+            "fr": "Sauvegarde complète",
+            "en": "Full workspace backup"
+          },
+          "body": {
+            "fr": "Dans <b>Paramètres › Sauvegardes</b>, téléchargez un fichier .kompyle contenant vos documents, candidatures, pièces jointes et préférences. Vous pouvez le protéger par mot de passe.",
+            "en": "In <b>Settings › Backups</b>, download a .kompyle file with your documents, applications, attachments and preferences. Optionally protect it with a password."
+          }
+        },
+        {
+          "id": "workspace-restore",
+          "target": "settings",
+          "title": {
+            "fr": "Restauration avec aperçu",
+            "en": "Restore with preview"
+          },
+          "body": {
+            "fr": "Sélectionnez une sauvegarde et comparez son contenu avant de confirmer. Vous pouvez revenir à l’espace précédent depuis <b>Sauvegardes</b>.",
+            "en": "Select a backup and compare its contents before confirming. Return to your previous workspace from <b>Backups</b>."
+          }
+        }
+      ]
+    },
+    {
       "version": "0.12.0",
       "date": "2026-12-12",
       "type": "feature",

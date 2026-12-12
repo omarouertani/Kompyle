@@ -25,6 +25,7 @@ export interface WorkspaceActions {
   commands: () => void;
   settings: () => void;
   assistant: () => void;
+  backup: () => void;
   exportDocument: () => void;
 }
 

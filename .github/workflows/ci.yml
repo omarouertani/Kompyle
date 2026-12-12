@@ -45,6 +45,7 @@ jobs:
 
       - name: Check library, shortcuts and optional AI translation
         run: |
+          npm run backup:check
           npm run workspace:check
           npm run profiles:check
           npm run shortcuts:check
