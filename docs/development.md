@@ -58,6 +58,8 @@ Use npm for both the app and the desktop shell. Keep each package’s `package-l
 
 Home and the command palette share actions from the page and derive results from the existing profile metadata and application store. `src/lib/workspace.ts` holds the shared filters, agenda and document ordering. `useWorkspaceDocuments` tracks visits locally without persisting CV text. Keyboard commands use the same bindings as the Electron menu.
 
+The applications board, list, calendar and statistics share `useApplications`. Stage changes and calendar edits use the existing revision-checked PATCH route. The app derives appointments, reminder keys and stage counts in `src/lib/application-tracking.ts` from local calendar dates and recorded history. The title bar checks reminders every 30 seconds and on focus. Read and delivery keys stay in local storage. No background server or external calendar is required.
+
 ## Profile loading and translation
 
 The library lists metadata including the searchable role. The editor fetches a single document from `/api/cv-profiles/[id]` on open. Application audits request only its revision with `?revision`. After local import, the optional `/api/translate-cv` action accepts selected text fields and returns a validated translation for review.
@@ -79,7 +81,7 @@ The snapshot reads all five workspace tables in a single statement. Restore lock
 | `npm run lint` | ESLint |
 | `npm run db:up` / `db:down` | Start / stop the PostgreSQL container |
 | `npm run db:seed` | Insert the fictional sample profile ([`scripts/seed_profiles.sql`](../scripts/seed_profiles.sql)) |
-| `npm run applications:check` | Check application edits, audit invalidation and exact file recovery with an isolated PGlite database |
+| `npm run applications:check` | Check stage transitions, calendar dates, reminders, statistics, audit invalidation and exact file recovery with an isolated PGlite database |
 | `npm run backup:check -- --postgres` | Run the same checks in an isolated Docker container using the local `postgres:16-alpine` image |
 | `npm run backup:check` | Test the complete backup cycle, attachment bytes, corruption, stale previews, passwords, recovery and transaction rollback on isolated PGlite |
 | `npm run workspace:check` | Check document history, agenda dates, shared application filters and command search |

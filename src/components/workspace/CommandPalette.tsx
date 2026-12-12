@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
-  ArrowDown, ArrowUp, Briefcase, CornerDownLeft, Database, Download, FileText, FileUp, House,
+  CalendarDays, ChartNoAxesColumn, Columns3, ArrowDown, ArrowUp, Briefcase, CornerDownLeft, Database, Download, FileText, FileUp, House,
   Mail, PanelRightOpen, Plus, Search, Settings, ShieldCheck, UsersRound, X, type LucideIcon,
 } from "@/components/icons";
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -28,6 +28,7 @@ export function CommandPalette({ actions, documents, store, onClose }: Workspace
   const tw = useTranslations("Workspace");
   const tl = useTranslations("ProfileLibrary");
   const ta = useTranslations("Applications");
+  const tr = useTranslations("Tracking");
   const ts = useTranslations("Shortcuts");
   const tb = useTranslations("Backup");
   const platform = useShortcutPlatform();
@@ -45,6 +46,9 @@ export function CommandPalette({ actions, documents, store, onClose }: Workspace
     { label: tw("view_letter"), icon: Mail, run: () => actions.view("letter") },
     { label: tw("view_ats"), icon: ShieldCheck, run: () => actions.view("ats") },
     { label: ta("title_view"), icon: Briefcase, run: () => actions.applications("all") },
+    { label: tr("board"), detail: ta("title_view"), icon: Columns3, run: () => actions.applications("all", undefined, "board") },
+    { label: tr("calendar"), detail: ta("title_view"), icon: CalendarDays, run: () => actions.applications("all", undefined, "calendar") },
+    { label: tr("stats"), detail: ta("title_view"), icon: ChartNoAxesColumn, run: () => actions.applications("all", undefined, "stats") },
     { label: ts("togglePanel"), icon: PanelRightOpen, run: actions.assistant, shortcut: "togglePanel" },
     { label: ts("export"), icon: Download, run: actions.exportDocument, shortcut: "export" },
     { label: tb("command"), icon: Database, run: actions.backup },

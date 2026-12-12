@@ -107,6 +107,20 @@ Open the **ATS** view, paste the job posting and click **Run audit**.
 
 Paste an offer in **ATS** and click **Save application**, or use **New application** in the **Applications** tab. Enter the role, company and optional original link. Kompyle keeps a copy of the posting and can reopen the linked CV and letter or run an ATS audit with the saved text.
 
+**Kanban** groups your applications by stage. Drag the handle on a card, or use the stage menu with the keyboard or on a touch screen. Scroll horizontally or use the arrows to reach all seven stages. The plus button creates a new application in that stage. Moving a card changes its status and records the transition. It never sends an email or archives files.
+
+![Kanban board with fictional applications](screenshots/kanban-v0150.png)
+
+**Calendar** shows follow-ups and interviews for open applications in local time. Select a date with the mouse or arrow keys. Choose **Follow-up** or **Interview** and an existing application to schedule or reschedule its date. Review the tracking form before saving. Each application holds one date of each kind. **Create with a follow-up** starts a new application. Change or remove a date in **Edit tracking**.
+
+![Calendar with a day agenda](screenshots/calendar-v0150.png)
+
+**Notifications** in the title bar shows overdue follow-ups and today’s appointments. Opening a reminder or marking it as read clears its unread badge. It leaves the scheduled date intact. Follow-ups repeat each day until rescheduled, cleared or closed. An interview also gets a reminder 15 minutes before it starts. Reminders run while Kompyle is open. Sleeping devices and suspended tabs can delay delivery. Optional **System notifications** require permission and can show the company name on your lock screen. Read state and notification preferences stay on this device.
+
+**Statistics** groups applications by creation date, across the last 30 days, 90 days or all time. The stage bars show the current status. Select one to open the matching applications. The interview and offer totals use recorded stage history and count each application once per measure. An acceptance also counts as an offer. Scheduling an interview alone does not change the stage. Percentages use all applications created in the selected period.
+
+**List** keeps the detailed view with documents, audit and submission history. Open the command palette to jump directly to Kanban, Calendar or Statistics.
+
 - Use the search and filters to find applications to prepare, follow up on, interview for or close. Open a card and select **Edit tracking** under **Application tracking** to change the stage, add a contact or notes, or schedule a follow-up or interview.
 - Open a CV or letter from the application to make its new exports available in the send form for the current session. After sending, use **Mark as sent** or **Add a submission**, confirm the date and select the exact files from recent exports or your device. Each submission keeps its own downloadable copies, even when the working document changes.
 - A linked ATS audit keeps its score and requirement results. Changes to the linked CV are flagged in the application so you can run it again.

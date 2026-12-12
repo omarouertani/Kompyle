@@ -33,6 +33,65 @@
   },
   "releases": [
     {
+      "version": "0.15.0",
+      "date": "2026-12-12",
+      "type": "feature",
+      "summary": {
+        "fr": "Suivez vos candidatures dans un tableau Kanban, planifiez vos relances et entretiens et mesurez vos résultats.",
+        "en": "Track applications on a Kanban board, plan follow-ups and interviews and measure your results."
+      },
+      "features": [
+        {
+          "id": "applications-board",
+          "target": "applications",
+          "title": {
+            "fr": "Tableau Kanban",
+            "en": "Kanban board"
+          },
+          "body": {
+            "fr": "Dans <b>Candidatures</b>, glissez une carte par sa poignée ou choisissez l’étape dans son menu.",
+            "en": "In <b>Applications</b>, drag a card by its handle or select a stage from its menu."
+          }
+        },
+        {
+          "id": "application-reminders",
+          "target": "application-alerts",
+          "title": {
+            "fr": "Rappels de candidature",
+            "en": "Application reminders"
+          },
+          "body": {
+            "fr": "Ouvrez la cloche pour consulter les échéances du jour et les retards. Activez les notifications système si vous souhaitez recevoir les rappels pendant que Kompyle est ouvert.",
+            "en": "Use the bell to see today’s events and overdue follow-ups. Enable system notifications to receive reminders while Kompyle is open."
+          }
+        },
+        {
+          "id": "applications-month",
+          "target": "applications",
+          "title": {
+            "fr": "Calendrier des entretiens et relances",
+            "en": "Interview and follow-up calendar"
+          },
+          "body": {
+            "fr": "Dans <b>Calendrier</b>, sélectionnez un jour pour retrouver une candidature ou en créer une avec une relance.",
+            "en": "In <b>Calendar</b>, select a day to open an application or create one with a follow-up."
+          }
+        },
+        {
+          "id": "applications-stats",
+          "target": "applications",
+          "title": {
+            "fr": "Statistiques de candidature",
+            "en": "Application statistics"
+          },
+          "body": {
+            "fr": "Ouvrez <b>Statistiques</b> pour comparer les étapes, entretiens et offres par période de création.",
+            "en": "Open <b>Statistics</b> to compare stages, interviews and offers by application creation period."
+          }
+        }
+      ]
+    },
+    {
       "version": "0.14.0",
       "date": "2026-12-12",
       "type": "feature",

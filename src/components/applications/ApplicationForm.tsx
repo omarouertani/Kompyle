@@ -73,7 +73,7 @@ export function ApplicationForm({ initial, mode, busy, onSubmit, onCancel, picke
             </Field>
           </>
         )}
-        {mode === "tracking" && (
+        {mode !== "edit" && (
           <>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field>

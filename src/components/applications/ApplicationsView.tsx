@@ -3,7 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { v4 as uuidv4 } from "uuid";
-import { Briefcase, CalendarDays, Download, FileText, Mail, Plus, ScanText } from "@/components/icons";
+import { ApplicationBoard } from "./ApplicationBoard";
+import { ApplicationCalendar } from "./ApplicationCalendar";
+import { ApplicationStats } from "./ApplicationStats";
+import { toast } from "sonner";
+import { ChevronLeft, ChevronRight, ChartNoAxesColumn, Columns3, List, Briefcase, CalendarDays, Download, FileText, Mail, Plus, ScanText } from "@/components/icons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -14,17 +18,20 @@ import { Spinner } from "@/components/ui/motion";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
-import { FILTERS, matchesFilter, type ApplicationFilter } from "@/lib/workspace";
+import { FILTERS, matchesFilter, matchesQuery, type ApplicationFilter } from "@/lib/workspace";
 import { localCalendarDate } from "@/lib/calendar-date";
 import { fetchJson, toApiError } from "@/lib/api-error";
 import { useErrorText } from "@/hooks/use-error-text";
 import { APPLICATIONS_API, type useApplications } from "@/hooks/use-applications";
 import {
   isClosedApplication, newApplication,
-  type Application, type ApplicationAudit, type ApplicationForm as ApplicationFields, type RecentApplicationExport, type Submission,
+  type ApplicationStage, type Application, type ApplicationAudit, type ApplicationForm as ApplicationFields, type RecentApplicationExport, type Submission,
 } from "@/lib/applications";
 import { ApplicationForm } from "./ApplicationForm";
 import { SubmissionForm } from "./SubmissionForm";
+
+const views = [["board", Columns3], ["list", List], ["calendar", CalendarDays], ["stats", ChartNoAxesColumn]] as const;
+export type ApplicationView = typeof views[number][0];
 
 export interface NewApplicationDraft {
   fields: ApplicationFields;
@@ -35,6 +42,7 @@ export interface NewApplicationDraft {
 type DocumentTarget = "cv" | "letter" | "ats";
 
 interface Props {
+  initialView?: ApplicationView;
   initialFilter?: ApplicationFilter;
   active: boolean;
   store: ReturnType<typeof useApplications>;
@@ -51,12 +59,16 @@ interface Props {
 }
 
 export function ApplicationsView({
-  active, initialFilter = "all", store, selectedId, onSelect, draft, onDraft, onCreated, currentDocumentId, currentDocumentName,
+  active, initialView, initialFilter = "all", store, selectedId, onSelect, draft, onDraft, onCreated, currentDocumentId, currentDocumentName,
   documentRevisions, onOpenDocument, recentExports,
 }: Props) {
   const t = useTranslations("Applications");
   const tw = useTranslations("Workspace");
+  const tr = useTranslations("Tracking");
+  const [view, setView] = useState<ApplicationView>(initialView ?? (initialFilter === "all" ? "board" : "list"));
   const list = useRef<HTMLUListElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
+  const [schedule, setSchedule] = useState<{ item: Application; fields: ApplicationFields } | null>(null);
   const details = useRef<HTMLDivElement>(null);
   const listPane = usePaneSize("kompyle_applications_list_width", 332, 253, 460);
   const describe = useErrorText();
@@ -68,9 +80,41 @@ export function ApplicationsView({
   const [error, setError] = useState("");
 
   const selected = store.items.find((item) => item.id === selectedId);
-  const today = localCalendarDate();
-  const visible = store.items.filter((item) => matchesFilter(item, filter) &&
-    `${item.title} ${item.company}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).sort((a, b) => {
+  const current = selected ? "list" : view;
+  const [today, setToday] = useState(() => localCalendarDate());
+  useEffect(() => {
+    if (!active) return;
+    const tick = () => setToday(localCalendarDate());
+    const timer = window.setInterval(tick, 30000);
+    const first = window.setTimeout(tick, 0);
+    return () => { clearInterval(timer); clearTimeout(first); };
+  }, [active]);
+  const start = (stage: ApplicationStage = "preparing", followUp = "") => {
+    setError("");
+    onDraft({ fields: { ...newApplication("", currentDocumentId), stage, followUp }, audit: null, id: uuidv4() });
+  };
+  const showDetails = (id: string) => {
+    onSelect(id);
+    requestAnimationFrame(() => details.current?.focus());
+  };
+  const move = async (item: Application, stage: ApplicationStage) => {
+    if (busy || item.stage === stage) return;
+    setBusy(true);
+    setError("");
+    try {
+      await store.update(item, { ...item, stage });
+      requestAnimationFrame(() => document.getElementById("application-card-" + item.id)
+        ?.scrollIntoView({ block: "nearest", inline: "nearest" }));
+      toast.success(tr("moved", { company: item.company, stage: t(`stage_${stage}`) }));
+    } catch (e) {
+      if (toApiError(e).code === "conflict") await store.refresh().catch(() => {});
+      setError(describe(toApiError(e)).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const visible = store.items.filter((item) => (current === "calendar" || matchesFilter(item, filter)) &&
+    matchesQuery(`${item.title} ${item.company}`, query)).sort((a, b) => {
     const next = (item: Application) => isClosedApplication(item.stage) ? "" :
       [item.followUp, item.interview.slice(0, 10)].filter(Boolean).sort()[0] ?? "";
     return (next(a) || "9999").localeCompare(next(b) || "9999") || b.createdAt.localeCompare(a.createdAt);
@@ -84,6 +128,8 @@ export function ApplicationsView({
       const audit = fields.posting === draft.fields.posting ? draft.audit : null;
       const item = await store.create(draft.id, fields, audit);
       onDraft(null);
+      setFilter("all");
+      setQuery("");
       onCreated(item);
     } catch (e) {
       setError(describe(toApiError(e)).message);
@@ -92,8 +138,23 @@ export function ApplicationsView({
     }
   };
 
+  const saveSchedule = async (fields: ApplicationFields) => {
+    if (!schedule) return;
+    setBusy(true);
+    setError("");
+    try {
+      await store.update(schedule.item, fields);
+      setSchedule(null);
+      toast.success(tr("scheduled"));
+    } catch (e) {
+      if (toApiError(e).code === "conflict") await store.refresh().catch(() => {});
+      setError(describe(toApiError(e)).message);
+    } finally { setBusy(false); }
+  };
+
   const focusableRow = visible.find((row) => row.id === selectedId)?.id ?? visible[0]?.id;
   const returnToList = () => {
+    setView("list");
     onSelect(null);
     requestAnimationFrame(() => {
       const rows = list.current?.querySelectorAll<HTMLButtonElement>("[data-list-row]");
@@ -103,29 +164,59 @@ export function ApplicationsView({
 
   return (
     <div className="@container flex min-h-0 flex-1 justify-center overflow-y-auto bg-workspace p-3 @3xl:p-6">
-      <div className="flex min-h-0 w-full max-w-[1180px] flex-col overflow-hidden rounded-lg border border-divider bg-elevated">
+      <div className="flex min-h-0 w-full max-w-[1600px] flex-col overflow-hidden rounded-lg border border-divider bg-elevated">
         <header className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-divider bg-chrome px-4 py-2">
           <h1 className="flex items-center gap-2 text-sm font-semibold"><Briefcase size={16} />{t("title_view")}</h1>
-          <Button size="sm" onClick={() => { setError(""); onDraft({ fields: newApplication("", currentDocumentId), audit: null, id: uuidv4() }); }}>
+          <div role="group" aria-label={tr("views")} className="order-last flex w-full gap-1 rounded-lg border border-divider bg-panel p-0.5 @4xl:order-none @4xl:w-auto">
+            {views.map(([id, Icon]) => <Button key={id} size="sm" variant="ghost" title={tr(id)} aria-label={tr(id)}
+              aria-pressed={current === id} disabled={busy} className={cn("flex-1 text-muted-foreground @4xl:flex-none", current === id && "bg-selected text-foreground shadow-sm")}
+              onClick={() => { setView(id); onSelect(null); setError(""); }}>
+              <Icon size={14} /><span className="@max-lg:sr-only">{tr(id)}</span>
+            </Button>)}
+          </div>
+          <Button size="sm" disabled={busy} onClick={() => start()}>
             <Plus size={14} />{t("new")}
           </Button>
         </header>
-        {error && !draft && <Alert variant="destructive" className="m-3 w-auto"><AlertDescription>{error}</AlertDescription></Alert>}
-        <div className="workspace-list-split grid min-h-0 min-w-0 flex-1" style={{ "--list-width": `${listPane.size}px` } as React.CSSProperties}>
+        {error && !draft && !schedule && <Alert variant="destructive" className="m-3 w-auto"><AlertDescription>{error}</AlertDescription></Alert>}
+        {current !== "stats" && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-divider bg-panel px-4 py-2">
+            <Input type="search" className="w-full @2xl:max-w-80" aria-label={t("search")} placeholder={t("search")} value={query}
+              onChange={event => setQuery(event.target.value)} />
+            {current !== "calendar" && <div role="group" aria-label={t("filters")} className="flex flex-wrap gap-1">
+              {FILTERS.map(option => <Button key={option} size="sm" variant={filter === option ? "secondary" : "ghost"}
+                aria-pressed={filter === option} onClick={() => setFilter(option)}>{t(`filter_${option}`)}</Button>)}
+            </div>}
+            {current === "board" && <div className="ml-auto flex items-center gap-1">
+              {[-1, 1].map(step => <Button key={step} variant="outline" size="icon" className="size-7"
+                aria-label={tr(step < 0 ? "left" : "right")} aria-controls="tracking-board"
+                onClick={() => {
+                  const board = document.getElementById("tracking-board");
+                  board?.scrollBy({ left: step * ((board.firstElementChild?.clientWidth ?? 230) + 14),
+                    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+                }}>{step < 0 ? <ChevronLeft /> : <ChevronRight />}</Button>)}
+            </div>}
+          </div>
+        )}
+        {current !== "list" && load !== "ready" && <div className="flex items-center gap-2 p-4 text-sm" role="status">
+          {load === "loading" ? <><Spinner size={14} />{t("loading")}</> : <>{t("load_failed")}<Button variant="outline" onClick={store.reload}>{t("retry")}</Button></>}
+        </div>}
+        {load === "ready" && current === "board" && !visible.length && <p role="status" className="border-b border-divider px-4 py-3 text-sm text-muted-foreground">{t(store.items.length ? "no_results" : "empty")}</p>}
+        {load === "ready" && current === "board" && <ApplicationBoard key={filter} closedFirst={filter === "closed"} items={visible} open={showDetails} busy={busy} create={start} today={today} move={move} />}
+        {load === "ready" && view === "calendar" && <div className={cn("min-h-0 flex-1", selected ? "hidden" : "flex")}>
+          <ApplicationCalendar today={today} items={visible} open={showDetails} create={day => start("preparing", day)}
+            schedule={(item, day, kind) => {
+              setError("");
+              const value = kind === "followUp" ? day : day + "T" + (item.interview.slice(11, 16) || "09:00");
+              setSchedule({ item, fields: { ...item, [kind]: value } });
+            }} />
+        </div>}
+        {load === "ready" && current === "stats" && <ApplicationStats open={showDetails} items={store.items} today={today} />}
+        {current === "list" && <div className="workspace-list-split grid min-h-0 min-w-0 flex-1" style={{ "--list-width": `${listPane.size}px` } as React.CSSProperties}>
           <section id="applications-list" aria-label={t("title_view")} className={cn(
             "min-h-0 min-w-0 overflow-y-auto bg-panel",
             selected && "@max-3xl:hidden",
           )}>
-            <div className="flex flex-col gap-3 border-b border-divider p-4">
-              <Input type="search" aria-label={t("search")} placeholder={t("search")} value={query}
-                onChange={(event) => setQuery(event.target.value)} />
-              <div role="group" aria-label={t("filters")} className="flex flex-wrap gap-1">
-                {FILTERS.map((option) => (
-                  <Button key={option} size="sm" variant={filter === option ? "secondary" : "ghost"}
-                    aria-pressed={filter === option} onClick={() => setFilter(option)}>{t(`filter_${option}`)}</Button>
-                ))}
-              </div>
-            </div>
             {load === "loading" && <div role="status" className="flex items-center gap-2 p-4 text-sm"><Spinner size={14} />{t("loading")}</div>}
             {load === "error" && <div className="flex flex-col items-start gap-2 p-4 text-sm" role="alert">
               <p>{t("load_failed")}</p><Button variant="outline" size="sm" onClick={store.reload}>{t("retry")}</Button>
@@ -174,16 +265,25 @@ export function ApplicationsView({
               onBack={returnToList} onOpenDocument={onOpenDocument} />
             </div>
           ) : <p className="hidden p-6 text-sm text-muted-foreground @3xl:block">{t("select_application")}</p>}
-        </div>
+        </div>}
       </div>
-      <AlertDialog open={!!draft && active} onOpenChange={(open) => { if (!open && !busy) onDraft(null); }}>
-        <AlertDialogContent className="max-h-[90dvh] max-w-xl overflow-y-auto" onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }}>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("save_application")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("create_help")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          {draft && <ApplicationForm key={draft.id} initial={draft.fields} busy={busy} mode="create" onSubmit={create} onCancel={() => onDraft(null)} />}
-          {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      <AlertDialog open={!!(draft || schedule) && active} onOpenChange={open => {
+        if (!open && !busy) { onDraft(null); setSchedule(null); setError(""); }
+      }}>
+        <AlertDialogContent ref={dialog} className="max-w-xl" onEscapeKeyDown={event => {
+          if (busy || dialog.current?.querySelector('[data-slot="date-picker-popup"][data-open], [data-slot="select-content"][data-open]')) event.preventDefault();
+        }}>
+          <div className="flex max-h-[calc(90dvh-2.5rem)] min-w-0 flex-col gap-4 overflow-y-auto p-1">
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t(draft ? "save_application" : "edit_tracking")}</AlertDialogTitle>
+              <AlertDialogDescription>{draft ? t("create_help") : schedule && schedule.item.company + " · " + schedule.item.title}</AlertDialogDescription>
+            </AlertDialogHeader>
+            {draft ? <ApplicationForm key={draft.id} initial={draft.fields} busy={busy} mode="create" pickerContainer={dialog}
+              onSubmit={create} onCancel={() => { setError(""); onDraft(null); }} />
+              : schedule && <ApplicationForm key={schedule.item.id} initial={schedule.fields} mode="tracking" busy={busy} pickerContainer={dialog}
+                onSubmit={saveSchedule} onCancel={() => { setError(""); setSchedule(null); }} />}
+            {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+          </div>
         </AlertDialogContent>
       </AlertDialog>
     </div>
