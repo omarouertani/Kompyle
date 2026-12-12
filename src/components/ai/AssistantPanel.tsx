@@ -40,8 +40,6 @@ import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion";
 import { ModelSelect } from "@/components/ai/ModelSelect";
 import {
   effectiveLetterIntent,
-  isMacPlatform,
-  isSubmitShortcut,
   resolveAIAction,
   snapshotContent,
   type AIAction,
@@ -50,6 +48,8 @@ import {
   type CVIntent,
   type LetterIntent,
 } from "@/lib/ai-action";
+import { useShortcutPlatform } from "@/lib/shortcuts";
+import { matchesShortcut, shortcutAria, shortcutKeys } from "@/lib/shortcut-bindings";
 import {
   cvScopeExists,
   cvScopeKey,
@@ -256,9 +256,10 @@ export function AssistantPanel(props: AssistantPanelProps) {
     if (outcome !== "ok" && sentInstruction) setDrafts((d) => (d[key] ? d : { ...d, [key]: sentInstruction }));
   };
 
-  const shortcut = isMacPlatform() ? "⌘ Enter" : "Ctrl+Enter";
+  const platform = useShortcutPlatform();
+  const shortcut = shortcutKeys("submitAssistant", platform).join("+");
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (isSubmitShortcut(e)) {
+    if (!e.repeat && !e.nativeEvent.isComposing && matchesShortcut("submitAssistant", e, platform)) {
       e.preventDefault();
       void submit();
     }
@@ -413,7 +414,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
             <SquarePen />
           </IconButton>
           {onHide && (
-            <IconButton label={tw("assistant_hide")} shortcut="Ctrl+\" onClick={onHide}>
+            <IconButton label={tw("assistant_hide")} shortcut={shortcutKeys("togglePanel", platform).join("+")} onClick={onHide}>
               <X />
             </IconButton>
           )}
@@ -446,10 +447,10 @@ export function AssistantPanel(props: AssistantPanelProps) {
       </Conversation>
 
       {/* Composer */}
-      <div className="flex max-h-[68%] shrink-0 flex-col gap-1.5 overflow-y-auto px-3 pt-1 pb-3">
+      <div className="assistant-composer flex max-h-[68%] shrink-0 flex-col gap-1.5 overflow-y-auto px-3 pt-1 pb-3">
         {/* Suggestions fill the field; sending stays an explicit action */}
         {suggestionKeys.length > 0 && !busy && (
-          <div className="no-scrollbar -mx-3 flex gap-1 overflow-x-auto px-3">
+          <div className="assistant-suggestions no-scrollbar -mx-3 flex gap-1 overflow-x-auto px-3">
             {suggestionKeys.map((k) => (
               <Suggestion key={k} className="shrink-0" onClick={() => setInstruction(instruction.trim() ? `${instruction.trim()} ${tc(k)}` : tc(k))}>
                 {tc(k)}
@@ -458,7 +459,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
           </div>
         )}
 
-        <PromptInput data-tour="composer">
+        <PromptInput data-tour="composer" className="shrink-0">
           {/* Context: target document, version, job posting — visible before sending */}
           <div role="group" aria-label={tc("context_label")} className="flex min-w-0 items-center gap-1 px-2 pt-1.5 text-[11px] text-muted-foreground">
             <span className="flex min-w-0 items-center gap-1 rounded-md bg-muted/70 px-1.5 py-0.5" title={`${docLabel} · ${versionLabel}`}>
@@ -523,7 +524,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
                         onClick={() => void submit()}
                         aria-disabled={!action.canSubmit}
                         aria-label={tc(`action_${action.label}`)}
-                        aria-keyshortcuts="Control+Enter Meta+Enter"
+                        aria-keyshortcuts={shortcutAria("submitAssistant", platform)}
                         className="grid size-7 place-items-center rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-90 aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
                       >
                         <ArrowUp className="size-4" />

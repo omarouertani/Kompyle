@@ -33,6 +33,65 @@
   },
   "releases": [
     {
+      "version": "0.11.0",
+      "date": "2026-12-12",
+      "type": "feature",
+      "summary": {
+        "fr": "Gérez vos profils dans la bibliothèque, importez vos CV localement et traduisez-les avec l’IA si vous le souhaitez.",
+        "en": "Manage profiles in the library, import CVs locally and optionally translate them with AI."
+      },
+      "features": [
+        {
+          "id": "cv-profile-library",
+          "target": "profiles",
+          "title": {
+            "fr": "Bibliothèque de CV",
+            "en": "CV library"
+          },
+          "body": {
+            "fr": "Ouvrez la <b>Bibliothèque de CV</b> depuis l’en-tête pour rechercher, dupliquer, mettre en favori ou archiver un profil. Reprenez le dernier document, ajoutez un CV dans l’autre langue ou associez un CV adapté à une candidature.",
+            "en": "Open the <b>CV library</b> from the header to find, duplicate, favorite, or archive a profile. Resume your last document, add a CV in another language, or link a tailored CV to an application."
+          }
+        },
+        {
+          "id": "ai-import-translation",
+          "target": "import-cv",
+          "title": {
+            "fr": "Traduction facultative par IA",
+            "en": "Optional AI translation"
+          },
+          "body": {
+            "fr": "Après l’import, choisissez de traduire votre CV en français ou en anglais avec votre fournisseur IA. Vérifiez la traduction avant de l’enregistrer sans écraser le CV d’origine.",
+            "en": "After importing, choose to translate your CV into French or English with your AI provider. Review the translation before saving it without overwriting the original."
+          }
+        },
+        {
+          "id": "local-cv-import",
+          "target": "import-cv",
+          "title": {
+            "fr": "Import de CV sur votre appareil",
+            "en": "On-device CV import"
+          },
+          "body": {
+            "fr": "Choisissez un fichier ou collez le texte de votre CV, puis cliquez sur <b>Extraire les informations</b>. Vérifiez le résultat avant de l’enregistrer dans la langue choisie.",
+            "en": "Choose a file or paste your CV text, then select <b>Extract information</b>. Review the result before saving it in the selected language."
+          }
+        },
+        {
+          "id": "desktop-workspace",
+          "target": "cv-page",
+          "title": {
+            "fr": "Un espace de travail pour ordinateur",
+            "en": "A desktop workspace"
+          },
+          "body": {
+            "fr": "Redimensionnez l’Assistant et les listes de la bibliothèque ou des candidatures. Utilisez <b>F6</b> pour passer du document à l’Assistant. Consultez les touches de votre système dans <b>Paramètres › Raccourcis clavier</b>.",
+            "en": "Resize the Assistant and the library or application lists. Press <b>F6</b> to move between the document and Assistant. Find the keys for your operating system in <b>Settings › Keyboard shortcuts</b>."
+          }
+        }
+      ]
+    },
+    {
       "version": "0.10.0",
       "date": "2026-12-10",
       "type": "feature",

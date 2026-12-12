@@ -3,6 +3,9 @@ import { DEFAULT_TEMPLATE } from "@/lib/cv-templates";
 import { NextRequest, NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { apiError, readJsonBody } from "@/lib/api-response";
+import { ensureApplicationTables } from "@/lib/applications-db";
+import { duplicateProfileSql, ensureProfileLibrary, profileMetadata, profileRoots } from "@/lib/profile-library-db";
+import { isCVLang } from "@/lib/cv-i18n";
 
 /**
  * Profile library. Every failure answers a normalized error (`api-error.ts`):
@@ -25,7 +28,22 @@ export async function GET(req: NextRequest) {
   const locale = req.nextUrl.searchParams.get("locale");
   const slug = req.nextUrl.searchParams.get("slug");
 
-  let query = "SELECT id, slug, name, locale, template, cv_data, cover_letter, original_cv, is_adaptation, parent_id, created_at, updated_at FROM cv_profiles";
+  if (slug && req.nextUrl.searchParams.has("deletionImpact")) {
+    try {
+      await ensureApplicationTables();
+      const { rows } = await pool.query(`
+        WITH roots AS (SELECT id FROM cv_profiles WHERE slug = $1 AND ${profileRoots})
+        SELECT id, data->>'title' AS title, data->>'company' AS company FROM job_applications
+        WHERE data->>'documentId' IN (SELECT id::text FROM roots
+          UNION ALL SELECT id::text FROM cv_profiles WHERE parent_id IN (SELECT id FROM roots))
+        ORDER BY title, company
+      `, [slug]);
+      return NextResponse.json(rows);
+    } catch (err) {
+      return storageFailure(err, "cv-profiles deletion impact");
+    }
+  }
+  let query = `SELECT ${profileMetadata} FROM cv_profiles`;
   const conditions: string[] = [];
   const params: string[] = [];
 
@@ -42,9 +60,11 @@ export async function GET(req: NextRequest) {
     query += " WHERE " + conditions.join(" AND ");
   }
 
-  query += " ORDER BY name, locale";
+  query = `SELECT cv.*, COALESCE(p.favorite, false) AS favorite, COALESCE(p.archived, false) AS archived
+    FROM (${query}) cv LEFT JOIN cv_profile_preferences p ON p.slug = cv.slug ORDER BY cv.name, cv.locale`;
 
   try {
+    await ensureProfileLibrary();
     const { rows } = await pool.query(query, params);
     return NextResponse.json(rows);
   } catch (err) {
@@ -70,6 +90,32 @@ export async function POST(req: NextRequest) {
 
   if (typeof slug !== "string" || !slug || typeof name !== "string" || !name) {
     return apiError("invalid_request", 400);
+  }
+
+  if (typeof body.duplicate_from === "string" && body.duplicate_from) {
+    try {
+      const { rows } = await pool.query(duplicateProfileSql, [body.duplicate_from, slug, name]);
+      return rows.length ? NextResponse.json(rows, { status: 201 }) : apiError("not_found", 404);
+    } catch (err) {
+      return storageFailure(err, "cv-profiles duplicate");
+    }
+  }
+
+  if (body.add_language === true) {
+    if (!isCVLang(locale) || !cv_data || typeof cv_data !== "object" || Array.isArray(cv_data)) {
+      return apiError("invalid_request", 400);
+    }
+    try {
+      const { rows } = await pool.query(`
+        INSERT INTO cv_profiles (slug, name, locale, template, cv_data)
+        SELECT slug, name, $2, $3, $4 FROM cv_profiles WHERE slug = $1 AND NOT is_adaptation
+        ORDER BY locale LIMIT 1
+        RETURNING *
+      `, [slug, locale, tpl, withLayout(cv_data as Record<string, unknown>, tpl)]);
+      return rows.length ? NextResponse.json(rows[0], { status: 201 }) : apiError("not_found", 404);
+    } catch (err) {
+      return storageFailure(err, "cv-profiles add language");
+    }
   }
 
   if (Array.isArray(versions)) {
@@ -121,15 +167,30 @@ export async function POST(req: NextRequest) {
   }
 }
 
-/** Renames every language of a main profile in one statement (atomic). */
+/** Edits the shared profile name or its library preferences. */
 export async function PATCH(req: NextRequest) {
-  const body = await readJsonBody<{ slug?: unknown; name?: unknown }>(req);
+  const body = await readJsonBody<{ slug?: unknown; name?: unknown; favorite?: unknown; archived?: unknown }>(req);
   const slug = typeof body?.slug === "string" ? body.slug : "";
   const name = typeof body?.name === "string" ? body.name.trim() : "";
-  if (!slug || !name) return apiError("invalid_request", 400);
+  const favorite = typeof body?.favorite === "boolean" ? body.favorite : null;
+  const archived = typeof body?.archived === "boolean" ? body.archived : null;
+  if (!slug || (!name && favorite === null && archived === null)) return apiError("invalid_request", 400);
   try {
+    if (favorite !== null || archived !== null) {
+      await ensureProfileLibrary();
+      const { rows } = await pool.query(`
+        INSERT INTO cv_profile_preferences (slug, favorite, archived)
+        SELECT $1, COALESCE($2::boolean, false), COALESCE($3::boolean, false)
+        WHERE EXISTS (SELECT 1 FROM cv_profiles WHERE slug = $1 AND ${profileRoots})
+        ON CONFLICT (slug) DO UPDATE
+          SET favorite = COALESCE($2, cv_profile_preferences.favorite),
+              archived = COALESCE($3, cv_profile_preferences.archived)
+        RETURNING favorite, archived
+      `, [slug, favorite, archived]);
+      return rows.length ? NextResponse.json(rows[0]) : apiError("not_found", 404);
+    }
     const { rows } = await pool.query(
-      "UPDATE cv_profiles SET name = $2, updated_at = now() WHERE slug = $1 AND is_adaptation = false RETURNING id",
+      `UPDATE cv_profiles SET name = $2, updated_at = now() WHERE slug = $1 AND ${profileRoots} RETURNING id`,
       [slug, name],
     );
     if (rows.length === 0) return apiError("not_found", 404);
@@ -139,14 +200,19 @@ export async function PATCH(req: NextRequest) {
   }
 }
 
-/** Deletes every language of a main profile in one statement (atomic). */
+/** Cascades to adaptations and revisions in the same operation. */
 export async function DELETE(req: NextRequest) {
   const slug = req.nextUrl.searchParams.get("slug");
   if (!slug) return apiError("invalid_request", 400);
   try {
-    const { rowCount } = await pool.query("DELETE FROM cv_profiles WHERE slug = $1 AND is_adaptation = false", [slug]);
-    if (rowCount === 0) return apiError("not_found", 404);
-    return NextResponse.json({ deleted: rowCount });
+    await ensureProfileLibrary();
+    const { rows } = await pool.query(`
+      WITH deleted AS (DELETE FROM cv_profiles WHERE slug = $1 AND ${profileRoots} RETURNING id),
+      preferences AS (DELETE FROM cv_profile_preferences WHERE slug = $1)
+      SELECT id FROM deleted
+    `, [slug]);
+    if (rows.length === 0) return apiError("not_found", 404);
+    return NextResponse.json({ deleted: rows.length });
   } catch (err) {
     return storageFailure(err, "cv-profiles DELETE");
   }

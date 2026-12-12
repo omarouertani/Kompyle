@@ -3,6 +3,8 @@
 import React, { useRef } from "react";
 import { useTranslations } from "next-intl";
 import { useDismiss } from "@/hooks/use-dismiss";
+import { useShortcutPlatform } from "@/lib/shortcuts";
+import { shortcutKeys } from "@/lib/shortcut-bindings";
 import {
   AlignStartVertical,
   AlignCenterVertical,
@@ -72,6 +74,7 @@ function Btn({ onClick, title, children }: { onClick: () => void; title: string;
  *  2 blocs (ou plus) sont sélectionnés ensemble (style Canva). */
 export function MultiSelectToolbar({ count, hasGroup, onAlign, onGroup, onUngroup, onApplyColor, onApplyFont, onToggle, canFormat, onScaleText }: MultiSelectToolbarProps) {
   const t = useTranslations("Canvas");
+  const platform = useShortcutPlatform();
   if (count < 2) return null;
 
   const showFormat = !!onApplyColor && !!onApplyFont && !!onToggle && !!canFormat;
@@ -116,9 +119,9 @@ export function MultiSelectToolbar({ count, hasGroup, onAlign, onGroup, onUngrou
       )}
       <div className="w-px h-4 bg-border/60 mx-0.5" />
       {hasGroup ? (
-        <Btn onClick={onUngroup} title={t("ungroup_tooltip")}><Ungroup size={13} /></Btn>
+        <Btn onClick={onUngroup} title={t("ungroup_tooltip", { shortcut: shortcutKeys("ungroupBlocks", platform).join("+") })}><Ungroup size={13} /></Btn>
       ) : (
-        <Btn onClick={onGroup} title={t("group_tooltip")}><Group size={13} /></Btn>
+        <Btn onClick={onGroup} title={t("group_tooltip", { shortcut: shortcutKeys("groupBlocks", platform).join("+") })}><Group size={13} /></Btn>
       )}
     </div>
   );

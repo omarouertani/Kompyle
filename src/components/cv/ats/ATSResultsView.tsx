@@ -21,11 +21,7 @@ interface ATSResultsViewProps {
 
 /**
  * Rapport ATS hybride sur une seule page, du plus important au plus détaillé :
- *   1. score hybride, verdict, scores séparés et méthodologie
- *   2. exigences de l'offre avec preuves (manquantes d'abord)
- *   3. recommandations priorisées et points forts (IA)
- *   4. retour section par section (IA)
- * La couleur ne porte que le sens (niveau d'un score, statut) ; pas d'icônes.
+ * Résumé, exigences avec preuves et recommandations, puis détail du score.
  */
 export function ATSResultsView({ report, hybrid, aiError, onRetry, onOpenKeys }: ATSResultsViewProps) {
   const t = useTranslations("ATS");
@@ -40,26 +36,15 @@ export function ATSResultsView({ report, hybrid, aiError, onRetry, onOpenKeys }:
     <div className="flex flex-col gap-4">
       <ATSPartialBanner analysis={hybrid} aiError={aiError} onRetry={onRetry} onOpenKeys={onOpenKeys} />
 
-      {/* 1 · Score hybride, verdict, scores séparés */}
-      <div>
-        <Panel className="flex flex-col gap-6">
-          <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center sm:gap-8">
-            <ATSScoreChart score={score} />
-            <div className="flex min-w-0 flex-col gap-2 text-center sm:text-left">
-              <Eyebrow>{t("hybrid_score_caption")}</Eyebrow>
-              <div className="font-serif text-2xl font-bold leading-tight" style={{ color: scoreColor }}>
-                {label}
-              </div>
-              <p className="max-w-2xl text-sm leading-relaxed text-foreground/85">{summary}</p>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-4 border-t border-border pt-5">
-            <ATSScoreGrid analysis={hybrid} />
-            <ATSMethodology analysis={hybrid} report={report} />
-          </div>
-        </Panel>
-      </div>
+      <Panel className="flex items-start gap-4">
+        <div className="min-w-0 flex-1">
+          <Eyebrow>{t("hybrid_score_caption")}</Eyebrow>
+          <p className="mt-1 text-sm leading-relaxed text-foreground">{summary}</p>
+        </div>
+        <span className="shrink-0 text-sm font-semibold tabular-nums" style={{ color: scoreColor }}>
+          {score}/100 · {label}
+        </span>
+      </Panel>
 
       {/* 2 · Exigences avec preuves */}
       <div>
@@ -85,6 +70,17 @@ export function ATSResultsView({ report, hybrid, aiError, onRetry, onOpenKeys }:
           )}
         </Panel>
       </div>
+
+      <details className="rounded-lg border border-divider bg-elevated">
+        <summary className="cursor-pointer rounded-md px-4 py-3 text-sm font-semibold focus-visible:outline-focus">
+          {t("score_details")}
+        </summary>
+        <div className="flex flex-col gap-4 border-t border-divider p-4">
+          <div className="flex justify-center"><ATSScoreChart score={score} /></div>
+          <ATSScoreGrid analysis={hybrid} />
+          <ATSMethodology analysis={hybrid} report={report} />
+        </div>
+      </details>
 
       {/* 4 · Sections (IA) */}
       {report && (

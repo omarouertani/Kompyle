@@ -1,8 +1,7 @@
 /**
  * Fictional CV fixtures for candidates with little or no professional
  * experience (first internship, projects only, volunteering only, self-taught,
- * no skills section) and an experienced control. Raw shapes mimic what the AI
- * returns at the import boundary (sections omitted, null or empty).
+ * no skills section) and an experienced control. Raw shapes cover normalization at the import boundary (sections omitted, null or empty).
  */
 import type { ImportedCVRaw } from "../../src/lib/cv-import/schema";
 
@@ -18,8 +17,8 @@ export interface Fixture {
   lang: "fr" | "en";
   /** Source text (as extracted from the file or pasted). */
   text: string;
-  /** Mocked AI JSON for /api/import-cv. */
-  ai: Raw;
+  /** Fields expected from the extracted CV. */
+  fields: Raw;
 }
 
 /** Jane Doe, student, first internship, experiences: []. */
@@ -42,7 +41,7 @@ SQL, Python, Excel
 
 LANGUES
 Français (natif), Anglais (B2)`,
-  ai: {
+  fields: {
     personalInfo: info({
       name: "Jane Doe", role: "Étudiante en Licence Informatique", email: "jane.doe@example.com",
       phone: "+33 6 00 00 00 00", location: "Lyon, France",
@@ -57,7 +56,7 @@ Français (natif), Anglais (B2)`,
   },
 };
 
-/** Same student in English, AI omits/nulls the empty sections. */
+/** Same student in English, empty sections are omitted or null. */
 export const STUDENT_EN_NULLS: Fixture = {
   id: "student-en-nulls",
   lang: "en",
@@ -73,7 +72,7 @@ BSc Computer Science — Example University · 2024 – 2027
 
 SKILLS
 SQL, Python`,
-  ai: {
+  fields: {
     personalInfo: info({ name: "Jane Doe", role: "Computer Science student", email: "jane.doe@example.com", location: "London, UK", summary: "Seeking a summer internship in data analysis." }),
     skills: [{ category: "Skills", items: "SQL, Python" }],
     spokenLanguages: null,
@@ -90,7 +89,7 @@ export const PROJECTS_ONLY_EN: Fixture = {
   text: `PROJECTS
 Library app — Academic project: a web app to borrow books, built in a team of 3. Stack: SQL, Java.
 Weather dashboard — Personal project charting open weather data. Stack: Python.`,
-  ai: {
+  fields: {
     personalInfo: info({}),
     skills: [],
     spokenLanguages: [],
@@ -111,7 +110,7 @@ export const VOLUNTEER_ONLY_FR: Fixture = {
   text: `BÉNÉVOLAT
 Association Exemple Solidaire — Animation d'ateliers numériques pour seniors (2025)
 Collecte alimentaire — Organisation de la logistique pour 40 bénévoles`,
-  ai: {
+  fields: {
     personalInfo: info({}),
     skills: [], spokenLanguages: [], education: [], experiences: [], projects: [],
     customSections: [{ title: "Bénévolat", content: "Association Exemple Solidaire — Animation d'ateliers numériques pour seniors (2025)\nCollecte alimentaire — Organisation de la logistique pour 40 bénévoles" }],
@@ -127,7 +126,7 @@ Self-taught web developer · john.sample@example.com
 Certifications: Example SQL Fundamentals
 Projects: Recipe finder — a React app searching an open recipe API.
 Skills: JavaScript, React, SQL`,
-  ai: {
+  fields: {
     personalInfo: info({ name: "John Sample", role: "Self-taught web developer", email: "john.sample@example.com", certifications: "Example SQL Fundamentals" }),
     skills: [{ category: "Skills", items: "JavaScript, React, SQL" }],
     spokenLanguages: [], education: [], experiences: [],
@@ -144,7 +143,7 @@ export const NO_SKILLS_FR: Fixture = {
 jane.doe@example.com
 FORMATION
 BTS SIO — Lycée Exemple, Nantes · 2025 – 2027`,
-  ai: {
+  fields: {
     personalInfo: info({ name: "Jane Doe", email: "jane.doe@example.com" }),
     skills: [], spokenLanguages: [], experiences: [], projects: [], customSections: [],
     education: [{ degree: "BTS SIO", institution: "Lycée Exemple, Nantes", date: "2025 – 2027" }],
@@ -162,7 +161,7 @@ Data Analyst Intern — Fictional Corp · Jun 2025 – Aug 2025
 - Cleaned sales data with SQL.
 EDUCATION
 BSc Statistics — Example University · 2023 – 2026`,
-  ai: {
+  fields: {
     personalInfo: info({ name: "Jane Doe", email: "jane.doe@example.com" }),
     skills: [], spokenLanguages: [], projects: [], customSections: [],
     education: [{ degree: "BSc Statistics", institution: "Example University", date: "2023 – 2026" }],
@@ -183,7 +182,7 @@ FORMATION
 Master Informatique — Université Exemple · 2020
 COMPÉTENCES
 React, Node.js, SQL`,
-  ai: {
+  fields: {
     personalInfo: info({ name: "Jane Doe", role: "Développeuse Full-Stack", email: "jane.doe@example.com" }),
     skills: [{ category: "Compétences", items: "React, Node.js, SQL" }],
     spokenLanguages: [], projects: [], customSections: [],
@@ -197,7 +196,7 @@ export const UNRELATED_EN: Fixture = {
   id: "unrelated-en",
   lang: "en",
   text: `Pancake recipe: mix 250 g of flour, 3 eggs and half a litre of milk. Rest for one hour, then cook in a hot pan.`,
-  ai: { personalInfo: info({}), skills: [], spokenLanguages: [], education: [], experiences: [], projects: [], customSections: [] },
+  fields: { personalInfo: info({}), skills: [], spokenLanguages: [], education: [], experiences: [], projects: [], customSections: [] },
 };
 
 export const PLACEHOLDER_EN: Fixture = {
@@ -210,7 +209,7 @@ EXPERIENCE
 Job Title — Company Name · Dates
 EDUCATION
 Degree — School`,
-  ai: {
+  fields: {
     personalInfo: info({ name: "Your Name", role: "Your Job Title", email: "email@example.com" }),
     skills: [{ category: "Skills", items: "N/A" }],
     spokenLanguages: [],

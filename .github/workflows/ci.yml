@@ -43,6 +43,12 @@ jobs:
       - name: Check onboarding (tour length, What's new)
         run: npm run onboarding:check
 
+      - name: Check library, shortcuts and optional AI translation
+        run: |
+          npm run profiles:check
+          npm run shortcuts:check
+          npm run translation:check
+
       - name: Build
         run: npm run build
         env:

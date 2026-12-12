@@ -1,0 +1,32 @@
+{
+  "global": {
+    "save": "Primary+S",
+    "import": "Primary+O",
+    "export": "Primary+Shift+E",
+    "settings": "Primary+,",
+    "togglePanel": "Primary+Shift+L",
+    "cyclePanes": "F6",
+    "tour": "F1"
+  },
+  "assistant": {
+    "submitAssistant": "Primary+Enter"
+  },
+  "canvas": {
+    "undo": "Primary+Z",
+    "redo": {
+      "win32": "Primary+Y",
+      "darwin": "Primary+Shift+Z",
+      "linux": "Primary+Shift+Z"
+    },
+    "fitCanvas": "Primary+0",
+    "selectBlocks": "Primary+A",
+    "copyBlocks": "Primary+C",
+    "pasteBlocks": "Primary+V",
+    "duplicateBlock": "Primary+D",
+    "groupBlocks": "Primary+G",
+    "ungroupBlocks": "Primary+Shift+G",
+    "bold": "Primary+B",
+    "italic": "Primary+I",
+    "underline": "Primary+U"
+  }
+}

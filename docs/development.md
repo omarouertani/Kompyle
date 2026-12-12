@@ -17,7 +17,7 @@ How to run Kompyle from source, how the code is organized, and which checks to r
 ```bash
 git clone https://github.com/omarouertani/Kompyle.git
 cd Kompyle
-npm install
+npm ci
 npm run dev                 # http://localhost:3000
 ```
 
@@ -52,6 +52,12 @@ npm run desktop:dist        # build + installer for the current OS in desktop/di
 
 **Testing an update locally.** Build two isolated versions with `KOMPYLE_DESKTOP_TEST_ID=1 KOMPYLE_DESKTOP_TEST_VERSION=<x.y.z>`. They use another name, app id, install folder, app-data folder and shortcut, so they never touch an installed Kompyle. Serve the newer build's `latest.yml`, installer, blockmap and a `release.json` from a local folder, then start the older build with `KOMPYLE_DESKTOP_UPDATE_FEED=http://127.0.0.1:<port>/`.
 
+Use npm for both the app and the desktop shell. Keep each package’s `package-lock.json` in sync with its dependencies.
+
+## Profile loading and translation
+
+The library lists metadata including the searchable role. The editor fetches a single document from `/api/cv-profiles/[id]` on open. Application audits request only its revision with `?revision`. After local import, the optional `/api/translate-cv` action accepts selected text fields and returns a validated translation for review.
+
 ## Scripts
 
 `npx tsc --noEmit` uses the TypeScript 7 compiler. The `typescript` dependency provides the TypeScript 6 API for tools such as ESLint that still need it.
@@ -64,6 +70,9 @@ npm run desktop:dist        # build + installer for the current OS in desktop/di
 | `npm run db:up` / `db:down` | Start / stop the PostgreSQL container |
 | `npm run db:seed` | Insert the fictional sample profile ([`scripts/seed_profiles.sql`](../scripts/seed_profiles.sql)) |
 | `npm run applications:check` | Check application edits, audit invalidation and exact file recovery with an isolated PGlite database |
+| `npm run shortcuts:check` | Verify Windows, macOS and Linux bindings with simulated AZERTY and QWERTY events |
+| `npm run translation:check` | Check translation validation and preservation of facts without contacting a provider |
+| `npm run profiles:check` | Check profile migration, duplicate documents, favorites, archives and deletion with an isolated PGlite database |
 | `npm run desktop:dev` | Run the desktop app on the current production build |
 | `npm run desktop:dist` | Build the app and the desktop installer for the current OS (`desktop/dist/`) |
 | `npm run release:check` | Validate [`release.json`](../release.json): versions in sync, FR/EN texts, `data-tour` targets |
@@ -78,7 +87,7 @@ npm run desktop:dist        # build + installer for the current OS in desktop/di
 | `npm run facts:check` | Invented figures and unsupported skills never reach the adapted CV or the letter |
 | `npm run letter:check` | Cover letter PDF, DOCX and TXT exports for the three layouts |
 | `npm run pdf-ats:check` | ATS check of the final PDF: every template passes, synthetic files trigger each problem (missing contact, columns, order, dates, glyphs) |
-| `npm run import:check` | CV import (no AI call): two-column PDFs, link URLs, contact recovery, section mapping; import without AI (`local-parser.ts`): PDF/DOCX/TXT export → reimport round trip of every template in both languages, synthetic CVs, date formats, layout regressions (`check-cv-import-regressions.ts`: columns under a header, Europass forms via `form-cv.ts`, Word tables, running page headers, Markdown, non-CV rejection) |
+| `npm run import:check` | Local CV import: two-column PDFs, link URLs, contact recovery and section mapping (`local-parser.ts`): PDF/DOCX/TXT export → reimport round trip of every template in both languages, synthetic CVs, date formats, layout regressions (`check-cv-import-regressions.ts`: columns under a header, Europass forms via `form-cv.ts`, Word tables, running page headers, Markdown, non-CV rejection) |
 | `npm run sparse-cv:check` | CVs without professional experience, end to end with a simulated AI; nothing is invented |
 | `npm run ai:fallback-check` | AI fallback logic with a simulated network (no keys needed) |
 | `npm run models:check` | Every free AI model in `src/lib/ai-models.ts` still exists and is still free (needs network) |
@@ -93,7 +102,7 @@ src/
 ├─ app/
 │  ├─ [locale]/            The workspace (English / French): title bar, document views,
 │  │                       Assistant dock, Import and Settings views
-│  └─ api/                 Route handlers: adapt-cv, refine-cv, import-cv, translate-cv, ats-check,
+│  └─ api/                 Route handlers: adapt-cv, refine-cv, ats-check,
 │                          generate-cover-letter, refine-cover-letter, cv-profiles, cv-revisions,
 │                          render-pdf, render-docx, update-check
 ├─ components/

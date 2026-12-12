@@ -3,8 +3,8 @@
  * projects only, volunteering only, self-taught, no skills section) and an
  * experienced control, end to end with a SIMULATED AI provider (fake `fetch`,
  * no network, no real key) and a throw-away local database:
- *   file / pasted text → /api/import-cv → review → apply → save / reopen →
- *   /api/translate-cv, /api/ats-check, /api/adapt-cv, /api/refine-cv,
+ *   file / pasted text → local import → review → apply → save / reopen →
+ *   /api/ats-check, /api/adapt-cv, /api/refine-cv,
  *   /api/generate-cover-letter, /api/refine-cover-letter, /api/render-pdf.
  * Asserts that every action succeeds and that no experience, date or duration
  * is invented. Fictional data only.
@@ -20,13 +20,14 @@ import { Document, Page, Text, View, renderToBuffer } from "@react-pdf/renderer"
 import { NextRequest } from "next/server";
 import { FALLBACK_MODELS } from "../src/lib/ai-models";
 import { resetModelCooldowns } from "../src/lib/ai-orchestrator";
-import { importedCvSchema, isEmptyImport, normalizeImportedCV, type ImportCVResponse } from "../src/lib/cv-import/schema";
+import { importedCvSchema, isEmptyImport, normalizeImportedCV, type ImportResult } from "../src/lib/cv-import/schema";
 import { applyImportedCV } from "../src/lib/cv-import/apply";
 import { ExtractError, extractCvText, finalizeText } from "../src/lib/cv-import/extract-text";
 import { MAX_IMPORT_FILE_BYTES } from "../src/lib/cv-import/limits";
 import { emptiedSections, resumeSchema } from "../src/schemas/resumeSchema";
 import { mockCV } from "../src/lib/mock-cv";
 import type { ATSCheckResponse, AdaptCVResponse, CVData, GenerateCoverLetterResponse } from "../src/types/cv";
+import { parseCvTextLocally } from "../src/lib/cv-import/local-parser";
 import * as F from "./fixtures/zero-experience";
 
 // Throw-away database (never the user's data).
@@ -55,7 +56,7 @@ const durations = (s: string) => s.match(/\b\d+\s*(?:\+\s*)?(?:years?|ans?|anné
 async function main() {
   // ─── 1. Shared validation and import acceptance (no AI) ──────────────────
   await test("regression: Jane Doe student with experiences: [] passes resumeSchema", () => {
-    const cv = normalizeImportedCV(importedCvSchema.parse(F.STUDENT_FR.ai));
+    const cv = normalizeImportedCV(importedCvSchema.parse(F.STUDENT_FR.fields));
     assert.equal(cv.experiences.length, 0);
     assert.equal(isEmptyImport(cv), false);
     const r = resumeSchema.safeParse(cv);
@@ -63,23 +64,23 @@ async function main() {
   });
   for (const f of F.SPARSE_FIXTURES) {
     await test(`import boundary: ${f.id} is a CV and validates`, () => {
-      const cv = normalizeImportedCV(importedCvSchema.parse(f.ai));
+      const cv = normalizeImportedCV(importedCvSchema.parse(f.fields));
       assert.equal(isEmptyImport(cv), false);
       assert.ok(resumeSchema.safeParse(cv).success);
     });
   }
   await test("import boundary: null / omitted sections become []", () => {
-    const cv = normalizeImportedCV(importedCvSchema.parse(F.STUDENT_EN_NULLS.ai));
+    const cv = normalizeImportedCV(importedCvSchema.parse(F.STUDENT_EN_NULLS.fields));
     assert.deepEqual([cv.experiences, cv.projects, cv.customSections, cv.spokenLanguages], [[], [], [], []]);
   });
   await test("import boundary: unrelated and placeholder-only extractions are not a CV", () => {
-    assert.ok(isEmptyImport(normalizeImportedCV(importedCvSchema.parse(F.UNRELATED_EN.ai))));
-    assert.ok(isEmptyImport(normalizeImportedCV(importedCvSchema.parse(F.PLACEHOLDER_EN.ai))));
+    assert.ok(isEmptyImport(normalizeImportedCV(importedCvSchema.parse(F.UNRELATED_EN.fields))));
+    assert.ok(isEmptyImport(normalizeImportedCV(importedCvSchema.parse(F.PLACEHOLDER_EN.fields))));
     // Contact details alone are not CV content either.
     assert.ok(isEmptyImport(normalizeImportedCV(importedCvSchema.parse({ personalInfo: { name: "Jane Doe", email: "jane.doe@example.com" } }))));
   });
   await test("schema still validates the shape of entries that are present", () => {
-    const bad = { ...normalizeImportedCV(importedCvSchema.parse(F.EXPERIENCED_FR.ai)), experiences: [{ title: 1, org: "x", date: "", bullets: "nope" }] };
+    const bad = { ...normalizeImportedCV(importedCvSchema.parse(F.EXPERIENCED_FR.fields)), experiences: [{ title: 1, org: "x", date: "", bullets: "nope" }] };
     assert.equal(resumeSchema.safeParse(bad).success, false);
   });
 
@@ -123,8 +124,6 @@ async function main() {
     return { status: res.status, json: (type.includes("json") ? await res.json() : {}) as Record<string, unknown>, bytes: type.includes("pdf") ? (await res.arrayBuffer()).byteLength : 0 };
   };
 
-  const { POST: importPOST } = await import("../src/app/api/import-cv/route");
-  const { POST: translatePOST } = await import("../src/app/api/translate-cv/route");
   const { POST: atsPOST } = await import("../src/app/api/ats-check/route");
   const { POST: adaptPOST } = await import("../src/app/api/adapt-cv/route");
   const { POST: refinePOST } = await import("../src/app/api/refine-cv/route");
@@ -134,48 +133,32 @@ async function main() {
   const { POST: profilesPOST } = await import("../src/app/api/cv-profiles/route");
   const { GET: profileGET } = await import("../src/app/api/cv-profiles/[id]/route");
 
-  const importFixture = async (f: F.Fixture) => {
-    behaviour = () => JSON.stringify(f.ai);
-    return call(importPOST, "/api/import-cv", { text: f.text, ...ai });
-  };
-
-  const imported = new Map<string, ImportCVResponse>();
-  for (const f of F.SPARSE_FIXTURES) {
-    await test(`import route: ${f.id} reaches review with no invented experience`, async () => {
-      const { status, json } = await importFixture(f);
-      assert.equal(status, 200, JSON.stringify(json));
-      const res = json as unknown as ImportCVResponse;
-      const expected = ((f.ai.experiences as unknown[] | null) ?? []).length;
-      assert.equal(res.cv.experiences.length, expected);
-      if (expected === 0) assert.ok(res.warnings.includes("no_experience"));
-      imported.set(f.id, res);
+  const imported = new Map<string, ImportResult>();
+  for (const fixture of F.SPARSE_FIXTURES) {
+    await test("local import: " + fixture.id + " reaches review without invented experience", () => {
+      const result = parseCvTextLocally(fixture.text);
+      assert.equal(result.rejected, undefined);
+      assert.equal(isEmptyImport(result.cv), false);
+      const expected = normalizeImportedCV(importedCvSchema.parse(fixture.fields)).experiences.length;
+      assert.equal(result.cv.experiences.length, expected);
+      if (expected === 0) assert.ok(result.warnings.includes("no_experience"));
+      imported.set(fixture.id, result);
     });
   }
-  await test("import route: an objective (\"seeking an internship\") stays in the summary", () => {
-    const cv = imported.get("student-en-nulls")!.cv;
-    assert.equal(cv.experiences.length, 0);
-    assert.match(cv.personalInfo.summary, /internship/);
+  await test("local import: objectives stay in the summary and completed internships are kept", () => {
+    const student = imported.get("student-en-nulls")!.cv;
+    assert.equal(student.experiences.length, 0);
+    assert.match(student.personalInfo.summary, /internship/);
+    const [internship] = imported.get("completed-internship-en")!.cv.experiences;
+    assert.equal(internship.title, "Data Analyst Intern");
+    assert.match(internship.date, /Jun 2025.*Aug 2025/);
   });
-  await test("import route: a completed internship survives import", () => {
-    const e = imported.get("completed-internship-en")!.cv.experiences;
-    assert.equal(e.length, 1);
-    assert.equal(e[0].title, "Data Analyst Intern");
-    assert.equal(e[0].date, "Jun 2025 – Aug 2025");
-  });
-  await test("import route: the prompt separates objectives from held positions", () => {
-    assert.ok(prompts.some((p) => p.includes("is an objective → summary, never an experience")));
-  });
-  await test("import route: unrelated text and placeholder template → 422 not_a_cv", async () => {
-    for (const f of [F.UNRELATED_EN, F.PLACEHOLDER_EN]) {
-      const { status, json } = await importFixture(f);
-      assert.equal(status, 422);
-      assert.equal(json.error, "not_a_cv");
-    }
-  });
-  await test("import route: useful short text passes the server gate; empty text does not", async () => {
-    behaviour = () => JSON.stringify(F.NO_SKILLS_FR.ai);
-    assert.equal((await call(importPOST, "/api/import-cv", { text: shortCv, ...ai })).status, 200);
-    assert.equal((await call(importPOST, "/api/import-cv", { text: "Jane", ...ai })).json.error, "too_short");
+  await test("local import rejects unrelated text and blank templates without provider calls", () => {
+    const unrelated = parseCvTextLocally(F.UNRELATED_EN.text);
+    const placeholder = parseCvTextLocally(F.PLACEHOLDER_EN.text);
+    assert.ok(unrelated.rejected || isEmptyImport(unrelated.cv));
+    assert.ok(placeholder.rejected || isEmptyImport(placeholder.cv));
+    assert.deepEqual(prompts, []);
   });
 
   // Review → apply → save → reopen (sample CV replaced, layout kept).
@@ -195,21 +178,6 @@ async function main() {
     const back = typeof row.cv_data === "string" ? (JSON.parse(row.cv_data) as CVData) : row.cv_data;
     assert.deepEqual(back.experiences, []);
     assert.equal(back.education[0].degree, "Licence Informatique");
-  });
-
-  // Translation keeps experiences: [] even if the model invents a position.
-  await test("translate: experiences: [] stays empty (model adding a job is ignored)", async () => {
-    const cv = imported.get("student-fr")!.cv;
-    behaviour = () => JSON.stringify({ ...F.STUDENT_FR.ai, personalInfo: { ...(F.STUDENT_FR.ai.personalInfo as object), summary: "Seeking a 2-month data analysis internship from June 2027." }, experiences: [{ title: "Data Analyst Intern", org: "Example Corp", date: "2026", bullets: ["Did analysis."] }] });
-    const { status, json } = await call(translatePOST, "/api/translate-cv", { cv, target: "en", ...ai });
-    assert.equal(status, 200, JSON.stringify(json));
-    assert.deepEqual((json.cv as CVData).experiences, []);
-  });
-  await test("translate: a real experience is kept", async () => {
-    const cv = imported.get("completed-internship-en")!.cv;
-    behaviour = () => JSON.stringify({ ...F.COMPLETED_INTERNSHIP_EN.ai, experiences: [{ title: "Stagiaire analyste de données", org: "Fictional Corp", date: "juin 2025 – août 2025", bullets: ["Nettoyé des données de vente avec SQL."] }] });
-    const { json } = await call(translatePOST, "/api/translate-cv", { cv, target: "fr", ...ai });
-    assert.equal((json.cv as CVData).experiences.length, 1);
   });
 
   // ATS (deterministic engine: no key → no AI call).

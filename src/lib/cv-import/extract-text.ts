@@ -1,7 +1,5 @@
 /**
- * Lecture d'un CV déposé par l'utilisateur, DANS LE NAVIGATEUR : le fichier ne
- * quitte jamais l'appareil ; seul le texte extrait est ensuite envoyé au
- * provider IA choisi (étape séparée, annoncée dans l'interface).
+ * Lecture et extraction du texte du CV dans le navigateur.
  *
  *  - TXT / MD : lecture directe ;
  *  - DOCX : sans dépendance (`docx-text.ts`) ;

@@ -5,7 +5,7 @@ production standalone build), driven by Playwright and taken from the screen
 (native frame and caption buttons included). Fictional data only (Jane Doe).
 
 **Fixtures.** Every AI route (`adapt-cv`, `refine-cv`, `ats-check`,
-`import-cv`, `translate-cv`, `generate-cover-letter`, `refine-cover-letter`) is
+`generate-cover-letter`, `refine-cover-letter`) is
 intercepted during the *after* run. A catch-all guard answers any request no
 fixture claims. It answered **0** requests. The ATS runs went to the local
 server with the key removed (`deterministicOnly`), so no provider was called.
@@ -43,10 +43,10 @@ The behaviour shots exist only in `after/` (1024×680, light):
 
 1. **The command toolbar wrapped onto three rows at 1024 px.** It is now one command row per document plus one format bar. Neither wraps. At narrow widths, labels shorten to icons (each keeps its title and accessible name), and advanced formatting and view controls move into **More tools**.
 2. **The format bar was hidden behind a hover strip.** It is now always visible. Its buttons still never take focus on mousedown, so the TipTap selection is kept.
-3. **The AI panel was open on the left by default.** It is now an optional trailing dock. A fresh launch starts closed. A stored choice wins, and the old sidebar cookie is honoured. The dock opens from **Assistant** in the title bar or with Ctrl+\\. Closing it hides it without unmounting, so the conversation and the draft survive. Focus moves into the composer on open and back to the toggle on close (checked).
+3. **The AI panel was open on the left by default.** It is now an optional trailing dock. A fresh launch starts closed. A stored choice wins, and the old sidebar cookie is honoured. The dock opens from **Assistant** in the title bar or with Ctrl+Shift+L. Closing it hides it without unmounting, so the conversation and the draft survive. Focus moves into the composer on open and back to the toggle on close (checked).
 4. **Loading was a timer-driven card.** It had invented steps, a fake bar, blur and shimmer. It is now one small status: text, at most one indicator, and Cancel. It shows as a strip under the command row, beside the ATS controls, or inline in Import. Under `prefers-reduced-motion` the indicator does not animate (`animation-name: none`, checked). The ATS score no longer counts up.
 5. **ATS** used a dialog that blanked the report. The posting, the model and **Run audit** now sit in the view. During a rerun, the previous report stays on screen, labelled **Previous result** (checked). Cancel and errors show in place, with a retry button (checked).
-6. **Import** was a full-window blurred modal that left a white strip behind the caption buttons. It is now a view inside the window, with its real steps: Choose › Confirm › Analyze › Review. A missing key opens Settings over the import. Going back returns to the import with the draft intact.
+6. **Import** was a full-window blurred modal that left a white strip behind the caption buttons. It is now a view inside the window, with its real steps: Choose › Confirm › Analyze › Review. Extraction runs on the device.
 7. **Settings** was a modal. It is now a view inside the window with category navigation. **Back** or Esc returns to the document. Focus goes to the Settings heading on open and back to the element that opened it (checked).
 8. **Late results.** If the document is edited while a request is in flight, the result is held: **Apply anyway** or **Keep my edits** (checked with an edit typed during a slow refine). A result for another profile or version is still ignored. Cancelling means the app stopped waiting; the provider may still finish, and its answer is ignored. The copy says so.
 9. **Palette.**

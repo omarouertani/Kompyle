@@ -1,17 +1,8 @@
 import { z } from "zod";
-import type { AIProvider, CVData } from "@/types/cv";
+import type { CVData } from "@/types/cv";
 import { stripMarkup } from "@/utils/strip-html";
 
-/**
- * Schéma de la réponse de l'IA pour l'IMPORT d'un CV.
- *
- * Plus tolérant que `resumeSchema` (adaptation) : un vrai CV peut n'avoir ni
- * formation ni projet, et les modèles renvoient souvent `null`, un nombre
- * (« 2020 ») ou un tableau là où le modèle attend une chaîne. On accepte ces
- * écarts de FORME (convertis), mais une réponse qui n'est pas un objet JSON
- * avec ces sections reste rejetée → relance auto-correctrice.
- */
-
+/** Normalisation des champs structurés à partir du texte extrait. */
 /** Chaîne tolérante : null/undefined → "", nombre → texte, tableau → jointure. */
 const text = z.preprocess((v) => {
   if (v === null || v === undefined) return "";
@@ -225,25 +216,7 @@ export function importWarnings(cv: ImportedCV): ImportWarning[] {
   return w;
 }
 
-// ─── Contrat de la route /api/import-cv ─────────────────────────────────────
-
-export interface ImportCVRequest {
-  text: string;
-  provider?: AIProvider;
-  model?: string;
-  /** Clé API du provider (BYOK). Jamais loggée. */
-  apiKey?: string;
-}
-
-export interface ImportCVResponse {
+export interface ImportResult {
   cv: ImportedCV;
   warnings: ImportWarning[];
-  /** Absents pour un import sans IA (`engine: "local"`). */
-  provider?: AIProvider;
-  model?: string;
-  /** « local » : structuré sur l'appareil, sans IA (`local-parser.ts`). Absent = IA. */
-  engine?: "ai" | "local";
 }
-
-/** Codes d'erreur traduits côté client (namespace CVImport). */
-export type ImportErrorCode = "rate_limited" | "too_large" | "too_short" | "invalid_request" | "ai_failed" | "invalid_output" | "not_a_cv";

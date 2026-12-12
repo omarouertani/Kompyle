@@ -2,12 +2,10 @@
 
 import { useState, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { CVData, CVLang, CoverLetterData } from "@/types/cv";
-import { isCVLang } from "@/lib/cv-i18n";
-import { isSampleCV } from "@/lib/cv-import/apply";
-import { currentTemplateData, defaultLayout, normalizeTemplate, switchCVTemplate } from "@/lib/cv-layout";
+import { cvLanguage, isCVLang } from "@/lib/cv-i18n";
+import { currentTemplateData, defaultLayout, emptyCV, normalizeTemplate, switchCVTemplate } from "@/lib/cv-layout";
 import { DEFAULT_TEMPLATE } from "@/lib/cv-templates";
 import { mockCV } from "@/lib/mock-cv";
-import { getModelName, DEFAULT_MODEL } from "@/lib/ai-models";
 import { ApiError, fetchJson, toApiError } from "@/lib/api-error";
 import { getDesktop } from "@/lib/desktop";
 import { v4 as uuidv4 } from "uuid";
@@ -31,13 +29,20 @@ export interface CVProfile {
   name: string;
   locale: string;
   template: string;
-  cv_data: CVData;
+  role?: string | null;
+  cv_data?: CVData;
   cover_letter?: CoverLetterData | null;
   /** Snapshot du CV original au moment de l'adaptation (pour le diff côte à côte). */
   original_cv?: CVData | null;
   is_adaptation: boolean;
   parent_id: string | null;
+  created_at?: string;
+  updated_at?: string;
+  favorite?: boolean;
+  archived?: boolean;
 }
+
+const isProfileRoot = (row: CVProfile) => !row.is_adaptation || row.parent_id === null;
 
 export type Status = "idle" | "loading" | "success" | "error" | "cancelled";
 export type SaveStatus = "idle" | "saving" | "saved" | "error";
@@ -52,6 +57,24 @@ export function rememberActiveProfile(slug: string): void {
     localStorage.setItem(ACTIVE_PROFILE_KEY, slug);
   } catch {
     // stockage indisponible (navigation privée) — on continue sans persistance
+  }
+}
+
+const recentDocumentKey = (slug: string) => `kompyle_recent_document:${slug}`;
+
+function rememberDocument(slug: string, id: string) {
+  try {
+    localStorage.setItem(recentDocumentKey(slug), id);
+  } catch {
+    // The document can still be opened without browser storage.
+  }
+}
+
+function recentDocument(slug: string) {
+  try {
+    return localStorage.getItem(recentDocumentKey(slug));
+  } catch {
+    return null;
   }
 }
 
@@ -72,28 +95,13 @@ function slugify(name: string): string {
       .normalize("NFD")
       .replace(/[̀-ͯ]/g, "")
       .replace(/[^a-z0-9]+/g, "-")
-      .replace(/(^-|-$)/g, "") || `profil-${Date.now()}`
+      .replace(/(^-|-$)/g, "") || `profil-${uuidv4()}`
   );
 }
 
 /** CV d'EXEMPLE (mock) : ouvert seulement quand la bibliothèque est CONFIRMÉE vide. */
 function getFallbackCV(template: string, lang: CVLang): CVData {
   return injectIds(mockCV(template, lang));
-}
-
-/** CV d'exemple dans la langue de l'UI, à partir d'un CV d'exemple enregistré
- *  dans l'AUTRE langue (nom, photo, mise en page gardés ; contenu traduit). */
-function localizedSample(sample: CVData, template: string, lang: CVLang): CVData {
-  const mock = mockCV(template, lang);
-  return injectIds({
-    ...mock,
-    personalInfo: {
-      ...mock.personalInfo,
-      name: sample.personalInfo?.name || mock.personalInfo.name,
-      ...(sample.personalInfo?.photo ? { photo: sample.personalInfo.photo } : {}),
-    },
-    layout: sample.layout ?? mock.layout,
-  });
 }
 
 /** Nom lisible d'une adaptation : titre du CV (rôle, sinon nom) + date courte. */
@@ -110,8 +118,21 @@ const JSON_HEADERS = { "Content-Type": "application/json" };
 
 const isRow = (v: unknown): v is CVProfile =>
   !!v && typeof v === "object" && typeof (v as CVProfile).id === "string" && typeof (v as CVProfile).slug === "string";
+type DocumentRow = CVProfile & { cv_data: CVData };
+
+async function readDocument(row: CVProfile): Promise<DocumentRow> {
+  const get = (id: string) => fetchJson<DocumentRow>("/api/cv-profiles/" + encodeURIComponent(id), { method: "GET" },
+    (value): value is DocumentRow => isRow(value) && value.id === id && !!value.cv_data?.personalInfo);
+  const document = await get(row.id);
+  if (document.is_adaptation && !document.original_cv && document.parent_id) {
+    document.original_cv = (await get(document.parent_id)).cv_data;
+  }
+  return document;
+}
+
 const isRowList = (v: unknown): v is CVProfile[] => Array.isArray(v) && v.every(isRow);
-const isAck = (v: unknown): v is { id: string } => !!v && typeof v === "object" && typeof (v as { id?: unknown }).id === "string";
+const isAck = (v: unknown): v is { id: string; updated_at?: string } =>
+  !!v && typeof v === "object" && typeof (v as { id?: unknown }).id === "string";
 
 // ─── Save tracking ───────────────────────────────────────────────────────────
 // Each document opened in the editor (one DB row: a profile in one language, or
@@ -160,16 +181,6 @@ function markSettled(t: DocTrack) {
 /** Delays of the automatic retries of a failed UPDATE (idempotent). Creation is never retried automatically. */
 const AUTO_RETRY_MS = [5_000, 15_000, 30_000];
 
-/** Result of an operation that writes several languages. */
-export interface MultiWriteResult {
-  ok: boolean;
-  /** Languages that are written (now or before). */
-  done: CVLang[];
-  /** Languages still to write: a retry sends only these. */
-  outstanding: CVLang[];
-  error?: ApiError;
-}
-
 export interface SaveSummary {
   status: SaveStatus;
   /** Edits of the open document, or of a document left before they were saved. */
@@ -179,7 +190,7 @@ export interface SaveSummary {
   otherFailed: boolean;
 }
 
-export function useProfileManager(locale: string, t: (key: string, values?: Record<string, string>) => string) {
+export function useProfileManager(locale: string) {
   const [selectedProfile, setSelectedProfile] = useState<string>("");
   const [selectedTemplate, setSelectedTemplate] = useState<string>(DEFAULT_TEMPLATE);
   const [allRows, setAllRows] = useState<CVProfile[]>([]);
@@ -238,8 +249,16 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
   const savedFlashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const setRows = useCallback((rows: CVProfile[]) => {
-    allRowsRef.current = rows;
-    setAllRows(rows);
+    const summaries = rows.map((row) => {
+      if (!row.cv_data && !("cover_letter" in row) && !("original_cv" in row)) return row;
+      const summary = { ...row, role: row.cv_data?.personalInfo.role ?? row.role };
+      delete summary.cv_data;
+      delete summary.cover_letter;
+      delete summary.original_cv;
+      return summary;
+    });
+    allRowsRef.current = summaries;
+    setAllRows(summaries);
   }, []);
 
   /** Recomputes the save summary shown to the user from the tracks. */
@@ -358,7 +377,7 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
               if (fromCV && fromCV !== spec.name) {
                 spec.name = fromCV;
                 const base = slugify(fromCV);
-                spec.slug = allRowsRef.current.some((r) => r.slug === base) ? `${base}-${Date.now().toString(36)}` : base;
+                spec.slug = allRowsRef.current.some((r) => r.slug === base) ? `${base}-${uuidv4()}` : base;
               }
             }
             const parentId = spec.kind === "adaptation" ? await resolveParent(spec) : null;
@@ -391,6 +410,9 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
             if (currentKeyRef.current === key) {
               setDocumentKey(rowKey);
               setCurrentProfileId(row.id);
+              const parentSlug = allRowsRef.current.find((entry) => entry.id === row.parent_id)?.slug;
+              const profileSlug = spec.kind === "main" ? row.slug : parentSlug ?? row.slug;
+              rememberDocument(profileSlug, row.id);
               if (spec.kind === "main") {
                 setMainProfileId(row.id);
                 if (loadedSlugRef.current !== row.slug) {
@@ -401,10 +423,15 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
                   setSelectedProfile(row.slug);
                 }
               }
+              if (spec.kind === "adaptation" && !parentSlug) {
+                loadedSlugRef.current = profileSlug;
+                resyncSkipRef.current = `${profileSlug}::${locale}`;
+                setSelectedProfile(profileSlug);
+              }
             }
             setRows([...allRowsRef.current.filter((r) => r.id !== row.id), row]);
           } else {
-            await fetchJson(
+            const ack = await fetchJson(
               `/api/cv-profiles/${tr.id}`,
               {
                 method: "PUT",
@@ -416,6 +443,11 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
               },
               isAck,
             );
+            setRows(allRowsRef.current.map((row) => row.id === tr.id ? {
+              ...row,
+              ...(sendCV ? { cv_data: cvData, template } : {}),
+              updated_at: ack.updated_at ?? new Date().toISOString(),
+            } : row));
           }
           // Acknowledge exactly what was sent (later edits stay dirty).
           tr.cv.ack = Math.max(tr.cv.ack, cvRev);
@@ -538,7 +570,7 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
 
   /** Profils principaux (un par slug, en privilégiant la langue courante). */
   const profiles = useMemo(() => {
-    const mains = allRows.filter((p) => !p.is_adaptation);
+    const mains = allRows.filter(isProfileRoot);
     const bySlug = new Map<string, CVProfile>();
     for (const m of mains) {
       const current = bySlug.get(m.slug);
@@ -554,7 +586,7 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
   }, [allRows, selectedProfile]);
 
   /**
-   * Reads the whole library. A failure keeps the known rows (never replaced by
+   * Reads library metadata only. A failure keeps the known rows (never replaced by
    * an empty list) and is returned to the caller, who decides what to show.
    */
   const fetchProfiles = useCallback(async (): Promise<{ ok: true; rows: CVProfile[] } | { ok: false; error: ApiError }> => {
@@ -626,49 +658,61 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
     setStatusDetails(null);
   }, []);
 
-  /**
-   * Opens the main profile `slug`: in the current language, else another
-   * language, else the first real profile. The sample opens ONLY when the
-   * library is CONFIRMED empty. A failed read changes nothing.
-   */
+  const navigation = useRef(0);
+  const openDocumentRow = useCallback((row: DocumentRow, rows: CVProfile[]) => {
+    const main = row.is_adaptation ? rows.find((entry) => entry.id === row.parent_id) : row;
+    const slug = main?.slug ?? row.slug;
+    resetStatus();
+    loadRow(row);
+    setMainProfileId(main?.id ?? null);
+    rememberDocument(slug, row.id);
+    if (row.is_adaptation) {
+      const original = row.original_cv;
+      setOriginalCV(original ? injectIds(currentTemplateData(original, row.template)) : null);
+      setIsAdapted(true);
+    }
+    return slug;
+  }, [loadRow, resetStatus]);
+
+  const openSample = useCallback((rows: CVProfile[]) => {
+    const fallback = getFallbackCV(DEFAULT_TEMPLATE, uiLang);
+    const name = stripMarkup(fallback.personalInfo?.name ?? "").trim() || "CV";
+    const base = slugify(name);
+    const slug = rows.some((row) => row.slug === base) ? `${base}-${uuidv4()}` : base;
+    loadUnsaved(fallback, DEFAULT_TEMPLATE, { kind: "main", slug, name, locale: uiLang, parentId: null, nameFromCV: true });
+    setMainProfileId(null);
+    resetStatus();
+  }, [loadUnsaved, resetStatus, uiLang]);
+
+  /** Resumes the exact saved document, then falls back to a base CV. */
   const loadMainProfile = useCallback(
     async (slug: string, isCancelled?: () => boolean): Promise<{ ok: true; slug: string } | { ok: false; error: ApiError }> => {
+      const ticket = ++navigation.current;
       const res = await fetchProfiles();
       if (isCancelled?.()) return { ok: true, slug };
       if (!res.ok) return res;
-      const mains = res.rows.filter((r) => !r.is_adaptation);
-      const main =
-        (slug ? mains.find((r) => r.slug === slug && r.locale === locale) : undefined) ??
-        (slug ? mains.find((r) => r.slug === slug) : undefined) ??
-        mains.find((r) => r.locale === locale) ??
-        mains[0];
+      const roots = res.rows.filter(isProfileRoot);
+      const group = roots.filter((r) => r.slug === slug);
+      const active = roots.filter((r) => !r.archived);
+      const main = group.find((r) => r.locale === locale) ?? group[0] ??
+        active.find((r) => r.locale === locale) ?? active[0];
       if (main) {
-        setMainProfileId(main.id);
-        if (main.locale !== locale && isSampleCV(main.cv_data)) {
-          // Only the SAMPLE exists, in the other language: shown in the UI
-          // language; no row exists for it yet, the first save creates it (same slug).
-          loadUnsaved(localizedSample(main.cv_data, main.template, uiLang), main.template, {
-            kind: "main",
-            slug: main.slug,
-            name: main.name,
-            locale,
-            parentId: null,
-          });
-        } else {
-          loadRow(main);
+        const rootIds = new Set(roots.filter((r) => r.slug === main.slug).map((r) => r.id));
+        const recent = recentDocument(main.slug);
+        const row = res.rows.find((r) => r.id === recent && (rootIds.has(r.id) || !!r.parent_id && rootIds.has(r.parent_id))) ?? main;
+        try {
+          const document = await readDocument(row);
+          if (isCancelled?.() || ticket !== navigation.current) return { ok: true, slug: loadedSlugRef.current };
+          return { ok: true, slug: openDocumentRow(document, res.rows) };
+        } catch (error) {
+          return { ok: false, error: toApiError(error) };
         }
-        resetStatus();
-        return { ok: true, slug: main.slug };
       }
-      // Confirmed empty library → sample CV (saved as a profile on the first edit).
-      const fallback = getFallbackCV(DEFAULT_TEMPLATE, uiLang);
-      const name = stripMarkup(fallback.personalInfo?.name ?? "").trim() || "CV";
-      loadUnsaved(fallback, DEFAULT_TEMPLATE, { kind: "main", slug: slugify(name), name, locale, parentId: null, nameFromCV: true });
-      setMainProfileId(null);
-      resetStatus();
+      // No active profile: show the example without opening an archived document.
+      openSample(res.rows);
       return { ok: true, slug: "" };
     },
-    [fetchProfiles, loadRow, loadUnsaved, resetStatus, locale, uiLang],
+    [fetchProfiles, openDocumentRow, openSample, locale],
   );
 
   const markReady = useCallback(() => {
@@ -684,78 +728,6 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
     (async () => {
       await Promise.resolve();
       if (cancelled) return;
-
-      let pending: string | null = null;
-      try {
-        pending = sessionStorage.getItem("pending_adapted_cv");
-      } catch {
-        pending = null;
-      }
-      if (pending) {
-        let pendingProfile: string | null = null;
-        try {
-          const { adaptedCV, originalCV: origCV, profile, template: pendingTemplate, model: pendingModel } = JSON.parse(pending);
-          pendingProfile = profile;
-          const template = normalizeTemplate(pendingTemplate);
-          const adapted = injectIds(currentTemplateData(adaptedCV, pendingTemplate));
-          const rowsRes = await fetchProfiles();
-          if (cancelled) return;
-          const rows = rowsRes.ok ? rowsRes.rows : allRowsRef.current;
-          const main =
-            rows.find((r) => r.slug === profile && !r.is_adaptation && r.locale === locale) ??
-            rows.find((r) => r.slug === profile && !r.is_adaptation);
-          if (main) setMainProfileId(main.locale === locale ? main.id : null);
-          // The adaptation is a NEW version: tracked as unsaved until the server confirms it.
-          leaveCurrent();
-          isInitialLoad.current = true;
-          setCurrentCV(adapted);
-          setOriginalCV(origCV ? currentTemplateData(origCV, pendingTemplate) : null);
-          setIsAdapted(true);
-          setSelectedTemplate(template);
-          setCoverLetterData(null);
-          setCurrentProfileId(null);
-          const key = openTrack({
-            id: null,
-            cv: adapted,
-            template,
-            letter: null,
-            dirtyCV: true,
-            create: {
-              kind: "adaptation",
-              slug: `${profile}-adapt-${Date.now()}`,
-              name: adaptationName(adapted, locale),
-              locale,
-              parentId: main?.id ?? null,
-              parentSlug: profile,
-              originalCV: origCV ?? null,
-            },
-          });
-          setStatus("success");
-          setStatusMessage(t("status_success_cv", { provider: getModelName(pendingModel ?? DEFAULT_MODEL) }));
-          setStatusDetails(null);
-          markReady();
-          publish();
-          void saveDoc(key);
-        } catch {
-          // Unreadable hand-over: ignored (the profile is opened normally below on the next run).
-        } finally {
-          try {
-            sessionStorage.removeItem("pending_adapted_cv");
-          } catch {
-            // stockage indisponible
-          }
-        }
-        if (!cancelled) {
-          setProfilesLoading(false);
-          setInitialLoading(false);
-          if (pendingProfile) {
-            loadedSlugRef.current = pendingProfile;
-            resyncSkipRef.current = `${pendingProfile}::${locale}`;
-            setSelectedProfile(pendingProfile);
-          }
-        }
-        return;
-      }
 
       const slug = selectedProfile || readStoredProfile();
       if (resyncSkipRef.current !== null && resyncSkipRef.current === `${slug}::${locale}`) {
@@ -779,7 +751,7 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
       }
       markReady();
       loadedSlugRef.current = res.slug;
-      if (res.slug && res.slug !== selectedProfile) {
+      if (res.slug !== selectedProfile) {
         resyncSkipRef.current = `${res.slug}::${locale}`;
         setSelectedProfile(res.slug);
       }
@@ -804,6 +776,8 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
   }, [selectedProfile]);
 
   const handleProfileChange = useCallback((profile: string) => {
+    ++navigation.current;
+    commitActiveEditor();
     setSelectedProfile(profile);
     // l'effet [selectedProfile] sauvegarde le document quitté puis charge le profil
   }, []);
@@ -828,137 +802,106 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
   const uniqueSlug = useCallback((name: string) => {
     const base = slugify(name);
     const used = new Set(allRowsRef.current.map((r) => r.slug));
-    return used.has(base) ? `${base}-${Date.now().toString(36)}` : base;
+    return used.has(base) ? `${base}-${uuidv4()}` : base;
   }, []);
 
-  /**
-   * Creates a main profile — every language given in ONE request (atomic:
-   * all are created or none). Never replaces an existing profile: a slug
-   * already used gets a suffix. Opens the profile only once it exists.
-   */
+  /** Creates a profile in the document's language and opens it after saving. */
   const createProfile = useCallback(
-    async (name: string, template = DEFAULT_TEMPLATE, initial?: Partial<Record<CVLang, CVData>>): Promise<{ slug: string } | { error: ApiError }> => {
+    async (name: string, { language = uiLang, template = DEFAULT_TEMPLATE, cv }: {
+      language?: CVLang; template?: string; cv?: CVData;
+    } = {}): Promise<{ slug: string } | { error: ApiError }> => {
       const trimmed = name.trim();
       if (!trimmed) return { error: new ApiError("invalid_request") };
 
-      const versions: Partial<Record<CVLang, CVData>> = {};
-      if (initial) {
-        for (const [lang, cv] of Object.entries(initial) as [CVLang, CVData][]) versions[lang] = injectIds(cv);
-      } else {
-        const blank = injectIds(mockCV(template, uiLang));
-        blank.personalInfo = { ...blank.personalInfo, name: trimmed };
-        versions[uiLang] = blank;
-      }
-      const list = (Object.entries(versions) as [CVLang, CVData][]).map(([lang, cv]) => ({ locale: lang, cv_data: cv }));
-      if (list.length === 0) return { error: new ApiError("invalid_request") };
+      const cvData = injectIds({ ...(cv ?? emptyCV(template)), language });
 
       const attempt = (slug: string) =>
-        fetchJson<CVProfile[]>(
+        fetchJson<CVProfile>(
           "/api/cv-profiles",
-          { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ slug, name: trimmed, template, versions: list }) },
-          isRowList,
+          { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ slug, name: trimmed, template, locale: language, cv_data: cvData }) },
+          isRow,
         );
       let slug = uniqueSlug(trimmed);
       try {
-        let rows: CVProfile[];
+        let row: CVProfile;
         try {
-          rows = await attempt(slug);
+          row = await attempt(slug);
         } catch (err) {
           // Taken meanwhile (another window): one more try with a fresh suffix.
           if (toApiError(err).code !== "conflict") throw err;
-          slug = `${slugify(trimmed)}-${Date.now().toString(36)}`;
-          rows = await attempt(slug);
+          slug = `${slugify(trimmed)}-${uuidv4()}`;
+          row = await attempt(slug);
         }
-        setRows([...allRowsRef.current, ...rows]);
-        await fetchProfiles();
-        setSelectedProfile(slug); // l'effet ouvre le profil créé
+        setRows([...allRowsRef.current, row]);
+        rememberDocument(slug, row.id);
+        setSelectedProfile(slug);
         rememberActiveProfile(slug);
         return { slug };
       } catch (err) {
         return { error: toApiError(err) };
       }
     },
-    [uiLang, uniqueSlug, setRows, fetchProfiles],
-  );
-
-  /**
-   * Writes the language versions of the main profile `slug` (create or update
-   * each). Languages already written are reported, so a retry sends only the
-   * outstanding ones.
-   */
-  const saveLocaleVersions = useCallback(
-    async (slug: string, input: Partial<Record<CVLang, CVData>>, template: string): Promise<MultiWriteResult> => {
-      const done: CVLang[] = [];
-      const outstanding: CVLang[] = [];
-      let error: ApiError | undefined;
-      for (const [lang, cv] of Object.entries(input) as [CVLang, CVData][]) {
-        const data = injectIds(cv);
-        const rows = allRowsRef.current;
-        const existing = rows.find((r) => r.slug === slug && r.locale === lang && !r.is_adaptation);
-        const name = existing?.name ?? rows.find((r) => r.slug === slug && !r.is_adaptation)?.name ?? slug;
-        try {
-          if (existing) {
-            await fetchJson(`/api/cv-profiles/${existing.id}`, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ cv_data: data, template }) }, isAck);
-          } else {
-            const row = await fetchJson<CVProfile>(
-              "/api/cv-profiles",
-              { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ slug, name, locale: lang, template, cv_data: data, is_adaptation: false, parent_id: null }) },
-              isRow,
-            );
-            setRows([...allRowsRef.current, row]);
-          }
-          done.push(lang);
-        } catch (err) {
-          error ??= toApiError(err);
-          outstanding.push(lang);
-        }
-      }
-      await fetchProfiles();
-      return { ok: outstanding.length === 0, done, outstanding, error };
-    },
-    [setRows, fetchProfiles],
+    [uiLang, uniqueSlug, setRows],
   );
 
   /** Bascule entre CV principal et une adaptation (dropdown de versions). */
-  const selectVersion = useCallback(
-    (id: string) => {
-      const row = allRows.find((r) => r.id === id);
-      if (!row) return;
-      loadRow(row);
-      if (row.is_adaptation) {
-        if (row.original_cv) {
-          setOriginalCV(injectIds(currentTemplateData(row.original_cv, row.template)));
-        } else {
-          const main = allRows.find((r) => r.id === row.parent_id);
-          setOriginalCV(main ? injectIds(currentTemplateData(main.cv_data, main.template)) : null);
-        }
-        setIsAdapted(true);
-      } else {
-        resetStatus();
-      }
-    },
-    [allRows, loadRow, resetStatus]
-  );
-
-  /** Opens the exact document linked to a candidature, even from another profile. */
-  const openLinkedDocument = (id: string) => {
+  const openLinkedDocument = useCallback(async (id: string) => {
+    const ticket = ++navigation.current;
+    const row = allRowsRef.current.find((entry) => entry.id === id);
+    if (!row) return false;
     if (currentProfileId === id) return selectedProfile;
-    const row = allRows.find((entry) => entry.id === id);
-    const main = row?.is_adaptation ? allRows.find((entry) => entry.id === row.parent_id) : row;
-    if (!row || !main) return false;
-    if (selectedProfile !== main.slug) {
-      loadedSlugRef.current = main.slug;
-      resyncSkipRef.current = `${main.slug}::${locale}`;
-      setSelectedProfile(main.slug);
+    commitActiveEditor();
+    let document: DocumentRow;
+    try {
+      document = await readDocument(row);
+    } catch (error) {
+      if (ticket === navigation.current) setLibraryError(toApiError(error));
+      return false;
     }
-    setMainProfileId(main.id);
-    selectVersion(id);
-    return main.slug;
+    if (ticket !== navigation.current || !allRowsRef.current.some((entry) => entry.id === id)) return false;
+    commitActiveEditor();
+    setLibraryError(null);
+    const slug = openDocumentRow(document, allRowsRef.current);
+    if (selectedProfile !== slug) {
+      loadedSlugRef.current = slug;
+      resyncSkipRef.current = slug + "::" + locale;
+      setSelectedProfile(slug);
+    }
+    return slug;
+  }, [currentProfileId, selectedProfile, openDocumentRow, locale]);
+
+  const selectVersion = useCallback((id: string) => { openLinkedDocument(id); }, [openLinkedDocument]);
+
+  const openProfileLanguage = (slug: string, language: CVLang) => {
+    const row = allRowsRef.current.find((entry) => entry.slug === slug && entry.locale === language && !entry.is_adaptation);
+    return row ? openLinkedDocument(row.id) : false;
   };
 
-  const linkedDocumentData = (id: string) => currentProfileId === id
-    ? currentCV
-    : allRows.find((entry) => entry.id === id)?.cv_data;
+  const saveImportedLanguage = async (slug: string, language: CVLang, cv: CVData, template: string, createOnly = false) => {
+    const rows = allRowsRef.current;
+    const base = rows.find((row) => row.slug === slug && !row.is_adaptation);
+    if (!base) throw new ApiError("not_found");
+    const existing = rows.find((row) => row.slug === slug && row.locale === language && !row.is_adaptation);
+    const cvData = injectIds(cv);
+    if (existing && createOnly) throw new ApiError("conflict");
+    if (existing) {
+      const ack = await fetchJson("/api/cv-profiles/" + existing.id, {
+        method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ cv_data: cvData, template }),
+      }, isAck);
+      setRows(allRowsRef.current.map((row) => row.id === existing.id ? {
+        ...row, cv_data: cvData, template, updated_at: ack.updated_at ?? new Date().toISOString(),
+      } : row));
+      await openLinkedDocument(existing.id);
+    } else {
+      const row = await fetchJson<CVProfile>("/api/cv-profiles", {
+        method: "POST", headers: JSON_HEADERS,
+        body: JSON.stringify({ slug, name: base.name, locale: language, template, cv_data: cvData, add_language: true }),
+      }, isRow);
+      setRows([...allRowsRef.current, { ...row, archived: base.archived, favorite: base.favorite }]);
+      await openLinkedDocument(row.id);
+    }
+  };
+
 
   /**
    * L'adaptation IA devient une NOUVELLE version liée au profil principal (le
@@ -966,26 +909,27 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
    * le serveur ne l'a pas confirmée ; Retry la recrée sans dupliquer.
    */
   const applyAdaptation = useCallback(
-    async (adaptedCV: CVData): Promise<boolean> => {
+    async (adaptedCV: CVData, name?: string): Promise<boolean> => {
+      const language = cvLanguage(adaptedCV);
       const mainCV = currentCV;
       leaveCurrent();
       isInitialLoad.current = true;
-      setCurrentCV(adaptedCV);
+      setCurrentCV({ ...adaptedCV, language });
       setOriginalCV(mainCV);
       setIsAdapted(true);
       setCoverLetterData(null);
       setCurrentProfileId(null);
       const key = openTrack({
         id: null,
-        cv: adaptedCV,
+        cv: { ...adaptedCV, language },
         template: selectedTemplate,
         letter: null,
         dirtyCV: true,
         create: {
           kind: "adaptation",
-          slug: `${selectedProfile || "cv"}-adapt-${Date.now()}`,
-          name: adaptationName(adaptedCV, locale),
-          locale,
+          slug: `${selectedProfile || "cv"}-adapt-${uuidv4()}`,
+          name: name?.trim() || adaptationName(adaptedCV, language),
+          locale: language,
           parentId: mainProfileId,
           parentSlug: selectedProfile || undefined,
           originalCV: mainCV,
@@ -996,7 +940,7 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
       if (ok) await fetchProfiles();
       return ok;
     },
-    [currentCV, selectedProfile, selectedTemplate, locale, mainProfileId, leaveCurrent, openTrack, publish, saveDoc, fetchProfiles]
+    [currentCV, selectedProfile, selectedTemplate, mainProfileId, leaveCurrent, openTrack, publish, saveDoc, fetchProfiles]
   );
 
   // Edits of the CV (and template) → revision + auto-save 2 s after the last one.
@@ -1039,72 +983,77 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
     schedule(tr.key, 1500);
   }, [coverLetterData, publish, schedule]);
 
-  /** Lignes principales d'un même profil (une par langue) à partir d'une ligne. */
-  const slugOf = useCallback((id: string): string | null => allRowsRef.current.find((r) => r.id === id)?.slug ?? null, []);
+  const renameProfile = async (slug: string, name: string) => {
+    await fetchJson("/api/cv-profiles", { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify({ slug, name }) });
+    await fetchProfiles();
+  };
 
-  /** Renomme un profil dans toutes ses langues, en UNE opération (le slug reste stable). */
-  const renameProfile = useCallback(
-    async (id: string, name: string): Promise<boolean> => {
-      const trimmed = name.trim();
-      const slug = slugOf(id);
-      if (!trimmed || !slug) return false;
-      try {
-        await fetchJson("/api/cv-profiles", { method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify({ slug, name: trimmed }) });
-        setRows(allRowsRef.current.map((r) => (r.slug === slug && !r.is_adaptation ? { ...r, name: trimmed } : r)));
-        await fetchProfiles();
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    [slugOf, setRows, fetchProfiles]
-  );
+  const setProfilePreferences = async (slug: string, preferences: { favorite?: boolean; archived?: boolean }) => {
+    const updated = await fetchJson<{ favorite: boolean; archived: boolean }>("/api/cv-profiles", {
+      method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify({ slug, ...preferences }),
+    });
+    setRows(allRowsRef.current.map((row) => row.slug === slug ? { ...row, ...updated } : row));
+  };
 
-  /** Supprime un profil dans toutes ses langues, en UNE opération, puis ouvre un autre profil. */
-  const deleteProfile = useCallback(
-    async (id: string): Promise<boolean> => {
-      const slug = slugOf(id);
-      if (!slug) return false;
-      try {
-        await fetchJson(`/api/cv-profiles?slug=${encodeURIComponent(slug)}`, { method: "DELETE" });
-      } catch (err) {
-        // Already gone: same outcome as a deletion.
-        if (toApiError(err).code !== "not_found") return false;
-      }
-      // Pending edits of the deleted profile are dropped (it no longer exists).
-      const ids = new Set(allRowsRef.current.filter((r) => r.slug === slug && !r.is_adaptation).map((r) => r.id));
-      for (const [key, tr] of tracks.current) if (tr.id && ids.has(tr.id) && key !== currentKeyRef.current) tracks.current.delete(key);
-      const cur = tracks.current.get(currentKeyRef.current);
-      if (cur?.id && ids.has(cur.id)) {
-        cur.cv.ack = cur.cv.rev;
-        cur.letter.ack = cur.letter.rev;
-        cur.error = null;
-      }
-      setRows(allRowsRef.current.filter((r) => !ids.has(r.id)));
-      const res = await fetchProfiles();
-      const remaining = res.ok ? res.rows : allRowsRef.current;
-      const others = remaining.filter((r) => !r.is_adaptation && r.slug !== slug);
-      if (others.length > 0) {
-        setSelectedProfile(others[0].slug);
-      } else if (res.ok) {
-        // Confirmed empty: the sample opens.
+  const renameVersion = async (id: string, name: string) => {
+    await fetchJson("/api/cv-profiles/" + id, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ name }) }, isAck);
+    setRows(allRowsRef.current.map((row) => row.id === id ? { ...row, name } : row));
+  };
+
+  const duplicateProfile = async (source: string, name: string) => {
+    if (!(await saveNow())) throw new ApiError("storage_unavailable");
+    const slug = uniqueSlug(name);
+    const rows = await fetchJson<CVProfile[]>("/api/cv-profiles", {
+      method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ slug, name, duplicate_from: source }),
+    }, isRowList);
+    setRows([...allRowsRef.current, ...rows]);
+    const roots = rows.filter(isProfileRoot);
+    const row = roots.find((entry) => entry.locale === uiLang) ?? roots[0];
+    if (row) await openLinkedDocument(row.id);
+  };
+
+  const addProfileLanguage = async (root: CVProfile, language: CVLang) => {
+    const template = normalizeTemplate(root.template);
+    const row = await fetchJson<CVProfile>("/api/cv-profiles", {
+      method: "POST", headers: JSON_HEADERS,
+      body: JSON.stringify({ slug: root.slug, name: root.name, locale: language, template, add_language: true, cv_data: { ...emptyCV(template), language } }),
+    }, isRow);
+    setRows([...allRowsRef.current, { ...row, archived: root.archived, favorite: root.favorite }]);
+    await openLinkedDocument(row.id);
+  };
+
+  const deleteProfile = async (slug: string) => {
+    if (!(await saveNow())) throw new ApiError("storage_unavailable");
+    const ids = new Set(allRowsRef.current.filter((row) => row.slug === slug && isProfileRoot(row)).map((row) => row.id));
+    for (const row of allRowsRef.current) if (row.parent_id && ids.has(row.parent_id)) ids.add(row.id);
+    try {
+      await fetchJson("/api/cv-profiles?slug=" + encodeURIComponent(slug), { method: "DELETE" });
+    } catch (error) {
+      if (toApiError(error).code !== "not_found") throw error;
+    }
+    for (const id of ids) dropDocHistory("row:" + id);
+    for (const [key, track] of tracks.current) {
+      if (track.id && ids.has(track.id)) tracks.current.delete(key);
+    }
+    setRows(allRowsRef.current.filter((row) => !ids.has(row.id)));
+    try {
+      localStorage.removeItem(recentDocumentKey(slug));
+      if (readStoredProfile() === slug) localStorage.removeItem(ACTIVE_PROFILE_KEY);
+    } catch {
+      // Browser storage is optional.
+    }
+    if (slug === selectedProfile) {
+      const next = allRowsRef.current.find((row) => isProfileRoot(row) && !row.archived);
+      if (next) await openLinkedDocument(next.id);
+      else {
+        openSample(allRowsRef.current);
+        loadedSlugRef.current = "";
+        resyncSkipRef.current = `::${locale}`;
         setSelectedProfile("");
-        try {
-          localStorage.removeItem(ACTIVE_PROFILE_KEY);
-        } catch {
-          // stockage indisponible
-        }
-        resyncSkipRef.current = null;
-        setReloadKey((k) => k + 1);
-      } else {
-        // The library could not be read again: its error is shown, with Retry.
-        setLibraryError(res.error);
       }
-      publish();
-      return true;
-    },
-    [slugOf, setRows, fetchProfiles, publish]
-  );
+    }
+    publish();
+  };
 
   /** Supprime un CV adapté (version) puis revient au CV principal. */
   const deleteVersion = useCallback(
@@ -1185,7 +1134,7 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
 
   return {
     selectedProfile,
-    saveLocaleVersions,
+    saveImportedLanguage,
     selectedTemplate,
     setSelectedTemplate,
     changeTemplate,
@@ -1210,6 +1159,12 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
     handleProfileChange,
     createProfile,
     renameProfile,
+    renameVersion,
+    duplicateProfile,
+    addProfileLanguage,
+    setProfilePreferences,
+    resumeDocument: recentDocument,
+    libraryRows: allRows,
     deleteProfile,
     deleteVersion,
     profiles,
@@ -1223,7 +1178,7 @@ export function useProfileManager(locale: string, t: (key: string, values?: Reco
     currentProfileId,
     selectVersion,
     openLinkedDocument,
-    linkedDocumentData,
+    openProfileLanguage,
     applyAdaptation,
     saveStatus: save.status,
     saveError: save.error,

@@ -1,5 +1,24 @@
 {
   "shell": {
+    "menu": {
+      "file": "File",
+      "edit": "Edit",
+      "view": "View",
+      "window": "Window",
+      "help": "Help",
+      "import": "Import a CV…",
+      "library": "CV Library",
+      "save": "Save",
+      "export": "Export…",
+      "settings": "Settings…",
+      "viewCV": "Show CV",
+      "viewLetter": "Show Cover Letter",
+      "viewATS": "Show ATS Check",
+      "viewApplications": "Show Applications",
+      "togglePanel": "Show or Hide Assistant",
+      "cyclePanes": "Focus Next Pane",
+      "tour": "Quick Tour"
+    },
     "failedTitle": "Kompyle could not start",
     "failedBody": "The internal server does not respond. Details in the log:",
     "cut": "Cut",

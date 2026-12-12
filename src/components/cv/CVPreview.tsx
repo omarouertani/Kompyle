@@ -15,8 +15,8 @@ import { normalizeTemplate } from "@/lib/cv-layout";
 import { TEMPLATES } from "@/lib/cv-templates";
 import { TemplateThumbnail } from "./TemplateThumbnail";
 import { safeFileName, stripHtml } from "@/utils/strip-html";
-import { LayoutPanelLeft, History, AlertTriangle, LayoutTemplate, Trash2, ShieldCheck, Info, PenLine, Eye } from "@/components/icons";
-import { SegmentedControl } from "@/components/ui/segmented-control";
+import { LayoutPanelLeft, History, AlertTriangle, LayoutTemplate, Trash2, ShieldCheck, Info } from "@/components/icons";
+import { DocumentCommandBar, DocumentModeControl } from "./DocumentCommandBar";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction, AlertDialogCancel } from "@/components/ui/alert-dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -306,19 +306,11 @@ export default function CVPreview({
 
       {/* Document command row: one stable line (never wraps), grouped by
           purpose. Narrow widths shorten labels instead of wrapping. */}
-      <div className="@container shrink-0 border-b border-divider bg-chrome">
-        <div className="flex h-11 min-w-0 items-center gap-2 overflow-hidden px-3">
+      <DocumentCommandBar label={t("mode_label")}>
           <div data-tour="cv-controls" className="flex min-w-0 items-center gap-1.5 overflow-x-auto scrollbar-thin p-0.5">
             {/* Editing on the canvas, or the final PDF */}
-            <SegmentedControl
-              value={mode}
-              onChange={setMode}
-              aria-label={t("mode_label")}
-              options={[
-                { value: "canvas", label: <span className="@max-4xl:sr-only">{t("mode_canvas")}</span>, icon: <PenLine size={13} />, title: t("mode_canvas") },
-                { value: "pdf", label: <span className="@max-4xl:sr-only">{t("mode_pdf")}</span>, icon: <Eye size={13} />, title: t("mode_pdf") },
-              ]}
-            />
+            <DocumentModeControl value={mode} onChange={setMode} label={t("mode_label")}
+              editor={{ value: "canvas", label: t("mode_canvas") }} preview={{ value: "pdf", label: t("mode_pdf") }} />
 
             {originalData && (
               <Button
@@ -480,8 +472,7 @@ export default function CVPreview({
               </span>
             </div>
           )}
-        </div>
-      </div>
+      </DocumentCommandBar>
 
       {/* Operation status: a strip under the command row while it has something to say */}
       {statusSlot}

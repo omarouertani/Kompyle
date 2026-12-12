@@ -8,6 +8,7 @@
 
 const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, net: electronNet, powerMonitor, screen, shell } = require("electron");
 const { createUpdateService, canWrite } = require("./updater.cjs");
+const { global: shortcuts, canvas: canvasShortcuts } = require("./shortcuts.json");
 const { spawn } = require("child_process");
 const fs = require("fs");
 const http = require("http");
@@ -196,6 +197,7 @@ const THEMES = {
   dark: { color: "#262320", symbolColor: "#ece5dc" },
 };
 const IS_MAC = process.platform === "darwin";
+const SUPPORTS_MICA = process.platform === "win32" && Number(process.getSystemVersion().split(".")[2]) >= 22621;
 const SPLASH_MIN_MS = 1900; // the logo sequence plays in full
 
 const dataDir = () => path.join(app.getPath("userData"), "data");
@@ -258,6 +260,7 @@ function createMainWindow() {
     show: false,
     backgroundColor: theme.color,
     titleBarStyle: "hidden",
+    autoHideMenuBar: !IS_MAC,
     // Windows / Linux: native caption buttons drawn over the app's title bar.
     // macOS: traffic lights, vertically centred in the 40 px title bar.
     ...(IS_MAC
@@ -270,6 +273,7 @@ function createMainWindow() {
       spellcheck: true,
     },
   });
+  win.on("page-title-updated", (event) => event.preventDefault());
   if (saved?.maximized) win.once("show", () => win.maximize());
   // Closing with edits that are not saved yet: the page is asked to save them
   // first. The window closes only once the save is CONFIRMED, or when the user
@@ -391,28 +395,60 @@ function appLanguage(win) {
 /** Files exported in this session: the only ones "Show in folder" may reveal. */
 const exportedFiles = new Set();
 
-/**
- * Application menu: never shown (the title bar is the app's header), it only
- * provides the keyboard shortcuts of a desktop app — edit commands and zoom.
- * No reload: the app is not a web page for the user.
- */
-function setApplicationMenu() {
+let menuLanguage = null;
+function setApplicationMenu(language) {
+  const locale = typeof language === "string" && Object.hasOwn(LOCALES, language) ? language : app.getLocale().slice(0, 2);
+  if (locale === menuLanguage) return;
+  menuLanguage = locale;
+  const menu = shellText(locale).menu;
+  const accelerator = (binding) => binding?.replace("Primary", "CommandOrControl");
+  const command = (id) => ({
+    label: menu[id],
+    ...(shortcuts[id] ? { accelerator: accelerator(shortcuts[id]) } : {}),
+    click: (_item, window) => {
+      if (window === mainWindow && !window.isDestroyed()) window.webContents.send("kompyle:command", id);
+    },
+  });
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
+      ...(IS_MAC ? [{
+        label: app.name,
+        submenu: [{ role: "about" }, command("settings"), { type: "separator" },
+          { role: "services" }, { type: "separator" }, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" },
+          { type: "separator" }, { role: "quit" }],
+      }] : []),
+      {
+        label: menu.file,
+        submenu: [command("import"), command("library"), { type: "separator" },
+          command("save"), command("export"), { type: "separator" }, { role: "close" }],
+      },
       {
         role: "editMenu",
-        submenu: [{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }],
+        label: menu.edit,
+        submenu: [{ role: "undo" }, { role: "redo", accelerator: accelerator(canvasShortcuts.redo[process.platform]) },
+          { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }],
       },
       {
         role: "viewMenu",
+        label: menu.view,
         submenu: [
-          { role: "resetZoom" },
+          command("viewCV"), command("viewLetter"), command("viewATS"), command("viewApplications"),
+          { type: "separator" }, command("togglePanel"), command("cyclePanes"),
+          { type: "separator" },
+          // Primary+0 fits the CV canvas. Whole-window zoom can still be reset from this menu.
+          { role: "resetZoom", accelerator: "CommandOrControl+Shift+0" },
           { role: "zoomIn", accelerator: "CmdOrCtrl+=" },
           { role: "zoomOut" },
           { type: "separator" },
           { role: "togglefullscreen" },
           ...(app.isPackaged ? [] : [{ role: "toggleDevTools" }]),
         ],
+      },
+      ...(IS_MAC ? [{ role: "windowMenu", label: menu.window }] : []),
+      {
+        role: "help",
+        label: menu.help,
+        submenu: [command("tour"), ...(!IS_MAC ? [command("settings")] : [])],
       },
     ]),
   );
@@ -421,9 +457,32 @@ function setApplicationMenu() {
 ipcMain.on("kompyle:theme", (event, { dark }) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (win && !win.isDestroyed()) {
-    if (!IS_MAC) win.setTitleBarOverlay({ ...(dark ? THEMES.dark : THEMES.light), height: TITLEBAR_HEIGHT });
-    win.setBackgroundColor((dark ? THEMES.dark : THEMES.light).color);
+    win.__dark = !!dark;
+    syncWindowAppearance(win);
   }
+});
+
+function syncWindowAppearance(win) {
+  const theme = (win.__dark ?? nativeTheme.shouldUseDarkColors) ? THEMES.dark : THEMES.light;
+  const material = win.__materials && !nativeTheme.shouldUseHighContrastColors;
+  if (IS_MAC) win.setVibrancy(material ? "titlebar" : null);
+  if (SUPPORTS_MICA) win.setBackgroundMaterial(material ? "mica" : "none");
+  win.setBackgroundColor(material ? "#00000000" : theme.color);
+  if (!IS_MAC) win.setTitleBarOverlay({ ...theme, color: material ? `${theme.color}d9` : theme.color, height: TITLEBAR_HEIGHT });
+  return !!material;
+}
+
+ipcMain.handle("kompyle:materials", (event, enabled) => {
+  if (!fromAppPage(event)) return false;
+  mainWindow.__materials = enabled === true && (IS_MAC || SUPPORTS_MICA);
+  return syncWindowAppearance(mainWindow);
+});
+
+ipcMain.on("kompyle:document-title", (event, title, locale) => {
+  if (!fromAppPage(event)) return;
+  const name = typeof title === "string" ? title.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 180) : "";
+  mainWindow.setTitle(name ? `${name} — Kompyle` : "Kompyle");
+  if (typeof locale === "string" && Object.hasOwn(LOCALES, locale)) setApplicationMenu(locale);
 });
 
 ipcMain.handle("kompyle:info", () => ({ version: app.getVersion(), dataDir: dataDir(), logsDir: logsDir() }));
@@ -438,7 +497,10 @@ ipcMain.handle("kompyle:show-in-folder", (_event, filePath) => {
 // Unsaved edits reported by the page (see the "close" handler).
 ipcMain.on("kompyle:unsaved", (event, value) => {
   const win = BrowserWindow.fromWebContents(event.sender);
-  if (win && typeof win.__setUnsaved === "function") win.__setUnsaved(value);
+  if (win && typeof win.__setUnsaved === "function") {
+    win.__setUnsaved(value);
+    if (IS_MAC) win.setDocumentEdited(!!value);
+  }
 });
 
 /** Asks the page to save its pending edits; resolves true once it confirms. */

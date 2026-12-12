@@ -11,6 +11,13 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("kompyleDesktop", {
   platform: process.platform,
+  setDocumentTitle: (title, locale) => ipcRenderer.send("kompyle:document-title", title, locale),
+  setWindowMaterials: (enabled) => ipcRenderer.invoke("kompyle:materials", !!enabled),
+  onCommand: (callback) => {
+    const listener = (_event, command) => callback(command);
+    ipcRenderer.on("kompyle:command", listener);
+    return () => ipcRenderer.removeListener("kompyle:command", listener);
+  },
   getInfo: () => ipcRenderer.invoke("kompyle:info"),
   openDataFolder: () => ipcRenderer.invoke("kompyle:open-data-folder"),
   openLogsFolder: () => ipcRenderer.invoke("kompyle:open-logs-folder"),

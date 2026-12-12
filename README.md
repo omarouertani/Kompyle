@@ -24,9 +24,9 @@
   <img src="docs/screenshots/editor-overview.png" alt="Kompyle showing Jane Doe’s fictional CV and the CV, Cover letter, ATS check and Applications tabs" width="900">
 </p>
 
-Start with the fictional Jane Doe CV, or import your own PDF, Word or text file using your AI provider. Edit on the page, check your CV against a job posting, and export your CV and cover letter as PDF, Word or text. Keep each posting, follow-up and exact copy of the files you sent together in [Applications](docs/user-guide.md#track-your-applications).
+Start with the fictional Jane Doe CV, or import your own PDF, Word or text file directly on your device. Edit on the page, check your CV against a job posting, and export your CV and cover letter as PDF, Word or text. Keep each posting, follow-up and exact copy of the files you sent together in [Applications](docs/user-guide.md#track-your-applications).
 
-Kompyle is available in **English and French**. Editing, exports, application tracking and the local ATS audit work without an AI key.
+Kompyle is available in **English and French**. Import, editing, exports, application tracking and the local ATS audit work without an AI key.
 
 ## Get started
 

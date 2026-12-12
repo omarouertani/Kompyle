@@ -3,26 +3,25 @@
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
-  AlertTriangle, Award, Briefcase, Check, ChevronDown, Copy, Eye, GraduationCap, Languages, Layers, Plus, RotateCcw, User, Wrench, FolderGit2, ShieldCheck, X,
+  AlertTriangle, Award, Briefcase, Check, ChevronDown, Copy, Eye, GraduationCap, Languages, Layers, Plus, RotateCcw, User, Wrench, FolderGit2, X,
 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/utils";
-import { getModelName } from "@/lib/ai-models";
-import { PROVIDER_META } from "@/hooks/use-ai-provider-config";
-import { importWarnings, type ImportCVResponse, type ImportedCV, type ImportWarning } from "@/lib/cv-import/schema";
-import { measureCoverage, needsCoverageRetry } from "@/lib/cv-import/postprocess";
+import { importWarnings, type ImportResult, type ImportedCV, type ImportWarning } from "@/lib/cv-import/schema";
+import { measureCoverage, hasPartialCoverage } from "@/lib/cv-import/postprocess";
 import { isPageNumber } from "@/lib/cv-import/local-parser";
 import type { CVLang } from "@/types/cv";
 import { cvDocText } from "@/lib/cv-i18n";
 import type { ImportTarget } from "./CVImportView";
 
 interface ImportReviewProps {
-  result: ImportCVResponse;
+  result: ImportResult;
   /** Texte extrait du document : lignes non classées et texte source. */
   sourceText?: string;
+  translation?: boolean;
   canCreateProfile: boolean;
   applying: boolean;
   onRestart: () => void;
@@ -66,7 +65,7 @@ function finalize(cv: ImportedCV): ImportedCV {
  * compétences, langues, projets, certifications, rubriques libres). Les lignes du document qui ne figurent dans aucun
  * champ sont signalées, avec le texte source, pour être récupérées.
  */
-export function ImportReview({ result, sourceText, canCreateProfile, applying, onRestart, onApply }: ImportReviewProps) {
+export function ImportReview({ translation, result, sourceText, canCreateProfile, applying, onRestart, onApply }: ImportReviewProps) {
   const t = useTranslations("CVImport");
   // Brouillon modifiable, réinitialisé quand une nouvelle analyse arrive.
   const [base, setBase] = useState(result);
@@ -76,8 +75,8 @@ export function ImportReview({ result, sourceText, canCreateProfile, applying, o
     setDraft(result.cv);
   }
   const pi = draft.personalInfo;
-  const [mode, setMode] = useState<"replace" | "new">("replace");
-  const [profileName, setProfileName] = useState(result.cv.personalInfo.name || "");
+  const [mode, setMode] = useState<"replace" | "new">(translation && canCreateProfile ? "new" : "replace");
+  const [profileName, setProfileName] = useState(translation ? (result.cv.personalInfo.name || t("default_profile_name")) + " · " + result.cv.language?.toUpperCase() : result.cv.personalInfo.name || "");
   const [showSource, setShowSource] = useState(false);
   const [copied, setCopied] = useState<number | null>(null);
 
@@ -87,7 +86,7 @@ export function ImportReview({ result, sourceText, canCreateProfile, applying, o
   const unplaced = unplacedAll.map((u) => u.line);
   const warnings: ImportWarning[] = useMemo(() => {
     const live = importWarnings(draft);
-    if (coverage ? needsCoverageRetry(coverage) : result.warnings.includes("partial")) live.push("partial");
+    if (coverage ? hasPartialCoverage(coverage) : result.warnings.includes("partial")) live.push("partial");
     return live;
   }, [draft, coverage, result.warnings]);
 
@@ -142,16 +141,19 @@ export function ImportReview({ result, sourceText, canCreateProfile, applying, o
           <TextField label={t("field_location")} value={pi.location} onChange={(v) => setPi({ location: v })} />
           <TextField label={t("field_linkedin")} value={pi.linkedin} onChange={(v) => setPi({ linkedin: v })} />
         </div>
+        {pi.techLine && <TextField label={t("field_stack")} value={pi.techLine} onChange={(v) => setPi({ techLine: v })} />}
         {pi.summary && <TextArea label={t("field_summary")} value={pi.summary} rows={3} onChange={(v) => setPi({ summary: v })} />}
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <span className="text-[11px] font-medium text-muted-foreground">{t("review_lang_label")}</span>
-          <SegmentedControl<CVLang>
-            value={lang}
-            onChange={(v) => setDraft((d) => ({ ...d, language: v }))}
-            options={[{ value: "fr", label: t("lang_fr") }, { value: "en", label: t("lang_en") }]}
-            aria-label={t("review_lang_label")}
-          />
-          <span className="text-[11px] text-muted-foreground">{t("review_lang_hint", { lang: result.cv.language === "en" ? t("lang_en") : t("lang_fr") })}</span>
+          {translation ? t(lang === "en" ? "lang_en" : "lang_fr") : <>
+            <SegmentedControl<CVLang>
+              value={lang}
+              onChange={(v) => setDraft((d) => ({ ...d, language: v }))}
+              options={[{ value: "fr", label: t("lang_fr") }, { value: "en", label: t("lang_en") }]}
+              aria-label={t("review_lang_label")}
+            />
+            <span className="text-[11px] text-muted-foreground">{t("review_lang_hint", { lang: result.cv.language === "en" ? t("lang_en") : t("lang_fr") })}</span>
+          </>}
         </div>
       </Card>
 
@@ -343,19 +345,6 @@ export function ImportReview({ result, sourceText, canCreateProfile, applying, o
         </div>
       )}
 
-      {/* Provider qui a réellement analysé le CV (peut être un secours). */}
-      {result.engine === "local" || !result.provider ? (
-        <p className="flex items-center gap-1.5 px-0.5 text-[11px] text-muted-foreground">
-          <ShieldCheck size={12} aria-hidden />
-          {t("analyzed_locally")}
-        </p>
-      ) : (
-        <p className="flex items-center gap-1.5 px-0.5 text-[11px] text-muted-foreground">
-          <span className="size-2 rounded-full" style={{ backgroundColor: PROVIDER_META[result.provider]?.color }} />
-          {t("analyzed_by", { provider: PROVIDER_META[result.provider]?.label ?? result.provider, model: getModelName(result.model ?? "") })}
-        </p>
-      )}
-
       {/* Ce qui manque (recalculé sur le brouillon) */}
       {warnings.length > 0 && (
         <div className="rounded-lg border border-warning/30 bg-panel px-3.5 py-2.5 text-xs text-warning">
@@ -372,7 +361,8 @@ export function ImportReview({ result, sourceText, canCreateProfile, applying, o
       {/* Où appliquer */}
       <fieldset className="flex flex-col gap-1.5">
         <legend className="mb-1 text-xs font-semibold text-muted-foreground">{t("target_title")}</legend>
-        <TargetOption checked={mode === "replace"} onSelect={() => setMode("replace")} title={t("target_replace")} hint={t("target_replace_hint")} />
+        {translation ? <p className="text-xs">{t(canCreateProfile ? "translation_separate" : "translation_language")}</p> :
+          <TargetOption checked={mode === "replace"} onSelect={() => setMode("replace")} title={t("target_replace")} hint={t("target_replace_hint")} />}
         {canCreateProfile && (
           <TargetOption checked={mode === "new"} onSelect={() => setMode("new")} title={t("target_new")} hint={t("target_new_hint")}>
             {mode === "new" && (
@@ -390,7 +380,7 @@ export function ImportReview({ result, sourceText, canCreateProfile, applying, o
       <div className="flex justify-end gap-2">
         <Button variant="ghost" size="sm" className="h-8 rounded-lg text-xs text-muted-foreground" onClick={onRestart} disabled={applying}>
           <RotateCcw size={13} />
-          {t("restart")}
+          {t(translation ? "translation_cancel" : "restart")}
         </Button>
         <Button
           size="sm"
@@ -399,7 +389,7 @@ export function ImportReview({ result, sourceText, canCreateProfile, applying, o
           disabled={applying || (mode === "new" && !profileName.trim())}
         >
           <Check size={13} />
-          {t("apply")}
+          {t(translation ? "translation_save" : "apply")}
         </Button>
       </div>
     </div>

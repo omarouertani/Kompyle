@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { applicationCvRevision } from "@/lib/applications";
+import type { CVData } from "@/types/cv";
 import pool from "@/lib/db";
 import { apiError, readJsonBody } from "@/lib/api-response";
 
@@ -9,11 +11,15 @@ function storageFailure(err: unknown, route: string): Response {
 }
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
   try {
+    if (req.nextUrl.searchParams.has("revision")) {
+      const { rows } = await pool.query<{ cv_data: CVData }>("SELECT cv_data FROM cv_profiles WHERE id = $1", [id]);
+      return rows.length ? NextResponse.json({ revision: applicationCvRevision(rows[0].cv_data) }) : apiError("not_found", 404);
+    }
     const { rows } = await pool.query("SELECT * FROM cv_profiles WHERE id = $1", [id]);
     if (rows.length === 0) return apiError("not_found", 404);
     return NextResponse.json(rows[0]);

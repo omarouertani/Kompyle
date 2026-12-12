@@ -2,12 +2,12 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import type { CVData, CVLang, CoverLetterData } from "@/types/cv";
+import type { CVLang, CoverLetterData } from "@/types/cv";
 import { usePathname, useRouter } from "@/i18n/routing";
-import { detectCVLanguage, isCVLang, otherLang } from "@/lib/cv-i18n";
-import { requestCVTranslation, setPendingToast, takePendingToast } from "@/lib/cv-import/translate-client";
+import { cvLanguage, detectCVLanguage, isCVLang } from "@/lib/cv-i18n";
 import { useTranslations, useLocale } from "next-intl";
 import Header, { type DocumentView } from "@/components/Header";
+import { PaneDivider, usePaneSize } from "@/components/ui/pane-divider";
 import {
   CloudOff,
   FileText,
@@ -26,16 +26,19 @@ import { MessageAction, MessageChip } from "@/components/ai-elements/message";
 import { AssistantPanel, type ChatItem, type SubmitOutcome } from "@/components/ai/AssistantPanel";
 import type { AIRequestSnapshot } from "@/lib/ai-action";
 import { OperationStatus, type OperationState } from "@/components/ui/operation-status";
-import { rememberActiveProfile, useProfileManager } from "@/hooks/use-profile-manager";
+import { useProfileManager } from "@/hooks/use-profile-manager";
 import { useAIProviderConfig } from "@/hooks/use-ai-provider-config";
 import { useApiKeys } from "@/hooks/use-api-keys";
 import { identityOf, useAISubmission, type AIReply } from "@/hooks/use-ai-submission";
 import { toast } from "sonner";
+import { TranslationOffer } from "@/components/cv/import/TranslationOffer";
 import { CVImportView, type ImportTarget } from "@/components/cv/import/CVImportView";
 import { OnboardingTour, requestTour } from "@/components/OnboardingTour";
-import { SettingsView, type SettingsProfile, type SettingsSection } from "@/components/settings/SettingsDialog";
+import { ProfileLibrary } from "@/components/profiles/ProfileLibrary";
+import { SettingsView, type SettingsSection } from "@/components/settings/SettingsDialog";
 import { takeLaunchIntent } from "@/lib/launch-intent";
-import { OPEN_EXPORT_EVENT, useShortcuts } from "@/lib/shortcuts";
+import { getShortcutPlatform, OPEN_EXPORT_EVENT, useShortcuts } from "@/lib/shortcuts";
+import { shortcutKeys } from "@/lib/shortcut-bindings";
 import { getDesktop } from "@/lib/desktop";
 import { DesktopUpdateBanner } from "@/components/DesktopUpdateBanner";
 import { desktopUpdates } from "@/hooks/use-desktop-update";
@@ -43,11 +46,11 @@ import { applyImportedCV, isSampleCV } from "@/lib/cv-import/apply";
 import type { ImportedCV } from "@/lib/cv-import/schema";
 import { markUndoableChange } from "@/lib/undoable-change";
 import { DEFAULT_TEMPLATE, isCollectionTemplate } from "@/lib/cv-templates";
-import { mockCV } from "@/lib/mock-cv";
+import { emptyCV } from "@/lib/cv-layout";
 import { cvForAiPrompt } from "@/lib/cv-payload";
 import { useErrorText } from "@/hooks/use-error-text";
 import { ErrorDetails } from "@/components/ui/error-details";
-import type { ApiError } from "@/lib/api-error";
+import { fetchJson, toApiError, ApiError } from "@/lib/api-error";
 import { v4 as uuidv4 } from "uuid";
 import { useApplications } from "@/hooks/use-applications";
 import { ApplicationsView, type NewApplicationDraft } from "@/components/applications/ApplicationsView";
@@ -170,20 +173,25 @@ export default function AdaptPage() {
   const [thread, setThread] = useState<ChatItem[]>([]);
   /** Assistant dock (trailing). Closed until the stored preference is read. */
   const [assistantOpen, setAssistantOpenState] = useState(false);
+  const assistantWidth = usePaneSize("kompyle_assistant_width", 356, 280, 510);
+  const assistantHeight = usePaneSize("kompyle_assistant_height", 248, 176, 420);
   const assistantButtonRef = useRef<HTMLButtonElement>(null);
   const dockRef = useRef<HTMLElement>(null);
+  const documentRef = useRef<HTMLElement>(null);
   /** Element focused before Import/Settings opened: focus returns there. */
   const returnFocusRef = useRef<HTMLElement | null>(null);
   /** Settings window (title-bar gear, Ctrl+,) and the section it shows. */
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("general");
   /** Import view, and a file dropped on the window. */
+  const [importedSource, setImportedSource] = useState<{ cv: ImportedCV; slug: string; pageCount?: number } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [fileDragOver, setFileDragOver] = useState(false);
   const dragDepth = useRef(0);
 
-  const profile = useProfileManager(locale, t);
+  const profile = useProfileManager(locale);
   const initialCoverLetter = useInitialCoverLetter();
   const router = useRouter();
   const pathname = usePathname();
@@ -226,6 +234,14 @@ export default function AdaptPage() {
     });
   }, []);
   const toggleAssistant = () => setAssistantOpen(!assistantOpen);
+  const handleAssistantCommand = () => {
+    if (importOpen || settingsOpen || libraryOpen || activeRightTab === "applications") {
+      goToRightTab(activeRightTab === "applications" ? "cv" : activeRightTab);
+      setAssistantOpen(true);
+    } else {
+      toggleAssistant();
+    }
+  };
 
   /** Shows a document view; closes Import/Settings if one covers the document. */
   const goToRightTab = (tab: RightTab) => {
@@ -233,17 +249,13 @@ export default function AdaptPage() {
     if (tab === "applications" && assistantOpen) setAssistantOpen(false, false);
     if (importOpen) closeImport();
     if (settingsOpen) closeSettings();
+    if (libraryOpen) closeLibrary();
   };
 
-  /** CV profiles (one entry per profile, whatever its languages and versions). */
-  const profileList: SettingsProfile[] = [...new Map(profile.profiles.map((p) => [p.slug, p])).values()].map((p) => ({
-    id: p.id,
-    slug: p.slug,
-    name: p.name,
-  }));
+  const profileList = profile.profiles.filter((row) => !row.archived || row.slug === profile.selectedProfile);
 
   const rememberFocus = () => {
-    if (!importOpen && !settingsOpen) returnFocusRef.current = document.activeElement as HTMLElement | null;
+    if (!importOpen && !settingsOpen && !libraryOpen) returnFocusRef.current = document.activeElement as HTMLElement | null;
   };
   const restoreFocus = () => {
     const el = returnFocusRef.current;
@@ -255,6 +267,7 @@ export default function AdaptPage() {
 
   const openSettings = (section: SettingsSection = settingsSection) => {
     rememberFocus();
+    setLibraryOpen(false);
     setSettingsSection(section);
     setSettingsOpen(true);
   };
@@ -265,21 +278,27 @@ export default function AdaptPage() {
     else requestAnimationFrame(() => document.getElementById("import-title")?.focus());
   };
 
-  const createProfileFromSettings = async (name: string) => {
-    const created = await profile.createProfile(name);
-    if ("error" in created) {
-      // Nothing was created and the open CV is unchanged.
-      toast.error(tp("create_error"), { description: describeError(created.error).message });
-      return;
-    }
-    // Le CV se remplit directement sur le canvas de l'aperçu.
-    setActiveRightTab("cv");
+  const closeLibrary = () => {
+    setLibraryOpen(false);
+    if (importOpen) requestAnimationFrame(() => document.getElementById("import-title")?.focus());
+    else restoreFocus();
+  };
+
+  const openLibrary = () => {
+    rememberFocus();
+    setSettingsOpen(false);
+    setLibraryOpen(true);
+  };
+
+  const showLibraryDocument = () => {
+    goToRightTab("cv");
   };
 
   /** The tour shows the document view (the Assistant is left as it is), then
    *  gives the user back the tab they were on. */
   const prepareTour = () => {
     const previousTab = activeRightTab;
+    if (libraryOpen) closeLibrary();
     if (importOpen) closeImport();
     if (settingsOpen) setSettingsOpen(false);
     setActiveRightTab("cv");
@@ -289,11 +308,14 @@ export default function AdaptPage() {
   };
 
   const openImport = (file: File | null = null) => {
+    setImportedSource(null);
     rememberFocus();
+    setLibraryOpen(false);
     setImportFile(file);
     setImportOpen(true);
   };
   const closeImport = () => {
+    setImportedSource(null);
     setImportOpen(false);
     setImportFile(null);
     if (!settingsOpen) restoreFocus();
@@ -351,14 +373,9 @@ export default function AdaptPage() {
 
   /** Bascule l'interface dans la langue `lang` (le profil actif est rechargé
    *  dans cette langue). Le toast éventuel est réaffiché après la bascule. */
-  const switchAppLanguage = (lang: CVLang, message: string, description?: string) => {
-    setPendingToast(message, description);
-    router.replace(pathname, { locale: lang });
-  };
-
-  /** Language button: pending edits are saved first (the profile is reloaded in the other language). */
+  /** Save before changing the interface locale and reopening the same document. */
   const switchLanguageSafely = async (lang: string) => {
-    if (profile.hasUnsavedChanges && !(await profile.flushPending())) {
+    if (!(await profile.saveNow())) {
       toast.error(tErrors("language_blocked"), {
         id: "language-blocked",
         description: profile.saveError ? describeError(profile.saveError).message : undefined,
@@ -369,150 +386,59 @@ export default function AdaptPage() {
     router.replace(pathname, { locale: lang });
   };
 
-  // Toast laissé par une bascule de langue (import d'un CV dans l'autre langue).
-  useEffect(() => {
-    const pending = takePendingToast();
-    if (pending) toast.success(pending.message, { description: pending.description });
-  }, []);
-
-  /** Applique un CV importé. Sa langue est détectée ; la version dans l'autre
-   *  langue est générée par l'IA, et les DEUX versions sont enregistrées dans le
-   *  profil (une ligne par langue) : sélectionner FR/EN dans l'app affiche la
-   *  bonne. Si le CV n'est pas dans la langue de l'app, l'app bascule dans sa
-   *  langue. Mode « replace » : remplace TOUT le contenu du CV courant (annulable
-   *  par Ctrl+Z / le toast quand la langue ne change pas) ; « new » : nouveau profil. */
+  /** Imports only the source language, with the selected template and theme. */
   const handleImportApply = async (imported: ImportedCV, target: ImportTarget, pageCount?: number): Promise<true | string> => {
-    const uiLang: CVLang = isCVLang(locale) ? locale : "fr";
-    const lang: CVLang = isCVLang(imported.language) ? imported.language : detectCVLanguage(imported);
-    const other = otherLang(lang);
-    const otherName = ti(`lang_${other}`);
+    const language: CVLang = isCVLang(imported.language) ? imported.language : detectCVLanguage(imported);
     const template = profile.selectedTemplate;
-    const aiDeps = { provider: aiConfig.provider, model: aiConfig.model, apiKey: apiKeys.keys[aiConfig.provider] };
 
-    // Optional step: the version in the other language. Its failure never blocks the import.
-    // Without an AI key (import without AI) it is skipped and only explained.
-    const canTranslate = !!aiDeps.apiKey?.trim();
-    const loadingId = canTranslate ? toast.loading(ti("toast_translating", { lang: otherName })) : undefined;
-    const translation = await requestCVTranslation({ ...imported, language: lang }, other, aiDeps);
-    if (loadingId !== undefined) toast.dismiss(loadingId);
-    const translationMissing = ti(canTranslate ? "toast_translate_failed" : "toast_translate_needs_key", { lang: otherName });
-    const translated = translation.ok ? translation.cv : null;
-
-    /** Targeted recovery: generates and writes ONLY the missing language. */
-    const retryTranslation = async (slug: string, base: CVData) => {
-      const id = toast.loading(ti("toast_translating", { lang: otherName }));
-      const again = await requestCVTranslation({ ...imported, language: lang }, other, aiDeps);
-      toast.dismiss(id);
-      if (!again.ok) return offerTranslationRetry(slug, base, again.error);
-      const res = await profile.saveLocaleVersions(slug, { [other]: { ...applyImportedCV(base, again.cv, pageCount), language: other } }, template);
-      if (res.ok) toast.success(ti("toast_translate_done", { lang: otherName }));
-      else toast.error(ti("toast_translate_save_failed", { lang: otherName }), { description: res.error ? describeError(res.error).message : undefined });
-    };
-    const offerTranslationRetry = (slug: string, base: CVData, error: ApiError) => {
-      if (!canTranslate) {
-        toast.info(translationMissing, { id: "import-translation" });
-        return;
-      }
-      toast.warning(ti("toast_translate_failed", { lang: otherName }), {
-        id: "import-translation",
-        description: describeError(error).message,
-        duration: 20_000,
-        action: { label: ti("translate_retry", { lang: otherName }), onClick: () => void retryTranslation(slug, base) },
-      });
-    };
-
-    const sources: Partial<Record<CVLang, ImportedCV>> = { [lang]: imported, ...(translated ? { [other]: translated } : {}) };
-    const build = (base: CVData): Partial<Record<CVLang, CVData>> => {
-      const out: Partial<Record<CVLang, CVData>> = {};
-      for (const [l, cv] of Object.entries(sources) as [CVLang, ImportedCV][]) {
-        out[l] = { ...applyImportedCV(base, cv, pageCount), language: l };
-      }
-      return out;
-    };
-    const switchedHint = lang !== uiLang ? ti("toast_lang_switched", { lang: ti(`lang_${lang}`) }) : undefined;
-
-    // Nouveau profil (ou aucun profil enregistré à remplacer) : une ligne par langue.
-    if (target.mode === "new" || !profile.selectedProfile) {
+    if (target.mode === "new" || !profile.mainProfileId) {
       const name = target.mode === "new" ? target.profileName : stripHtml(imported.personalInfo.name).trim() || ti("default_profile_name");
       const newTemplate = isCollectionTemplate(template) ? template : DEFAULT_TEMPLATE;
-      const sample = mockCV(newTemplate, lang);
-      const base: CVData = {
-        ...sample,
-        layout: sample.layout && { ...sample.layout, theme: newTemplate === template ? profile.currentCV.layout?.theme ?? sample.layout.theme : sample.layout.theme },
-      };
-      const created = await profile.createProfile(name, newTemplate, build(base));
-      if ("error" in created) {
-        // Nothing was created (all languages or none): the review stays open with
-        // the chosen destination; the current CV is never replaced instead.
-        return `${ti("apply_new_error")} ${describeError(created.error).message}`;
+      const base = emptyCV(newTemplate);
+      const theme = profile.currentCV.layout?.theme;
+      if (newTemplate === template && base.layout && theme) base.layout = { ...base.layout, theme };
+      const data = { ...applyImportedCV(base, imported, pageCount), language };
+      const created = await profile.createProfile(name, { template: newTemplate, cv: data, language });
+      if ("error" in created) return ti("apply_new_error") + " " + describeError(created.error).message;
+      setActiveRightTab("cv");
+      setImportedSource({ cv: { ...imported, language }, slug: created.slug, pageCount });
+      toast.success(ti("toast_new_success", { name }));
+      return true;
+    }
+
+    const data = { ...applyImportedCV(profile.currentCV, imported, pageCount), language };
+    if (language !== cvLanguage(profile.currentCV)) {
+      if (!(await profile.saveNow())) return ti("apply_replace_error") + " " + tErrors("save_pending_first");
+      try {
+        await profile.saveImportedLanguage(profile.selectedProfile, language, data, template);
+      } catch (error) {
+        return ti("apply_replace_error") + " " + describeError(toApiError(error)).message;
       }
       setActiveRightTab("cv");
-      const message = ti("toast_new_success", { name });
-      if (lang !== uiLang) {
-        switchAppLanguage(lang, message, translation.ok ? switchedHint : translationMissing);
-      } else {
-        toast.success(message);
-        if (!translation.ok) offerTranslationRetry(created.slug, base, translation.error);
-      }
+      setImportedSource({ cv: { ...imported, language }, slug: profile.selectedProfile, pageCount });
+      toast.success(ti("toast_applied"));
       return true;
     }
 
-    const slug = profile.selectedProfile;
-    const versions = build(profile.currentCV);
 
-    if (lang !== uiLang) {
-      // L'app bascule dans la langue du CV : les versions sont enregistrées AVANT
-      // la bascule (la page est rechargée dans l'autre langue). Pending edits of
-      // the open CV are saved first, so no older save lands after these writes.
-      if (!(await profile.flushPending())) return `${ti("apply_replace_error")} ${tErrors("save_pending_first")}`;
-      const res = await profile.saveLocaleVersions(slug, versions, template);
-      if (!res.done.includes(lang)) {
-        // The CV's own language could not be written: nothing to switch to.
-        return `${ti("apply_replace_error")} ${res.error ? describeError(res.error).message : ""}`.trim();
-      }
-      rememberActiveProfile(slug);
-      // The original language is saved; a missing translation is said, not hidden.
-      const hint = res.ok && translation.ok ? switchedHint : translationMissing;
-      switchAppLanguage(lang, ti("toast_applied"), hint);
-      return true;
-    }
-
-    // Même langue que l'app : la version traduite est enregistrée en arrière-plan.
-    if (versions[other]) {
-      void profile.saveLocaleVersions(slug, { [other]: versions[other] }, template).then((res) => {
-        if (!res.ok) {
-          toast.warning(ti("toast_translate_save_failed", { lang: otherName }), {
-            id: "import-translation",
-            description: res.error ? describeError(res.error).message : undefined,
-            duration: 20_000,
-            action: {
-              label: ti("translate_save_retry"),
-              onClick: () =>
-                void profile.saveLocaleVersions(slug, { [other]: versions[other]! }, template).then((r) => {
-                  if (r.ok) toast.success(ti("toast_translate_done", { lang: otherName }));
-                  else toast.error(ti("toast_translate_save_failed", { lang: otherName }));
-                }),
-            },
-          });
-        }
-      });
-    } else if (!translation.ok) {
-      offerTranslationRetry(slug, profile.currentCV, translation.error);
-    }
     const previousCV = profile.currentCV;
     const previousLetter = profile.coverLetterData;
-    profile.setCurrentCV(markUndoableChange(versions[lang] ?? { ...applyImportedCV(previousCV, imported, pageCount), language: lang }));
+    const documentKey = profile.documentKey;
+    profile.updateCV(markUndoableChange(data), documentKey);
     // La lettre reprend le modèle vierge : elle utilise le nom et le contact importés.
     profile.setCoverLetterData(null);
     setActiveRightTab("cv");
+    setImportedSource({ cv: { ...imported, language }, slug: profile.selectedProfile, pageCount });
     toast.success(ti("toast_applied"), {
-      description: ti("toast_applied_hint"),
+      description: ti("toast_applied_hint", { shortcut: shortcutKeys("undo", getShortcutPlatform()).join("+") }),
       duration: 10_000,
       action: {
         label: ti("undo"),
         onClick: () => {
-          profile.setCurrentCV(previousCV);
-          profile.setCoverLetterData(previousLetter);
+          if (profile.updateCV(previousCV, documentKey)) {
+            profile.setCoverLetterData(previousLetter);
+            closeImport();
+          }
         },
       },
     });
@@ -558,13 +484,26 @@ export default function AdaptPage() {
     save: () => profile.handleSave(),
     import: () => openImport(),
     export: () => {
-      if (activeRightTab !== "cv" && activeRightTab !== "letter") setActiveRightTab("cv");
+      goToRightTab(activeRightTab === "letter" ? "letter" : "cv");
       // The export menu of the visible document opens itself (DownloadMenu).
       window.setTimeout(() => window.dispatchEvent(new Event(OPEN_EXPORT_EVENT)), 0);
     },
     settings: () => openSettings(),
-    togglePanel: () => setAssistantOpen(!assistantOpen),
+    togglePanel: handleAssistantCommand,
+    cyclePanes: () => {
+      if (libraryOpen || importOpen || settingsOpen) return;
+      if (assistantOpen && activeRightTab !== "applications" && !dockRef.current?.contains(document.activeElement)) {
+        dockRef.current?.querySelector("textarea")?.focus();
+      } else {
+        documentRef.current?.focus();
+      }
+    },
     tour: requestTour,
+    library: openLibrary,
+    viewCV: () => goToRightTab("cv"),
+    viewLetter: () => goToRightTab("letter"),
+    viewATS: () => goToRightTab("ats"),
+    viewApplications: () => goToRightTab("applications"),
   });
 
   const aiConfig = useAIProviderConfig();
@@ -577,20 +516,35 @@ export default function AdaptPage() {
   const workingApplication = applications.items.find((item) => item.id === workingApplicationId);
   const selectedApplication = applications.items.find((item) => item.id === selectedApplicationId);
   const linkedId = selectedApplication?.documentId;
-  const linkedData = linkedId && selectedApplication?.audit && activeRightTab === "applications" ? profile.linkedDocumentData(linkedId) : null;
-  const documentRevisions = linkedId && linkedData ? { [linkedId]: applicationCvRevision(linkedData) } : {};
+  const auditId = activeRightTab === "applications" && selectedApplication?.audit ? linkedId : null;
+  const remoteId = auditId !== profile.currentProfileId ? auditId : null;
+  const [remoteRevision, setRemoteRevision] = useState<{ id: string; revision: string } | null>(null);
+  useEffect(() => {
+    if (!remoteId) return;
+    const controller = new AbortController();
+    void fetchJson("/api/cv-profiles/" + encodeURIComponent(remoteId) + "?revision", { signal: controller.signal },
+      (v): v is { revision: string } => !!v && typeof (v as { revision: string }).revision === "string")
+      .then(({ revision }) => {
+        if (!controller.signal.aborted) setRemoteRevision({ id: remoteId, revision });
+      }).catch(() => { if (!controller.signal.aborted) setRemoteRevision(null); });
+    return () => controller.abort();
+  }, [remoteId, profile.libraryRows]);
+  const revision = remoteId ? (remoteRevision?.id === remoteId ? remoteRevision.revision : null)
+    : auditId ? applicationCvRevision(profile.currentCV) : null;
+  const documentRevisions = auditId && revision ? { [auditId]: revision } : {};
 
-  const openApplicationDocument = (item: Application, target: "cv" | "letter" | "ats", run?: boolean) => {
-    const slug = item.documentId ? profile.openLinkedDocument(item.documentId) : profile.selectedProfile;
+  const openApplicationDocument = async (item: Application, target: "cv" | "letter" | "ats", run?: boolean) => {
+    const slug = item.documentId ? await profile.openLinkedDocument(item.documentId) : profile.selectedProfile;
     if (slug === false) {
       toast.error(ta("document_missing"));
-      return;
+      return false;
     }
     setWorkingApplicationId(item.id);
     setJobByProfile((old) => ({ ...old, [slug]: item.posting }));
     setPostingKey((n) => n + 1);
     goToRightTab(target);
     if (run) setAtsRunKey((n) => n + 1);
+    return true;
   };
 
   const saveApplicationFromAts = (posting: string, audit: ApplicationAudit | null) => {
@@ -636,18 +590,22 @@ export default function AdaptPage() {
     const head = role ? `${fullName} — ${role}` : fullName;
     return versionName ? `${head} · ${versionName}` : head;
   })();
+  const versionTitle = profile.isAdapted
+    ? stripHtml(profile.libraryRows.find((row) => row.id === profile.currentProfileId)?.name ?? "")
+    : "";
+  const windowTitle = versionTitle || profileList.find((row) => row.slug === profile.selectedProfile)?.name || "";
+  useEffect(() => {
+    getDesktop()?.setDocumentTitle?.(windowTitle, locale);
+  }, [windowTitle, locale]);
 
   const retrySnapshotRef = useRef<(s: AIRequestSnapshot) => void>(() => {});
   const { run: runAI, cancel: aiCancel, conflict, dismissConflict } = useAISubmission({
     apiKey: apiKeys.keys[aiConfig.provider],
-    locale,
     selectedProfile: profile.selectedProfile,
     currentProfileId: profile.currentProfileId,
     currentCV: profile.currentCV,
     coverLetterData: profile.coverLetterData,
-    selectedTemplate: profile.selectedTemplate,
-    applyAdaptation: profile.applyAdaptation,
-    flushPending: profile.flushPending,
+    applyAdaptation: (cv) => profile.applyAdaptation(cv, workingApplication?.posting === jobDescription ? `${workingApplication.title} · ${workingApplication.company}` : undefined),
     // Same request again (instruction, document, scope and posting as sent).
     onRetry: (s) => retrySnapshotRef.current(s),
     onOpenKeys: () => openSettings("ai"),
@@ -667,6 +625,7 @@ export default function AdaptPage() {
   const revealAssistant = () => {
     if (importOpen) closeImport();
     if (settingsOpen) setSettingsOpen(false);
+    if (libraryOpen) closeLibrary();
     if (!assistantOpen) setAssistantOpenState(true);
   };
 
@@ -837,7 +796,7 @@ export default function AdaptPage() {
     />
   );
 
-  const layerOpen = importOpen || settingsOpen;
+  const layerOpen = importOpen || settingsOpen || libraryOpen;
 
   /** "Restart and update": never while an AI operation or an import is running
    *  (the main process then saves the edits before it quits). */
@@ -856,13 +815,18 @@ export default function AdaptPage() {
 
   return (
     // A file dropped anywhere on the window opens the import (desktop-first).
-    <div className="relative flex h-dvh flex-col overflow-hidden bg-chrome font-sans text-foreground" {...fileDropHandlers}>
+    <div data-desktop-workspace className="relative flex h-dvh flex-col overflow-hidden bg-chrome font-sans text-foreground" {...fileDropHandlers}>
       <Header
         profiles={profileList}
         selectedSlug={profile.selectedProfile}
+        documentTitle={versionTitle}
+        documentSaved={!!profile.currentProfileId}
         profilesLoading={profile.initialLoading}
-        onSelectProfile={profile.handleProfileChange}
-        onManageProfiles={() => openSettings("profiles")}
+        onSelectProfile={(slug) => { profile.handleProfileChange(slug); goToRightTab("cv"); }}
+        onManageProfiles={openLibrary}
+        documentLanguages={profile.libraryRows.filter((row) => row.slug === profile.selectedProfile && !row.is_adaptation).map((row) => row.locale).filter(isCVLang)}
+        currentDocumentLanguage={cvLanguage(profile.currentCV)}
+        onDocumentLanguageChange={(language) => { profile.openProfileLanguage(profile.selectedProfile, language); goToRightTab("cv"); }}
         onImport={() => openImport()}
         onOpenSettings={() => (settingsOpen ? closeSettings() : openSettings())}
         saveStatus={profile.saveStatus}
@@ -878,16 +842,7 @@ export default function AdaptPage() {
         onViewChange={goToRightTab}
         viewCovered={layerOpen}
         assistantOpen={dockVisible}
-        onToggleAssistant={() => {
-          if (layerOpen) {
-            if (importOpen) closeImport();
-            if (settingsOpen) setSettingsOpen(false);
-            setAssistantOpen(true);
-          } else if (activeRightTab === "applications") {
-            goToRightTab("cv");
-            setAssistantOpen(true);
-          } else toggleAssistant();
-        }}
+        onToggleAssistant={handleAssistantCommand}
         assistantButtonRef={assistantButtonRef}
         onOpenUpdates={() => openSettings("updates")}
       />
@@ -898,14 +853,17 @@ export default function AdaptPage() {
       {/* Guided tour: first launch, then the title bar's help button */}
       <OnboardingTour ready={!profile.initialLoading} prepare={prepareTour} />
 
-      <div className="@container/workspace relative isolate flex min-h-0 min-w-0 flex-1">
+      <div className="@container/workspace relative isolate min-h-0 min-w-0 flex-1">
+        <div className="editor-split flex h-full min-h-0 min-w-0"
+          style={{ "--assistant-width": `${assistantWidth.size}px`, "--assistant-height": `${assistantHeight.size}px` } as React.CSSProperties}>
         {/* The document: inert while Import or Settings covers it (its scroll,
             selection and inputs are kept: nothing is unmounted). */}
-        <main className={`relative flex min-w-0 flex-1 flex-col bg-workspace ${dockVisible ? "@max-6xl/workspace:invisible" : ""}`} inert={layerOpen || undefined}>
+        <main ref={documentRef} tabIndex={-1} className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-workspace focus-visible:outline-focus focus-visible:outline-offset-[-2px]" inert={layerOpen || undefined}>
           {activeRightTab !== "applications" && libraryBlocked && profile.libraryError && <LibraryLoadError error={profile.libraryError} onRetry={profile.retryLibrary} />}
           {!libraryBlocked && activeRightTab === "cv" && profile.initialLoading && <LoadingSpinner type="cv" />}
+          <div id="workspace-panel-cv" role="tabpanel" aria-labelledby="workspace-tab-cv"
+            className={!libraryBlocked && activeRightTab === "cv" && !profile.initialLoading ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
           {!libraryBlocked && activeRightTab === "cv" && !profile.initialLoading && (
-            <div className="flex min-h-0 flex-1 flex-col">
               <CVPreview
                 data={profile.currentCV}
                 onChange={(next, docKey) => void profile.updateCV(next, docKey)}
@@ -929,9 +887,11 @@ export default function AdaptPage() {
                 statusSlot={operationStatus}
                 revisions={{ savedDocumentId: profile.savedDocumentId, onRestore: profile.restoreRevision }}
               />
-            </div>
           )}
+          </div>
 
+          <div id="workspace-panel-letter" role="tabpanel" aria-labelledby="workspace-tab-letter"
+            className={!libraryBlocked && activeRightTab === "letter" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
           {!libraryBlocked && activeRightTab === "letter" && (
             <CoverLetterPreview
               data={profile.coverLetterData || initialCoverLetter}
@@ -943,8 +903,9 @@ export default function AdaptPage() {
               statusSlot={operationStatus}
             />
           )}
+          </div>
 
-          <div className={activeRightTab === "ats" && !libraryBlocked ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+          <div id="workspace-panel-ats" role="tabpanel" aria-labelledby="workspace-tab-ats" className={activeRightTab === "ats" && !libraryBlocked ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
             <ATSChecker
               active={activeRightTab === "ats"}
               cvData={profile.currentCV}
@@ -966,7 +927,7 @@ export default function AdaptPage() {
               onOpenKeys={() => openSettings("ai")}
             />
           </div>
-          <div className={activeRightTab === "applications" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+          <div id="workspace-panel-applications" role="tabpanel" aria-labelledby="workspace-tab-applications" className={activeRightTab === "applications" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
             <ApplicationsView
               active={activeRightTab === "applications"}
               store={applications}
@@ -984,32 +945,58 @@ export default function AdaptPage() {
           </div>
         </main>
 
-        {/* Assistant: optional trailing dock. Hidden, never unmounted, so the
+        {dockVisible && <>
+          <PaneDivider pane={assistantWidth} label={tw("resize_assistant")} controls="assistant-dock" edge="end" fraction={0.45} className="editor-divider-inline" />
+          <PaneDivider pane={assistantHeight} label={tw("resize_assistant")} controls="assistant-dock" edge="end" orientation="horizontal" className="editor-divider-stacked" />
+        </>}
+        {/* Assistant: hidden, never unmounted, so the
             conversation and the draft in the composer are kept. */}
         <aside
           id="assistant-dock"
           ref={dockRef}
           aria-label={tw("assistant")}
           hidden={!dockVisible}
-          className="absolute inset-0 z-20 flex min-w-0 flex-col items-center overflow-clip bg-panel @6xl/workspace:static @6xl/workspace:w-80 @6xl/workspace:shrink-0 @6xl/workspace:border-l @6xl/workspace:border-divider @7xl/workspace:w-[360px]"
+          className="editor-assistant min-w-0 overflow-hidden bg-panel"
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !event.defaultPrevented) {
+              event.preventDefault();
+              setAssistantOpen(false);
+            }
+          }}
         >
           <div className="flex min-h-0 w-full max-w-2xl flex-1 flex-col">{renderAIPanel()}</div>
         </aside>
+        </div>
 
         {/* Import: a temporary workspace view (stays mounted under Settings so
             the draft survives a detour to add an API key). */}
         {importOpen && (
-          <div className="absolute inset-0 z-40" inert={settingsOpen || undefined}>
-            <CVImportView
+          <div className="absolute inset-0 z-40" inert={settingsOpen || libraryOpen || undefined}>
+            {importedSource ? (
+              <TranslationOffer source={importedSource.cv} provider={aiConfig.provider} model={aiConfig.model}
+                apiKey={apiKeys.keys[aiConfig.provider]} onSettings={() => openSettings("ai")} onClose={closeImport}
+                separateProfile={profile.libraryRows.some((row) => row.slug === importedSource.slug && !row.is_adaptation && row.locale !== importedSource.cv.language)}
+                onSave={async (cv, target) => {
+                  if (!(await profile.saveNow())) throw new ApiError("storage_unavailable");
+                  const language: CVLang = importedSource.cv.language === "fr" ? "en" : "fr";
+                  const template = profile.selectedTemplate;
+                  const data = { ...applyImportedCV(emptyCV(template), cv, importedSource.pageCount), language };
+                  if (target.mode === "new") {
+                    const result = await profile.createProfile(target.profileName, { template, cv: data, language });
+                    if ("error" in result) throw result.error;
+                  } else {
+                    await profile.saveImportedLanguage(importedSource.slug, language, data, template, true);
+                  }
+                  toast.success(ti("translation_saved"));
+                  closeImport();
+                }}
+              />
+            ) : <CVImportView
               onClose={closeImport}
               initialFile={importFile}
-              provider={aiConfig.provider}
-              model={aiConfig.model}
-              apiKey={apiKeys.keys[aiConfig.provider]}
               canCreateProfile={!!profile.mainProfileId}
-              onOpenKeySettings={() => openSettings("ai")}
               onApply={handleImportApply}
-            />
+            />}
           </div>
         )}
 
@@ -1019,22 +1006,29 @@ export default function AdaptPage() {
             backLabel={importOpen ? tw("back_to_import") : tw("back_to_document")}
             section={settingsSection}
             onSectionChange={setSettingsSection}
-            profiles={profileList}
-            selectedSlug={profile.selectedProfile}
-            onSelectProfile={profile.handleProfileChange}
-            onCreateProfile={createProfileFromSettings}
-            onRenameProfile={profile.renameProfile}
-            onDeleteProfile={profile.deleteProfile}
-            onImport={() => {
-              setSettingsOpen(false);
-              openImport();
-            }}
+            onOpenLibrary={openLibrary}
+            onSwitchLanguage={(next) => void switchLanguageSafely(next)}
             onReplayTour={() => {
               setSettingsOpen(false);
               requestTour();
             }}
             onInstallUpdate={installUpdate}
           />
+        )}
+
+        {libraryOpen && (
+          <ProfileLibrary manager={profile} applications={applications.items} refreshApplications={applications.refresh}
+            onLinkApplication={(item, documentId) => applications.update(item, { ...item, documentId })}
+            onOpenApplication={(item) => { setSelectedApplicationId(item.id); goToRightTab("applications"); }}
+            onOpenDocument={async (id) => {
+              const linked = applications.items.filter((item) => item.documentId === id);
+              if (linked.length === 1) return openApplicationDocument(linked[0], "cv");
+              if (await profile.openLinkedDocument(id) === false) return false;
+              setWorkingApplicationId(null);
+              showLibraryDocument();
+              return true;
+            }}
+            onDocumentReady={showLibraryDocument} onClose={closeLibrary} onImport={() => openImport()} />
         )}
 
         {fileDragOver && !importOpen && (

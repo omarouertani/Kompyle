@@ -35,7 +35,6 @@ export type ApiErrorCode =
   | AIFailureCode
   | "ai_failed"
   | "invalid_output"
-  | "not_a_cv"
   // Rendering (export)
   | "render_failed";
 
@@ -86,7 +85,6 @@ const KNOWN_CODES: ReadonlySet<string> = new Set<string>([
   "internal",
   "ai_failed",
   "invalid_output",
-  "not_a_cv",
   "render_failed",
 ]);
 
@@ -165,7 +163,7 @@ export class ApiError extends Error {
 
   /** Worth retrying as is (possibly after `retryAfterSeconds`). */
   get retryable(): boolean {
-    return !["missing_key", "auth", "quota", "model_unavailable", "invalid_request", "too_large", "too_short", "not_a_cv", "not_found", "cancelled"].includes(this.code);
+    return !["missing_key", "auth", "quota", "model_unavailable", "invalid_request", "too_large", "too_short", "not_found", "cancelled"].includes(this.code);
   }
 }
 

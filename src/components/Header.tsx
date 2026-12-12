@@ -29,19 +29,25 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { SHORTCUTS, shortcutKeys } from "@/lib/shortcuts";
+import { useShortcutPlatform } from "@/lib/shortcuts";
+import { shortcutAria, shortcutKeys } from "@/lib/shortcut-bindings";
 import { cn } from "@/lib/utils";
-import type { SettingsProfile } from "@/components/settings/SettingsDialog";
 import type { SaveStatus } from "@/hooks/use-profile-manager";
+import type { CVLang } from "@/types/cv";
 
 export type DocumentView = "cv" | "letter" | "ats" | "applications";
 
 interface HeaderProps {
-  profiles: SettingsProfile[];
+  profiles: { slug: string; name: string; archived?: boolean }[];
   selectedSlug: string;
+  documentTitle?: string;
+  documentSaved?: boolean;
   profilesLoading: boolean;
   onSelectProfile: (slug: string) => void;
   onManageProfiles: () => void;
+  documentLanguages: CVLang[];
+  currentDocumentLanguage: CVLang;
+  onDocumentLanguageChange: (language: CVLang) => void;
   onImport: () => void;
   onOpenSettings: () => void;
   saveStatus: SaveStatus;
@@ -49,7 +55,7 @@ interface HeaderProps {
   onSave: () => void;
   /** Why the last save failed (localized), shown with the Retry save action. */
   saveErrorText?: string | null;
-  /** Switching language reloads the profile: pending edits are saved first. */
+  /** The application locale can change independently of the document. */
   onSwitchLanguage?: (locale: string) => void;
   /** Document view shown in the workspace (CV, letter, ATS). */
   view: DocumentView;
@@ -63,7 +69,6 @@ interface HeaderProps {
   onOpenUpdates?: () => void;
 }
 
-const toggleShortcut = SHORTCUTS.find((s) => s.id === "togglePanel")!;
 
 /**
  * The window's title bar (desktop app) and the app header (browser). Grouped
@@ -75,9 +80,14 @@ const toggleShortcut = SHORTCUTS.find((s) => s.id === "togglePanel")!;
 export default function Header({
   profiles,
   selectedSlug,
+  documentTitle,
+  documentSaved = false,
   profilesLoading,
   onSelectProfile,
   onManageProfiles,
+  documentLanguages,
+  currentDocumentLanguage,
+  onDocumentLanguageChange,
   onImport,
   onOpenSettings,
   saveStatus,
@@ -97,12 +107,15 @@ export default function Header({
   const inAppUpdates = !!useDesktop()?.updates;
   const t = useTranslations("Header");
   const tp = useTranslations("Profiles");
+  const tl = useTranslations("ProfileLibrary");
   const tt = useTranslations("Tour");
   const tw = useTranslations("Workspace");
   const locale = useLocale();
   const nextLocale = locale === "fr" ? "en" : "fr";
   const active = profiles.find((p) => p.slug === selectedSlug);
-  const assistantKeys = shortcutKeys(toggleShortcut).join("+");
+  const title = documentTitle || active?.name || t("sample_cv");
+  const platform = useShortcutPlatform();
+  const assistantKeys = shortcutKeys("togglePanel", platform).join("+");
 
   const tabClass = cn(
     "h-7 gap-1.5 rounded-md px-2.5 text-xs font-medium text-muted-foreground after:hidden sm:px-3 sm:text-xs",
@@ -126,32 +139,44 @@ export default function Header({
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
-                  <Button variant="ghost" size="sm" className="h-7 min-w-0 max-w-60 gap-1.5 px-2 font-semibold" title={t("cv_switcher")} aria-label={`${t("cv_switcher")}: ${active?.name ?? t("sample_cv")}`}>
-                    <span className="truncate">{active?.name ?? t("sample_cv")}</span>
+                  <Button variant="ghost" size="sm" className="h-8 min-w-0 max-w-72 gap-1.5 px-2 font-semibold" title={title} aria-label={`${t("cv_switcher")}: ${title}`}>
+                    <span className="truncate">{title}</span>
                     <ChevronDown className="size-3.5 shrink-0 opacity-60" />
                   </Button>
                 }
               />
               <DropdownMenuContent align="start" className="w-56">
-                {profiles.map((p) => (
+                {profiles.filter((p) => !p.archived || p.slug === selectedSlug).map((p) => (
                   <DropdownMenuItem key={p.slug} onClick={() => onSelectProfile(p.slug)}>
                     <span className="min-w-0 flex-1 truncate">{p.name}</span>
                     {p.slug === selectedSlug && <Check className="text-foreground!" />}
                   </DropdownMenuItem>
                 ))}
                 {profiles.length > 0 && <DropdownMenuSeparator />}
+                {documentLanguages.map((language) => (
+                  <DropdownMenuItem key={language} onClick={() => onDocumentLanguageChange(language)}>
+                    <FileText />
+                    <span className="flex-1">{tl("base_language", { language: tl(language) })}</span>
+                    {currentDocumentLanguage === language && <span className="text-xs text-muted-foreground">{language.toUpperCase()}</span>}
+                  </DropdownMenuItem>
+                ))}
+                {documentLanguages.length > 0 && <DropdownMenuSeparator />}
                 <DropdownMenuItem onClick={onImport}>
                   <FileUp />
                   {t("import_cv")}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={onManageProfiles}>
                   <UsersRound />
-                  {t("manage_profiles")}
+                  {tl("title")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           )}
         </span>
+        <Button variant="ghost" size="icon-sm" className="hidden shrink-0 md:inline-flex"
+          onClick={onManageProfiles} aria-label={tl("title")} title={tl("title")}>
+          <UsersRound />
+        </Button>
 
         {/* Save state: quiet text, a button only when there is something to save.
             A failed save stays visible (document-level) with its Retry action. */}
@@ -173,15 +198,15 @@ export default function Header({
               </Button>
             </>
           ) : hasUnsavedChanges ? (
-            <Button variant="ghost" size="xs" className="h-6 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground" onClick={onSave} title={t("save_hint")}>
+            <Button variant="ghost" size="xs" className="h-6 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground" onClick={onSave} aria-keyshortcuts={shortcutAria("save", platform)} title={t("save_hint", { shortcut: shortcutKeys("save", platform).join("+") })}>
               <Save size={12} />
               <span className="max-lg:sr-only">{tp("save")}</span>
             </Button>
           ) : (
-            saveStatus === "saved" && (
-              <span className="flex items-center gap-1 px-1.5 text-muted-foreground" aria-hidden>
-                <Check size={13} className="text-primary" />
-                <span className="max-lg:sr-only">{tp("saved")}</span>
+            (documentSaved || saveStatus === "saved") && (
+              <span className="flex items-center gap-1 px-1 text-muted-foreground" title={tp("saved")}>
+                <Check size={13} className="text-success" aria-hidden />
+                <span className="sr-only">{tp("saved")}</span>
               </span>
             )
           )}
@@ -191,19 +216,19 @@ export default function Header({
       {/* Where you are: the three document views */}
       <Tabs value={viewCovered ? "" : view} onValueChange={(v) => onViewChange(v as DocumentView)}>
         <TabsList data-tour="doc-tabs" aria-label={tw("views_label")} className="h-8 gap-0.5 rounded-lg p-0.5">
-          <TabsTrigger title={tw("view_cv")} value="cv" className={tabClass}>
+          <TabsTrigger title={tw("view_cv")} value="cv" id="workspace-tab-cv" aria-controls="workspace-panel-cv" className={tabClass}>
             <FileText size={14} />
             <span className="max-lg:sr-only">{tw("view_cv")}</span>
           </TabsTrigger>
-          <TabsTrigger title={tw("view_letter")} value="letter" data-tour="letter-tab" className={tabClass}>
+          <TabsTrigger title={tw("view_letter")} value="letter" id="workspace-tab-letter" aria-controls="workspace-panel-letter" data-tour="letter-tab" className={tabClass}>
             <Mail size={14} />
             <span className="max-lg:sr-only">{tw("view_letter")}</span>
           </TabsTrigger>
-          <TabsTrigger title={tw("view_ats")} value="ats" data-tour="ats-tab" className={tabClass}>
+          <TabsTrigger title={tw("view_ats")} value="ats" id="workspace-tab-ats" aria-controls="workspace-panel-ats" data-tour="ats-tab" className={tabClass}>
             <ShieldCheck size={14} />
             <span className="max-lg:sr-only">{tw("view_ats")}</span>
           </TabsTrigger>
-          <TabsTrigger title={tw("view_applications")} value="applications" data-tour="applications" className={tabClass}>
+          <TabsTrigger title={tw("view_applications")} value="applications" id="workspace-tab-applications" aria-controls="workspace-panel-applications" data-tour="applications" className={tabClass}>
             <Briefcase size={15} />
             <span className="max-lg:sr-only">{tw("view_applications")}</span>
           </TabsTrigger>
@@ -220,7 +245,7 @@ export default function Header({
           onClick={onToggleAssistant}
           aria-pressed={assistantOpen}
           aria-controls="assistant-dock"
-          aria-keyshortcuts={assistantKeys.replace("Ctrl", "Control")}
+          aria-keyshortcuts={shortcutAria("togglePanel", platform)}
           data-tour="assistant-toggle"
           title={`${assistantOpen ? tw("assistant_hide") : tw("assistant_show")} (${assistantKeys})`}
           className={cn("h-7 gap-1.5 px-2 text-xs font-medium", assistantOpen ? "bg-selected text-foreground" : "text-muted-foreground")}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import type { CVData } from "@/types/cv";
 import {
@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Download } from "@/components/icons";
 import { buildExportModel, type ExportOmission } from "@/lib/cv-export-model";
 import { cvToPlainText, cvToTextParts } from "@/lib/cv-text";
-import { cn } from "@/lib/utils";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 
 export type TextExportFormat = "docx" | "txt";
 
@@ -56,39 +56,9 @@ export function ExportPreviewDialog({ open, onOpenChange, data, format, onFormat
   const plain = useMemo(() => (format === "txt" ? cvToPlainText(data) : ""), [data, format]);
   const omitted = useMemo(() => groupOmissions(model.omitted), [model]);
 
-  const tabs: Array<{ id: TextExportFormat; label: string }> = [
-    { id: "docx", label: t("tab_docx") },
-    { id: "txt", label: t("tab_txt") },
-  ];
-
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="max-w-2xl max-h-[90vh] grid-rows-[auto_auto_1fr_auto] overflow-hidden">
-        <AlertDialogHeader>
-          <AlertDialogTitle className="text-base">{t("title")}</AlertDialogTitle>
-          <AlertDialogDescription>{t("description")}</AlertDialogDescription>
-        </AlertDialogHeader>
-
-        <div className="flex flex-col gap-2">
-          <div role="tablist" aria-label={t("format_label")} className="inline-flex w-fit rounded-lg border border-divider p-0.5">
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={format === tab.id}
-                aria-controls="export-preview-panel"
-                onClick={() => onFormatChange(tab.id)}
-                className={cn(
-                  "h-7 rounded-md px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  format === tab.id ? "bg-selected text-foreground" : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-          {omitted.length > 0 ? (
+    <ExportPreviewFrame open={open} onOpenChange={onOpenChange} format={format} onFormatChange={onFormatChange}
+      onDownload={onDownload} busy={busy} notice={omitted.length > 0 ? (
             <div role="note" className="rounded-md border border-warning/30 bg-warning/5 px-3 py-2 text-[11px] leading-relaxed text-foreground">
               <span className="font-semibold">{t("omitted_title")}</span>{" "}
               {omitted
@@ -98,17 +68,8 @@ export function ExportPreviewDialog({ open, onOpenChange, data, format, onFormat
             </div>
           ) : (
             <p className="text-[11px] text-muted-foreground">{t("omitted_none")}</p>
-          )}
-        </div>
-
-        <div
-          id="export-preview-panel"
-          role="tabpanel"
-          tabIndex={0}
-          aria-label={tabs.find((x) => x.id === format)?.label}
-          className="min-h-0 overflow-auto rounded-md border border-divider bg-white text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {format === "txt" ? (
+          )}>
+{format === "txt" ? (
             <pre className="whitespace-pre-wrap break-words p-4 font-mono text-[11px] leading-relaxed">{plain}</pre>
           ) : (
             <div className="space-y-3 p-5 font-serif text-[12px] leading-snug">
@@ -128,8 +89,32 @@ export function ExportPreviewDialog({ open, onOpenChange, data, format, onFormat
               )}
             </div>
           )}
-        </div>
+    </ExportPreviewFrame>
+  );
+}
 
+export function ExportPreviewFrame({ open, onOpenChange, format, onFormatChange, onDownload, busy, description, notice, children }:
+  Pick<ExportPreviewDialogProps, "open" | "onOpenChange" | "format" | "onFormatChange" | "onDownload" | "busy"> & {
+    description?: string; notice?: ReactNode; children: ReactNode;
+}) {
+  const t = useTranslations("ExportPreview");
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent className="max-h-[90dvh] max-w-2xl grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-hidden">
+        <AlertDialogHeader>
+          <AlertDialogTitle className="text-base">{t("title")}</AlertDialogTitle>
+          <AlertDialogDescription>{description ?? t("description")}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <div className="flex flex-col items-start gap-2">
+          <SegmentedControl value={format} onChange={onFormatChange} aria-label={t("format_label")} options={[
+            { value: "docx", label: t("tab_docx") }, { value: "txt", label: t("tab_txt") },
+          ]} />
+          {notice}
+        </div>
+        <div tabIndex={0} role="region" aria-label={format === "docx" ? t("tab_docx") : t("tab_txt")}
+          className="min-h-0 overflow-auto rounded-md border border-divider bg-white text-zinc-900 focus-visible:outline-focus">
+          {children}
+        </div>
         <AlertDialogFooter>
           <AlertDialogCancel>{t("close")}</AlertDialogCancel>
           <Button className="h-8 px-3 text-xs" disabled={busy} onClick={() => onDownload(format)}>

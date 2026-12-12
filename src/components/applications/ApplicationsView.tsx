@@ -7,6 +7,8 @@ import { Briefcase, CalendarDays, Download, FileText, Mail, Plus, ScanText } fro
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { PaneDivider, usePaneSize } from "@/components/ui/pane-divider";
+import { moveListFocus } from "@/components/ui/roving-list";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Spinner } from "@/components/ui/motion";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -62,6 +64,10 @@ export function ApplicationsView({
   documentRevisions, onOpenDocument, recentExports,
 }: Props) {
   const t = useTranslations("Applications");
+  const tw = useTranslations("Workspace");
+  const list = useRef<HTMLUListElement>(null);
+  const details = useRef<HTMLDivElement>(null);
+  const listPane = usePaneSize("kompyle_applications_list_width", 332, 253, 460);
   const describe = useErrorText();
   const format = useFormatter();
   const [load, setLoad] = useState<"loading" | "ready" | "error">("loading");
@@ -108,9 +114,18 @@ export function ApplicationsView({
     }
   };
 
+  const focusableRow = visible.find((row) => row.id === selectedId)?.id ?? visible[0]?.id;
+  const returnToList = () => {
+    onSelect(null);
+    requestAnimationFrame(() => {
+      const rows = list.current?.querySelectorAll<HTMLButtonElement>("[data-list-row]");
+      ([...(rows ?? [])].find((row) => row.dataset.listRow === selectedId) ?? rows?.[0])?.focus();
+    });
+  };
+
   return (
     <div className="@container flex min-h-0 flex-1 justify-center overflow-y-auto bg-workspace p-3 @3xl:p-6">
-      <div className="flex w-full max-w-[1180px] flex-col self-start overflow-hidden rounded-lg border border-divider bg-elevated">
+      <div className="flex min-h-0 w-full max-w-[1180px] flex-col overflow-hidden rounded-lg border border-divider bg-elevated">
         <header className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-divider bg-chrome px-4 py-2">
           <h1 className="flex items-center gap-2 text-sm font-semibold"><Briefcase size={16} />{t("title_view")}</h1>
           <Button size="sm" onClick={() => { setError(""); onDraft({ fields: newApplication("", currentDocumentId), audit: null, id: uuidv4() }); }}>
@@ -118,9 +133,9 @@ export function ApplicationsView({
           </Button>
         </header>
         {error && !draft && <Alert variant="destructive" className="m-3 w-auto"><AlertDescription>{error}</AlertDescription></Alert>}
-        <div className="grid min-w-0 @3xl:grid-cols-[minmax(250px,1fr)_minmax(0,2fr)]">
-          <section aria-label={t("title_view")} className={cn(
-            "min-w-0 border-divider bg-panel @3xl:border-r",
+        <div className="workspace-list-split grid min-h-0 min-w-0 flex-1" style={{ "--list-width": `${listPane.size}px` } as React.CSSProperties}>
+          <section id="applications-list" aria-label={t("title_view")} className={cn(
+            "min-h-0 min-w-0 overflow-y-auto bg-panel",
             selected && "@max-3xl:hidden",
           )}>
             <div className="flex flex-col gap-3 border-b border-divider p-4">
@@ -140,10 +155,16 @@ export function ApplicationsView({
             {load === "ready" && !visible.length && <p className="p-4 text-sm text-muted-foreground">
               {t(store.items.length ? "no_results" : "empty")}
             </p>}
-            <ul className="divide-y divide-divider">
+            <ul ref={list} onKeyDown={moveListFocus} className="divide-y divide-divider">
               {visible.map((item) => (
                 <li key={item.id}>
-                  <button type="button" aria-current={item.id === selectedId || undefined} onClick={() => onSelect(item.id)}
+                  <button type="button" data-list-row={item.id} aria-current={item.id === selectedId || undefined}
+                    tabIndex={item.id === focusableRow ? 0 : -1}
+                    onClick={(event) => {
+                      const narrow = (event.currentTarget.closest(".workspace-list-split")?.clientWidth ?? 0) < 768;
+                      onSelect(item.id);
+                      if (narrow) requestAnimationFrame(() => details.current?.focus());
+                    }}
                     className={cn("flex w-full flex-col gap-1 px-4 py-3 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", item.id === selectedId && "bg-selected")}>
                     <span className="break-words text-sm font-semibold">{item.title}</span>
                     <span className="break-words text-xs text-muted-foreground">{item.company}</span>
@@ -160,11 +181,20 @@ export function ApplicationsView({
               ))}
             </ul>
           </section>
+          <PaneDivider pane={listPane} label={tw("resize_list")} controls="applications-list" fraction={0.5} className="hidden @3xl:flex" />
           {selected ? (
+            <div ref={details} tabIndex={-1} className="min-h-0 min-w-0 overflow-y-auto outline-none" onKeyDown={(event) => {
+              if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector('[role="alertdialog"]') &&
+                (event.currentTarget.parentElement?.clientWidth ?? 768) < 768) {
+                event.preventDefault();
+                returnToList();
+              }
+            }}>
             <ApplicationDetail key={selected.id} item={selected} store={store} currentDocumentId={currentDocumentId}
               currentDocumentName={currentDocumentName} documentRevision={selected.documentId ? documentRevisions[selected.documentId] : undefined}
               recentExports={recentExports.filter((entry) => entry.applicationId === selected.id)}
-              onBack={() => onSelect(null)} onOpenDocument={onOpenDocument} />
+              onBack={returnToList} onOpenDocument={onOpenDocument} />
+            </div>
           ) : <p className="hidden p-6 text-sm text-muted-foreground @3xl:block">{t("select_application")}</p>}
         </div>
       </div>

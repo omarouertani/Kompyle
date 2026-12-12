@@ -31,9 +31,9 @@ import { stripHtml } from "@/utils/strip-html";
 import { SELECTION_COLOR, selectionTint, PageDimsContext, PT_TO_PX } from "./cv-canvas-primitives";
 import { getPageDims } from "@/lib/page-size";
 import { type BlockTheme } from "./canvas/BlockContent";
-import { CanvasToolbar } from "./canvas/CanvasToolbar";
+import { CanvasStatusBar, CanvasToolbar } from "./canvas/CanvasToolbar";
 import { CanvasFormatProvider } from "./canvas/use-canvas-format";
-import { FONT_FAMILIES } from "./canvas/ThemePanel";
+import { FONT_FAMILIES, ThemePanel } from "./canvas/ThemePanel";
 import { ContextMenu } from "./canvas/ContextMenu";
 import { OverflowBanner } from "./canvas/OverflowBanner";
 import { MultiSelectToolbar } from "./canvas/MultiSelectToolbar";
@@ -337,6 +337,11 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
   const headerBlockIds = useMemo(() => getHeaderBlockIds(data, template), [data, template]);
   const layers = useLayers({ data, layout, headerBlockIds, defaultPositions, onChange, homePageOf });
   const [layersOpen, setLayersOpen] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const toggleInspector = (open: boolean) => {
+    setInspectorOpen(open);
+    requestAnimationFrame(() => canvasContainerRef.current?.querySelector<HTMLElement>(open ? "#canvas-theme-inspector h2" : "[data-toggle-inspector]")?.focus());
+  };
 
   // ── Panneau « Sections » : ordre des sections sur la page, par colonne ──────
   const hasSidebarColumn = !isCanadianTemplate(template);
@@ -589,14 +594,11 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
         canRedo={canRedo}
         onUndo={undo}
         onRedo={redo}
-        activePageIndex={activePageIndex}
-        zoom={zoom}
+        inspectorOpen={inspectorOpen}
+        onToggleInspector={() => toggleInspector(!inspectorOpen)}
         theme={theme}
         onThemeChange={updateTheme}
-        onSelectPage={setActivePageIndex}
         onAddPage={addPage}
-        onZoomChange={setZoom}
-        onZoomFit={fitToScreen}
         onRealign={realign}
         onReflow={realignPreservingAfterRender}
         selectedIds={selectedIds}
@@ -655,6 +657,7 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
         onScaleText={scaleSelectedText}
       />
 
+      <div className="flex min-h-0 flex-1">
       <div
         ref={scrollContainerRef}
         data-gesture={resizeCursor || isDragging || marqueeRect || isSpaceHeld || isPanningActive ? true : undefined}
@@ -700,6 +703,17 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
         ))}
       </div>
 
+      {inspectorOpen && <ThemePanel theme={theme} onThemeChange={updateTheme} data={data} onDataChange={onChange}
+        onClose={() => toggleInspector(false)} />}
+      </div>
+      <CanvasStatusBar page={activePageIndex} pageCount={layout.pages.length} zoom={zoom} onZoom={setZoom} onFit={fitToScreen}
+        onPage={(index) => {
+          setActivePageIndex(index);
+          const scroll = scrollContainerRef.current;
+          const target = scroll?.querySelector("#cv-page-" + index);
+          if (scroll && target) scroll.scrollTop += target.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 20;
+        }} />
+
       {/* Info-bar de sélection : nom + X/Y/W/H du bloc sélectionné */}
       {selectedIds.length === 1 && !isDragging && !isResizing && (() => {
         const id = selectedIds[0];
@@ -708,7 +722,7 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
         const h = pos.h ?? Math.round(measureHeightPt(id) ?? 0);
         const w = pos.w ?? 150;
         return (
-          <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2.5 px-2.5 py-1 rounded-md bg-background/95 border border-border/80 shadow-md text-[10px] font-mono text-muted-foreground pointer-events-none">
+          <div className="absolute bottom-11 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2.5 px-2.5 py-1 rounded-md bg-background/95 border border-border/80 shadow-md text-[10px] font-mono text-muted-foreground pointer-events-none">
             <span className="font-sans font-semibold text-foreground max-w-36 truncate">{blockLabel(id)}</span>
             {pos.locked && <Lock size={9} className="text-foreground" />}
             <span>X {Math.round(pos.x)}</span>

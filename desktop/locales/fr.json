@@ -1,5 +1,24 @@
 {
   "shell": {
+    "menu": {
+      "file": "Fichier",
+      "edit": "Édition",
+      "view": "Affichage",
+      "window": "Fenêtre",
+      "help": "Aide",
+      "import": "Importer un CV…",
+      "library": "Bibliothèque de CV",
+      "save": "Enregistrer",
+      "export": "Exporter…",
+      "settings": "Réglages…",
+      "viewCV": "Afficher le CV",
+      "viewLetter": "Afficher la lettre",
+      "viewATS": "Afficher l’analyse ATS",
+      "viewApplications": "Afficher les candidatures",
+      "togglePanel": "Afficher ou masquer l’Assistant",
+      "cyclePanes": "Passer au panneau suivant",
+      "tour": "Visite rapide"
+    },
     "failedTitle": "Kompyle n'a pas pu démarrer",
     "failedBody": "Le serveur interne ne répond pas. Détails dans le journal :",
     "cut": "Couper",

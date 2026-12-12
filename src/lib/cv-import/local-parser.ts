@@ -2,7 +2,7 @@ import { detectJobLanguage, languageScores } from "@/lib/detect-language";
 import { cvDocText } from "@/lib/cv-i18n";
 import type { CVLang } from "@/types/cv";
 import { importedCvSchema, importWarnings, isEmptyImport, normalizeImportedCV, type ImportedCV, type ImportedCVRaw, type ImportWarning } from "./schema";
-import { completeFromSource, EDUCATION_DETAIL, measureCoverage, mentionsSpokenLanguage, needsCoverageRetry, recoverContacts } from "./postprocess";
+import { completeFromSource, EDUCATION_DETAIL, measureCoverage, mentionsSpokenLanguage, hasPartialCoverage, recoverContacts } from "./postprocess";
 import { readFormCv } from "./form-cv";
 import { templateLineFlags } from "./placeholders";
 
@@ -1220,7 +1220,8 @@ export function parseCvTextLocally(source: string): LocalParseResult {
   // aucune coordonnée et aucune entrée. Ce n'est pas un CV : résultat vide,
   // signalé « pas un CV ». Un CV junior sans expérience garde ses rubriques
   // (formation, compétences) ou ses coordonnées et reste accepté.
-  const cvSections = sections.some((s) => s.kind !== "custom" && !s.inline);
+  const cvSections = sections.some((s) => !s.inline && (s.kind !== "custom" ||
+    /^(benevolat|volontariat|engagement associatif|vie associative|volunteering|volunteer experience|volunteer work)$/.test(headingKey(s.title))));
   const reachable = !!(cv.personalInfo.email || cv.personalInfo.phone || cv.personalInfo.linkedin);
   const entries = cv.experiences.length + cv.education.length + cv.skills.length + cv.projects.length;
   if (!cvSections && !reachable && !entries) {
@@ -1236,6 +1237,6 @@ export function parseCvTextLocally(source: string): LocalParseResult {
   }
 
   const warnings = importWarnings(cv);
-  if (needsCoverageRetry(measureCoverage(text, cv))) warnings.push("partial");
+  if (hasPartialCoverage(measureCoverage(text, cv))) warnings.push("partial");
   return { cv, warnings };
 }

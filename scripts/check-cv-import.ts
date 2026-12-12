@@ -22,7 +22,7 @@ import { Document as DocxDocument, ExternalHyperlink, Packer, Paragraph, TextRun
 import { readPdfLayout } from "../src/lib/cv-import/pdf-layout";
 import { appendLinks } from "../src/lib/cv-import/limits";
 import { extractDocxLinks, extractDocxText } from "../src/lib/cv-import/docx-text";
-import { completeFromSource, measureCoverage, needsCoverageRetry, promoteCustomSections, recoverContacts, sourceLanguages } from "../src/lib/cv-import/postprocess";
+import { completeFromSource, measureCoverage, hasPartialCoverage, recoverContacts, sourceLanguages } from "../src/lib/cv-import/postprocess";
 import { importedCvSchema, normalizeImportedCV, type ImportedCV } from "../src/lib/cv-import/schema";
 import { checkLocalImport } from "./check-cv-import-local";
 
@@ -177,20 +177,14 @@ async function main() {
   assert.deepEqual(recovered.sort(), ["email", "linkedin", "phone", "portfolio"]);
   console.log("✓ coordonnées oubliées récupérées (e-mail, téléphone, LinkedIn, GitHub) — pas la période 2019 – 2021");
 
-  const promoted = promoteCustomSections(rec);
-  assert.deepEqual(promoted.spokenLanguages, ["Français (natif)", "Anglais (C1)"]);
-  assert.equal(promoted.personalInfo.interests, "Escalade · Photographie");
-  assert.deepEqual(promoted.customSections!.map((c) => c.title), ["Bénévolat"]);
-  console.log("✓ sections libres « Langues » et « Centres d'intérêt » rangées dans les sections du modèle");
-
-  const cov = measureCoverage(source, promoted);
+  const cov = measureCoverage(source, rec);
   assert.ok(cov.missingLines.some((l) => l.includes("Encadré une équipe")), "ligne oubliée détectée");
-  assert.ok(needsCoverageRetry(cov), "relance ciblée déclenchée");
-  const complete = { ...promoted, experiences: [{ ...promoted.experiences[0], bullets: EXP }], customSections: [{ id: "c3", title: "Bénévolat", content: "Mentore bénévole pour une association de reconversion numérique" }] };
-  assert.ok(!needsCoverageRetry(measureCoverage(source, complete)), "pas de relance quand tout est repris");
-  console.log(`✓ couverture : ${Math.round(cov.ratio * 100)} % → lignes manquantes détectées, relance déclenchée`);
+  assert.ok(hasPartialCoverage(cov), "avertissement de couverture partielle");
+  const complete = { ...rec, experiences: [{ ...rec.experiences[0], bullets: EXP }], customSections: [{ id: "c3", title: "Bénévolat", content: "Mentore bénévole pour une association de reconversion numérique" }] };
+  assert.ok(!hasPartialCoverage(measureCoverage(source, complete)), "pas d’avertissement quand tout est repris");
+  console.log(`✓ couverture : ${Math.round(cov.ratio * 100)} % → lignes manquantes signalées`);
 
-  // 5. Langues / certifications / intérêts oubliés par l'IA, relus dans le texte source
+  // 5. Langues / certifications / intérêts relus dans le texte source
   //    (colonne latérale lue après la colonne principale, comme pdf-layout la produit).
   const sideSource = [
     "Jane Doe",
@@ -233,7 +227,7 @@ async function main() {
   const fixed = completeFromSource(inSkills, "").cv;
   assert.deepEqual(fixed.spokenLanguages, ["Arabe (natif)", "Français (courant)", "Anglais (professionnel)"]);
   assert.deepEqual(fixed.skills.map((g) => g.category), ["IA générative & agents", "Programming languages"], "« Programming languages » reste une compétence");
-  console.log("✓ groupe « Langues » rangé par l'IA dans les compétences → section Langues");
+  console.log("✓ groupe « Langues » classé dans les compétences → section Langues");
 
   // 5 ter. Mises en page réelles du texte source.
   const layouts: [string, string][] = [

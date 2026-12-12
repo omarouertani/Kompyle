@@ -2,8 +2,8 @@
 
 import React, { useState, useMemo, useCallback, useSyncExternalStore } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Eye, PenLine } from "@/components/icons";
-import { SegmentedControl } from "@/components/ui/segmented-control";
+import { ExportPreviewFrame, type TextExportFormat } from "./ExportPreviewDialog";
+import { DocumentCommandBar, DocumentModeControl } from "./DocumentCommandBar";
 import { PDFViewer, pdf } from "@react-pdf/renderer";
 import CoverLetterTemplate, { type CoverLetterLabels } from "./CoverLetterTemplate";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -44,12 +44,14 @@ export default function CoverLetterPreview({
 }: CoverLetterPreviewProps) {
   const t = useTranslations("LetterPreview");
   const locale = useLocale();
+  const tExport = useTranslations("ExportPreview");
   const pagesText = useTranslations("CVPreview");
   const [pending, setPending] = useState<{ blob: Blob; filename: string; pages: number; onExport?: (file: File) => void } | null>(null);
 
   const [mode, setMode] = useState<"editor" | "pdf">(onChange ? "editor" : "pdf");
   const [isDownloading, setIsDownloading] = useState(false);
   const [isDownloadingDocx, setIsDownloadingDocx] = useState(false);
+  const [textPreview, setTextPreview] = useState<TextExportFormat | null>(null);
   const [exportError, setExportError] = useState<ExportFailure | null>(null);
   // true côté client uniquement (les viewers PDF ne supportent pas le SSR)
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
@@ -124,7 +126,17 @@ export default function CoverLetterPreview({
   }, [data, personalInfo, labels, fileBase, onExport]);
 
   return (
-    <div className="flex flex-col flex-1 h-full w-full">
+    <div className="flex min-h-0 flex-col flex-1 h-full w-full">
+      {textPreview && (
+        <ExportPreviewFrame open onOpenChange={(open) => { if (!open) setTextPreview(null); }}
+          format={textPreview} onFormatChange={setTextPreview} busy={isDownloadingDocx} description={tExport("letter_description")}
+          onDownload={(format) => { if (format === "docx") void handleDownloadDocx(); else handleDownloadText(); }}>
+          <pre className={"whitespace-pre-wrap break-words p-5 text-sm leading-relaxed " + (textPreview === "docx" ? "font-serif" : "font-mono")}>
+            {letterToPlainText(letterContent(data, personalInfo, labels))}
+          </pre>
+        </ExportPreviewFrame>
+      )}
+
       <ConfirmDialog
         open={!!pending}
         onOpenChange={open => { if (!open) { setPending(null); setMode("editor"); } }}
@@ -135,18 +147,10 @@ export default function CoverLetterPreview({
         onConfirm={() => { if (pending) downloadFile(pending.blob, pending.filename, pending.onExport); }}
       />
       {/* Document command row: mode, operation status, export. */}
-      <div className="@container shrink-0 border-b border-divider bg-chrome">
-        <div className="flex h-11 min-w-0 items-center gap-2 px-3">
+      <DocumentCommandBar label={t("mode_label")}>
           {onChange && (
-            <SegmentedControl
-              value={mode}
-              onChange={setMode}
-              aria-label={t("mode_label")}
-              options={[
-                { value: "editor", label: <span className="@max-3xl:sr-only">{t("mode_editor")}</span>, icon: <PenLine size={13} />, title: t("mode_editor") },
-                { value: "pdf", label: <span className="@max-3xl:sr-only">{t("mode_pdf")}</span>, icon: <Eye size={13} />, title: t("mode_pdf") },
-              ]}
-            />
+            <DocumentModeControl value={mode} onChange={setMode} label={t("mode_label")}
+              editor={{ value: "editor", label: t("mode_editor") }} preview={{ value: "pdf", label: t("mode_pdf") }} />
           )}
           {exportError && (
             <ExportErrorNotice
@@ -164,11 +168,11 @@ export default function CoverLetterPreview({
                 { id: "pdf", label: "PDF", description: t("format_pdf_desc"), onSelect: handleDownload, busy: isDownloading },
                 { id: "docx", label: "DOCX", description: t("format_docx_desc"), onSelect: handleDownloadDocx, busy: isDownloadingDocx },
                 { id: "txt", label: "TXT", description: t("format_txt_desc"), onSelect: handleDownloadText },
+                { id: "preview", label: pagesText("format_preview_badge"), description: pagesText("format_preview_desc"), onSelect: () => setTextPreview("docx") },
               ]}
             />
           </span>
-        </div>
-      </div>
+      </DocumentCommandBar>
 
       {/* Operation status: a strip under the command row while it has something to say */}
       {statusSlot}
