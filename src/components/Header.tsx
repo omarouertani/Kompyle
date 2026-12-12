@@ -50,6 +50,7 @@ interface HeaderProps {
   documentLanguages: CVLang[];
   currentDocumentLanguage: CVLang;
   onDocumentLanguageChange: (language: CVLang) => void;
+  alerts: React.ReactNode;
   commandsDisabled: boolean;
   onCommands: () => void;
   onImport: () => void;
@@ -92,6 +93,7 @@ export default function Header({
   documentLanguages,
   currentDocumentLanguage,
   onDocumentLanguageChange,
+  alerts,
   commandsDisabled,
   onCommands,
   onImport,
@@ -251,6 +253,7 @@ export default function Header({
       {/* App commands */}
       <div className="flex min-w-0 items-center justify-end gap-0.5 pr-1.5">
         {!inAppUpdates && <UpdateNotice />}
+        {alerts}
         <Button variant="ghost" size="icon" className="size-7 text-muted-foreground max-sm:absolute max-sm:top-1.5 max-sm:right-2"
           aria-label={ts("commands")} aria-haspopup="dialog" data-tour="commands" disabled={commandsDisabled} onClick={onCommands}
           aria-keyshortcuts={shortcutAria("commands", platform)} title={ts("commands") + " (" + commandKeys + ")"}>

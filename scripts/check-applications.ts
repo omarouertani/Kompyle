@@ -3,6 +3,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { randomUUID } from "node:crypto";
 import { applicationCvRevision, newApplication, type Application, type Submission } from "../src/lib/applications";
 import type { Db } from "../src/lib/db";
+import { eventsFor, monthGrid, reminders, shiftDate, trackingStats } from "../src/lib/application-tracking";
 import { mockCV } from "../src/lib/mock-cv";
 
 const base = "http://localhost/api/applications";
@@ -86,6 +87,29 @@ async function main() {
     const [edited] = await list();
     assert.equal(edited.stage, "interview");
     assert.equal(edited.audit, null);
+    assert.deepEqual(edited.history.map(event => event.stage), ["preparing", "sent", "interview"]);
+    const due = { ...edited, followUp: "2026-12-07", interview: "2026-12-08T10:30" };
+    const closed = { ...due, id: randomUUID(), stage: "accepted" as const };
+    assert.deepEqual(eventsFor([due, closed]).map(e => e.kind), ["followUp", "interview"]);
+    const alerts = (time: string) => reminders([due, closed], new Date(time));
+    assert.equal(alerts("2026-12-06T08:00").length, 0);
+    assert.equal(alerts("2026-12-07T08:00").length, 1);
+    assert.notEqual(alerts("2026-12-07T08:00")[0].key, alerts("2026-12-08T08:00")[0].key);
+    assert.equal(alerts("2026-12-08T10:14")[1].key.endsWith("/today"), true);
+    assert.equal(alerts("2026-12-08T10:15")[1].key.endsWith("/soon"), true);
+    assert.equal(alerts("2026-12-08T10:35").length, 1);
+    assert.equal(reminders([{ ...due, followUp: "", interview: "2026-12-09T00:05" }], new Date("2026-12-08T23:52")).length, 1);
+    const grid = monthGrid("2024-02-29");
+    assert.equal(grid.length, 42);
+    assert.equal(grid[0], "2024-01-29");
+    assert.equal(grid[31], "2024-02-29");
+    assert.equal(shiftDate("2026-12-31", 1), "2027-01-01");
+    const stats = trackingStats([{ ...due, history: [...due.history, ...due.history], createdAt: "2026-11-12T10:00:00Z" },
+      { ...closed, createdAt: "2026-12-10T12:00:00Z" }], "2026-12-12");
+    assert.equal(stats.interviewed, 2);
+    assert.equal(stats.active, 1);
+    assert.equal(stats.offers, 1);
+    assert.deepEqual(stats.months.map(month => month.count), [0, 0, 0, 0, 1, 1]);
     assert.deepEqual(new Uint8Array(await (await download.GET(new Request(base), fileContext)).arrayBuffer()), original);
     assert.equal((await application.DELETE(new Request(base, { method: "DELETE" }), context)).status, 204);
     assert.deepEqual(await list(), []);

@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { localCalendarDate } from "@/lib/calendar-date";
 import { agenda, matchesFilter, type ApplicationFilter, type WorkspaceDocument } from "@/lib/workspace";
+import type { ApplicationView } from "@/components/applications/ApplicationsView";
 import type { useApplications } from "@/hooks/use-applications";
 import type { DocumentView } from "@/components/Header";
 import { useShortcutPlatform } from "@/lib/shortcuts";
@@ -20,7 +21,7 @@ export interface WorkspaceActions {
   create: () => void;
   importCV: () => void;
   newApplication: () => void;
-  applications: (filter: ApplicationFilter, id?: string) => void;
+  applications: (filter: ApplicationFilter, id?: string, view?: ApplicationView) => void;
   open: (document: WorkspaceDocument) => void;
   commands: () => void;
   settings: () => void;

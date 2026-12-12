@@ -57,7 +57,8 @@ import { ErrorDetails } from "@/components/ui/error-details";
 import { fetchJson, toApiError, ApiError } from "@/lib/api-error";
 import { v4 as uuidv4 } from "uuid";
 import { useApplications } from "@/hooks/use-applications";
-import { ApplicationsView, type NewApplicationDraft } from "@/components/applications/ApplicationsView";
+import { ApplicationAlerts } from "@/components/applications/ApplicationAlerts";
+import { ApplicationsView, type ApplicationView, type NewApplicationDraft } from "@/components/applications/ApplicationsView";
 import { applicationCvRevision, applicationFileType, MAX_APPLICATION_FILE_BYTES, newApplication,
   type Application, type ApplicationAudit, type RecentApplicationExport } from "@/lib/applications";
 
@@ -172,7 +173,7 @@ export default function AdaptPage() {
   const [commandsOpen, setCommandsOpen] = useState(false);
   const [createOnOpen, setCreateOnOpen] = useState(false);
   const [tourActive, setTourActive] = useState(false);
-  const [applicationList, setApplicationList] = useState<{ filter: ApplicationFilter; key: number }>({ filter: "all", key: 0 });
+  const [applicationList, setApplicationList] = useState<{ filter: ApplicationFilter; view?: ApplicationView; key: number }>({ filter: "all", key: 0 });
   const onHome = activeRightTab === "home";
   const documentView = !onHome && activeRightTab !== "applications";
   const applications = useApplications(!documentView || commandsOpen);
@@ -849,8 +850,8 @@ export default function AdaptPage() {
       setApplicationDraft({ id: uuidv4(), fields: newApplication("", applicationDocumentId), audit: null });
       goToRightTab("applications");
     },
-    applications: (filter, id) => {
-      setApplicationList((old) => ({ filter, key: old.key + 1 }));
+    applications: (filter, id, view) => {
+      setApplicationList((old) => ({ filter, view, key: old.key + 1 }));
       setSelectedApplicationId(id ?? null);
       goToRightTab("applications");
     },
@@ -882,6 +883,8 @@ export default function AdaptPage() {
     <div data-desktop-workspace className="relative flex h-dvh flex-col overflow-hidden bg-chrome font-sans text-foreground" {...fileDropHandlers}>
       <Header
         onCommands={toggleCommands}
+        alerts={<ApplicationAlerts items={applications.items} disabled={layerOpen || tourActive || commandsOpen || !!applicationDraft}
+          onOpen={id => workspaceActions.applications("all", id)} />}
         commandsDisabled={layerOpen || tourActive}
         profiles={profileList}
         selectedSlug={profile.selectedProfile}
@@ -999,7 +1002,7 @@ export default function AdaptPage() {
             />
           </div>
           <div id="workspace-panel-applications" role="tabpanel" aria-labelledby="workspace-tab-applications" className={activeRightTab === "applications" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-            <ApplicationsView key={applicationList.key} initialFilter={applicationList.filter}
+            <ApplicationsView key={applicationList.key} initialFilter={applicationList.filter} initialView={applicationList.view}
               active={activeRightTab === "applications"}
               store={applications}
               selectedId={selectedApplicationId}

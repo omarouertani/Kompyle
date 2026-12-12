@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchJson, readApiError } from "@/lib/api-error";
-import type { Application, ApplicationAudit, ApplicationForm } from "@/lib/applications";
+import { applicationFormSchema, type Application, type ApplicationAudit, type ApplicationForm } from "@/lib/applications";
 
 const jsonHeaders = { "Content-Type": "application/json" };
 export const APPLICATIONS_API = "/api/applications";
@@ -36,7 +36,7 @@ export function useApplications(active: boolean) {
 
   const update = async (item: Application, data: ApplicationForm) =>
     remember(await fetchJson<Application>(`${APPLICATIONS_API}/${item.id}`, {
-      method: "PATCH", headers: jsonHeaders, body: JSON.stringify({ action: "edit", revision: item.revision, data }),
+      method: "PATCH", headers: jsonHeaders, body: JSON.stringify({ action: "edit", revision: item.revision, data: applicationFormSchema.parse(data) }),
     }));
 
   const saveAudit = (item: Application, audit: ApplicationAudit) =>

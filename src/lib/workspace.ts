@@ -1,3 +1,4 @@
+import { eventsFor } from "./application-tracking";
 import { isClosedApplication, type Application } from "./applications";
 import type { CVProfile } from "@/hooks/use-profile-manager";
 import { groupLibrary } from "./profile-library";
@@ -15,12 +16,7 @@ export function matchesFilter(item: Application, filter: ApplicationFilter) {
 }
 
 export function agenda(items: Application[], today: string) {
-  return items.filter((item) => !isClosedApplication(item.stage)).flatMap((item) => {
-    const events: { item: Application; kind: "followUp" | "interview"; date: string }[] = [];
-    if (item.followUp) events.push({ item, kind: "followUp", date: item.followUp });
-    if (item.interview >= today) events.push({ item, kind: "interview", date: item.interview });
-    return events;
-  }).sort((a, b) => a.date.localeCompare(b.date) || a.item.company.localeCompare(b.item.company));
+  return eventsFor(items).filter(event => event.kind === "followUp" || event.day >= today);
 }
 
 export type Visit = { id: string; kind: "cv" | "letter"; at: number };
