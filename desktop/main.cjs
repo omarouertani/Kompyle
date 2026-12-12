@@ -432,7 +432,7 @@ function setApplicationMenu(language) {
         role: "viewMenu",
         label: menu.view,
         submenu: [
-          command("viewCV"), command("viewLetter"), command("viewATS"), command("viewApplications"),
+          command("commands"), { type: "separator" }, command("viewHome"), command("viewCV"), command("viewLetter"), command("viewATS"), command("viewApplications"),
           { type: "separator" }, command("togglePanel"), command("cyclePanes"),
           { type: "separator" },
           // Primary+0 fits the CV canvas. Whole-window zoom can still be reset from this menu.

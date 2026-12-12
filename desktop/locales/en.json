@@ -11,6 +11,8 @@
       "save": "Save",
       "export": "Export…",
       "settings": "Settings…",
+      "commands": "Command Palette",
+      "viewHome": "Show Home",
       "viewCV": "Show CV",
       "viewLetter": "Show Cover Letter",
       "viewATS": "Show ATS Check",

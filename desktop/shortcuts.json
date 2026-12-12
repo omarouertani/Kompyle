@@ -1,5 +1,6 @@
 {
   "global": {
+    "commands": "Primary+K",
     "save": "Primary+S",
     "import": "Primary+O",
     "export": "Primary+Shift+E",

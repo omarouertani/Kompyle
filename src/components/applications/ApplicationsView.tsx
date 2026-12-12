@@ -14,6 +14,7 @@ import { Spinner } from "@/components/ui/motion";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
+import { FILTERS, matchesFilter, type ApplicationFilter } from "@/lib/workspace";
 import { localCalendarDate } from "@/lib/calendar-date";
 import { fetchJson, toApiError } from "@/lib/api-error";
 import { useErrorText } from "@/hooks/use-error-text";
@@ -31,20 +32,10 @@ export interface NewApplicationDraft {
   id: string;
 }
 
-const FILTERS = ["all", "preparing", "follow_ups", "interviews", "closed"] as const;
-type Filter = typeof FILTERS[number];
 type DocumentTarget = "cv" | "letter" | "ats";
 
-function matchesFilter(item: Application, filter: Filter) {
-  if (filter === "all") return true;
-  if (filter === "closed") return isClosedApplication(item.stage);
-  if (isClosedApplication(item.stage)) return false;
-  if (filter === "follow_ups") return !!item.followUp;
-  if (filter === "interviews") return item.stage === "interview" || !!item.interview;
-  return item.stage === "preparing";
-}
-
 interface Props {
+  initialFilter?: ApplicationFilter;
   active: boolean;
   store: ReturnType<typeof useApplications>;
   selectedId: string | null;
@@ -60,7 +51,7 @@ interface Props {
 }
 
 export function ApplicationsView({
-  active, store, selectedId, onSelect, draft, onDraft, onCreated, currentDocumentId, currentDocumentName,
+  active, initialFilter = "all", store, selectedId, onSelect, draft, onDraft, onCreated, currentDocumentId, currentDocumentName,
   documentRevisions, onOpenDocument, recentExports,
 }: Props) {
   const t = useTranslations("Applications");
@@ -70,24 +61,11 @@ export function ApplicationsView({
   const listPane = usePaneSize("kompyle_applications_list_width", 332, 253, 460);
   const describe = useErrorText();
   const format = useFormatter();
-  const [load, setLoad] = useState<"loading" | "ready" | "error">("loading");
-  const [retry, setRetry] = useState(0);
-  const [filter, setFilter] = useState<Filter>("all");
+  const { load } = store;
+  const [filter, setFilter] = useState<ApplicationFilter>(initialFilter);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const { refresh } = store;
-
-  useEffect(() => {
-    if (!active) return;
-    const controller = new AbortController();
-    void refresh(controller.signal).then(() => {
-      if (!controller.signal.aborted) setLoad("ready");
-    }, () => {
-      if (!controller.signal.aborted) setLoad("error");
-    });
-    return () => controller.abort();
-  }, [active, refresh, retry]);
 
   const selected = store.items.find((item) => item.id === selectedId);
   const today = localCalendarDate();
@@ -150,7 +128,7 @@ export function ApplicationsView({
             </div>
             {load === "loading" && <div role="status" className="flex items-center gap-2 p-4 text-sm"><Spinner size={14} />{t("loading")}</div>}
             {load === "error" && <div className="flex flex-col items-start gap-2 p-4 text-sm" role="alert">
-              <p>{t("load_failed")}</p><Button variant="outline" size="sm" onClick={() => setRetry((n) => n + 1)}>{t("retry")}</Button>
+              <p>{t("load_failed")}</p><Button variant="outline" size="sm" onClick={store.reload}>{t("retry")}</Button>
             </div>}
             {load === "ready" && !visible.length && <p className="p-4 text-sm text-muted-foreground">
               {t(store.items.length ? "no_results" : "empty")}

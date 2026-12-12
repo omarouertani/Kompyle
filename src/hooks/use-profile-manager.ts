@@ -30,6 +30,7 @@ export interface CVProfile {
   locale: string;
   template: string;
   role?: string | null;
+  has_letter?: boolean;
   cv_data?: CVData;
   cover_letter?: CoverLetterData | null;
   /** Snapshot du CV original au moment de l'adaptation (pour le diff côte à côte). */
@@ -251,7 +252,8 @@ export function useProfileManager(locale: string) {
   const setRows = useCallback((rows: CVProfile[]) => {
     const summaries = rows.map((row) => {
       if (!row.cv_data && !("cover_letter" in row) && !("original_cv" in row)) return row;
-      const summary = { ...row, role: row.cv_data?.personalInfo.role ?? row.role };
+      const summary = { ...row, role: row.cv_data?.personalInfo.role ?? row.role,
+        has_letter: "cover_letter" in row ? !!row.cover_letter : row.has_letter };
       delete summary.cv_data;
       delete summary.cover_letter;
       delete summary.original_cv;
@@ -446,6 +448,7 @@ export function useProfileManager(locale: string) {
             setRows(allRowsRef.current.map((row) => row.id === tr.id ? {
               ...row,
               ...(sendCV ? { cv_data: cvData, template } : {}),
+              ...(sendLetter ? { has_letter: !!letterData } : {}),
               updated_at: ack.updated_at ?? new Date().toISOString(),
             } : row));
           }

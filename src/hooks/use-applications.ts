@@ -1,13 +1,15 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchJson, readApiError } from "@/lib/api-error";
 import type { Application, ApplicationAudit, ApplicationForm } from "@/lib/applications";
 
 const jsonHeaders = { "Content-Type": "application/json" };
 export const APPLICATIONS_API = "/api/applications";
 
-export function useApplications() {
+export function useApplications(active: boolean) {
+  const [load, setLoad] = useState<"loading" | "ready" | "error">("loading");
+  const [retry, setRetry] = useState(0);
   const [items, setItems] = useState<Application[]>([]);
   const mutation = useRef(0);
   const refresh = useCallback(async (signal?: AbortSignal) => {
@@ -51,5 +53,20 @@ export function useApplications() {
     setItems((old) => old.filter((a) => a.id !== id));
   };
 
-  return { items, refresh, create, update, saveAudit, remove };
+  useEffect(() => {
+    if (!active) return;
+    const controller = new AbortController();
+    void refresh(controller.signal).then(() => {
+      if (!controller.signal.aborted) setLoad("ready");
+    }, () => {
+      if (!controller.signal.aborted) setLoad("error");
+    });
+    return () => controller.abort();
+  }, [active, refresh, retry]);
+
+  const reload = () => {
+    setLoad("loading");
+    setRetry((n) => n + 1);
+  };
+  return { items, refresh, create, update, remove, saveAudit, load, reload };
 }

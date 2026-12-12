@@ -6,6 +6,7 @@ for (const [platform, userAgent] of [["win32", "Win32"], ["darwin", "MacIntel"],
   assert.equal(shortcutPlatform(userAgent), platform);
   const mac = platform === "darwin";
   const primary = mac ? "⌘" : "Ctrl";
+  assert.deepEqual(shortcutKeys("commands", platform), [primary, "K"]);
   assert.deepEqual(shortcutKeys("togglePanel", platform), [primary, "Shift", "L"]);
   assert.deepEqual(shortcutKeys("redo", platform), platform === "win32" ? ["Ctrl", "Y"] : [primary, "Shift", "Z"]);
   assert.equal(shortcutAria("togglePanel", platform), (mac ? "Meta" : "Control") + "+Shift+L");

@@ -4,7 +4,7 @@ import { matchesShortcut, SHORTCUT_GROUPS, shortcutPlatform, type ShortcutPlatfo
 
 type AppShortcut = keyof typeof SHORTCUT_GROUPS.global;
 const appShortcuts = Object.keys(SHORTCUT_GROUPS.global) as AppShortcut[];
-export type DesktopCommand = AppShortcut | "library" | "viewCV" | "viewLetter" | "viewATS" | "viewApplications";
+export type DesktopCommand = AppShortcut | "library" | "viewHome" | "viewCV" | "viewLetter" | "viewATS" | "viewApplications";
 
 export function getShortcutPlatform(): ShortcutPlatform {
   if (typeof window === "undefined") return "win32";
@@ -19,25 +19,28 @@ export function useShortcutPlatform(): ShortcutPlatform {
 }
 
 /** Runs the handler of a shortcut pressed anywhere in the app. */
-export function useShortcuts(handlers: Partial<Record<DesktopCommand, () => void>>) {
+export function useShortcuts(handlers: Partial<Record<DesktopCommand, () => void>>, dismissPalette: () => void) {
   // Latest handlers, without re-registering the listener on every render.
-  const ref = useRef(handlers);
+  const ref = useRef({ handlers, dismissPalette });
   useEffect(() => {
-    ref.current = handlers;
+    ref.current = { handlers, dismissPalette };
   });
 
   useEffect(() => {
     const platform = getShortcutPlatform();
+    const dispatch = (id: DesktopCommand) => {
+      if (id !== "commands") ref.current.dismissPalette();
+      ref.current.handlers[id]?.();
+    };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat || e.isComposing) return;
       const shortcut = appShortcuts.find((id) => matchesShortcut(id, e, platform));
-      const run = shortcut && ref.current[shortcut];
-      if (!run) return;
+      if (!shortcut || !ref.current.handlers[shortcut]) return;
       e.preventDefault();
-      run();
+      dispatch(shortcut);
     };
     window.addEventListener("keydown", onKeyDown);
-    const removeMenuListener = getDesktop()?.onCommand?.((command) => ref.current[command]?.());
+    const removeMenuListener = getDesktop()?.onCommand?.(dispatch);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       removeMenuListener?.();
