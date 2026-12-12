@@ -14,6 +14,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PaneDivider, usePaneSize } from "@/components/ui/pane-divider";
 import { moveListFocus } from "@/components/ui/roving-list";
+import { searchKey } from "@/lib/workspace";
 import type { CVProfile, useProfileManager } from "@/hooks/use-profile-manager";
 import type { Application } from "@/lib/applications";
 import { fetchJson, toApiError } from "@/lib/api-error";
@@ -30,6 +31,7 @@ type Manager = Pick<ReturnType<typeof useProfileManager>,
   "resumeDocument" | "setProfilePreferences" | "addProfileLanguage" | "deleteProfile">;
 
 interface Props {
+  createOnOpen?: boolean;
   manager: Manager;
   applications: Application[];
   refreshApplications: () => Promise<void>;
@@ -44,9 +46,8 @@ interface Props {
 type Filter = "active" | "favorites" | "archived";
 type NameForm = { kind: "create" } | { kind: "duplicate" | "profile" | "version"; target: CVProfile };
 type LinkedApplication = Pick<Application, "id" | "title" | "company">;
-const searchKey = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
-export function ProfileLibrary({ manager, applications, refreshApplications, onLinkApplication,
+export function ProfileLibrary({ createOnOpen, manager, applications, refreshApplications, onLinkApplication,
   onOpenApplication, onOpenDocument, onDocumentReady, onClose, onImport }: Props) {
   const t = useTranslations("ProfileLibrary");
   const tw = useTranslations("Workspace");
@@ -63,7 +64,7 @@ export function ProfileLibrary({ manager, applications, refreshApplications, onL
   const [sort, setSort] = useState<"recent" | "name">("recent");
   const [selected, setSelected] = useState(manager.selectedProfile);
   const [mobileDetail, setMobileDetail] = useState(false);
-  const [form, setForm] = useState<NameForm | null>(null);
+  const [form, setForm] = useState<NameForm | null>(createOnOpen ? { kind: "create" } : null);
   const [linkTarget, setLinkTarget] = useState<CVProfile | null>(null);
   const [linkId, setLinkId] = useState("");
   const [applicationsUnavailable, setApplicationsUnavailable] = useState(false);
@@ -72,9 +73,9 @@ export function ProfileLibrary({ manager, applications, refreshApplications, onL
   const [error, setError] = useState("");
 
   useEffect(() => {
-    title.current?.focus();
+    if (!createOnOpen) title.current?.focus();
     void refreshApplications().catch(() => setApplicationsUnavailable(true));
-  }, [refreshApplications]);
+  }, [createOnOpen, refreshApplications]);
 
   const visible = groups.filter(({ root, bases, adaptations }) => {
     if (filter === "archived" ? !root.archived : root.archived) return false;

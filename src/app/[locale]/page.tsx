@@ -6,6 +6,10 @@ import type { CVLang, CoverLetterData } from "@/types/cv";
 import { usePathname, useRouter } from "@/i18n/routing";
 import { cvLanguage, detectCVLanguage, isCVLang } from "@/lib/cv-i18n";
 import { useTranslations, useLocale } from "next-intl";
+import { Dashboard, type WorkspaceActions } from "@/components/workspace/Dashboard";
+import { CommandPalette } from "@/components/workspace/CommandPalette";
+import { useWorkspaceDocuments } from "@/hooks/use-workspace-documents";
+import type { ApplicationFilter } from "@/lib/workspace";
 import Header, { type DocumentView } from "@/components/Header";
 import { PaneDivider, usePaneSize } from "@/components/ui/pane-divider";
 import {
@@ -141,6 +145,7 @@ function useInitialCoverLetter(): CoverLetterData {
 export default function AdaptPage() {
   const t = useTranslations("LeftPanel");
   const tr = useTranslations("RightPanel");
+  const th = useTranslations("Home");
   const tp = useTranslations("Profiles");
   const tw = useTranslations("Workspace");
   const tOp = useTranslations("Operation");
@@ -154,8 +159,14 @@ export default function AdaptPage() {
   const describeError = useErrorText();
   const locale = useLocale();
 
-  const [activeRightTab, setActiveRightTab] = useState<RightTab>("cv");
-  const applications = useApplications();
+  const [activeRightTab, setActiveRightTab] = useState<RightTab>("home");
+  const [commandsOpen, setCommandsOpen] = useState(false);
+  const [createOnOpen, setCreateOnOpen] = useState(false);
+  const [tourActive, setTourActive] = useState(false);
+  const [applicationList, setApplicationList] = useState<{ filter: ApplicationFilter; key: number }>({ filter: "all", key: 0 });
+  const onHome = activeRightTab === "home";
+  const documentView = !onHome && activeRightTab !== "applications";
+  const applications = useApplications(!documentView || commandsOpen);
   const [selectedApplicationId, setSelectedApplicationId] = useState<string | null>(null);
   const [workingApplicationId, setWorkingApplicationId] = useState<string | null>(null);
   const [applicationDraft, setApplicationDraft] = useState<NewApplicationDraft | null>(null);
@@ -192,6 +203,8 @@ export default function AdaptPage() {
   const dragDepth = useRef(0);
 
   const profile = useProfileManager(locale);
+  const documents = useWorkspaceDocuments(profile.libraryRows,
+    tourActive || profile.profilesLoading ? null : profile.currentProfileId, activeRightTab);
   const initialCoverLetter = useInitialCoverLetter();
   const router = useRouter();
   const pathname = usePathname();
@@ -235,8 +248,8 @@ export default function AdaptPage() {
   }, []);
   const toggleAssistant = () => setAssistantOpen(!assistantOpen);
   const handleAssistantCommand = () => {
-    if (importOpen || settingsOpen || libraryOpen || activeRightTab === "applications") {
-      goToRightTab(activeRightTab === "applications" ? "cv" : activeRightTab);
+    if (importOpen || settingsOpen || libraryOpen || !documentView) {
+      goToRightTab(documentView ? activeRightTab : "cv");
       setAssistantOpen(true);
     } else {
       toggleAssistant();
@@ -245,6 +258,7 @@ export default function AdaptPage() {
 
   /** Shows a document view; closes Import/Settings if one covers the document. */
   const goToRightTab = (tab: RightTab) => {
+    setCommandsOpen(false);
     setActiveRightTab(tab);
     if (tab === "applications" && assistantOpen) setAssistantOpen(false, false);
     if (importOpen) closeImport();
@@ -284,11 +298,14 @@ export default function AdaptPage() {
     else restoreFocus();
   };
 
-  const openLibrary = () => {
+  const showLibrary = (create: boolean) => {
+    setCreateOnOpen(create);
     rememberFocus();
     setSettingsOpen(false);
     setLibraryOpen(true);
   };
+
+  const openLibrary = () => showLibrary(false);
 
   const showLibraryDocument = () => {
     goToRightTab("cv");
@@ -298,11 +315,13 @@ export default function AdaptPage() {
    *  gives the user back the tab they were on. */
   const prepareTour = () => {
     const previousTab = activeRightTab;
+    setTourActive(true);
     if (libraryOpen) closeLibrary();
     if (importOpen) closeImport();
     if (settingsOpen) setSettingsOpen(false);
     setActiveRightTab("cv");
     return () => {
+      setTourActive(false);
       if (previousTab !== "cv") setActiveRightTab(previousTab);
     };
   };
@@ -478,21 +497,28 @@ export default function AdaptPage() {
     },
   };
   // Keyboard shortcuts (list and keys: src/lib/shortcuts.ts, shown in Settings).
+  const layerOpen = importOpen || settingsOpen || libraryOpen;
+  const toggleCommands = () => {
+    if (commandsOpen) setCommandsOpen(false);
+    else if (!layerOpen && !tourActive && !document.querySelector('[role="alertdialog"], [role="dialog"]')) setCommandsOpen(true);
+  };
+  const exportDocument = () => {
+    goToRightTab(activeRightTab === "letter" ? "letter" : "cv");
+    window.setTimeout(() => window.dispatchEvent(new Event(OPEN_EXPORT_EVENT)), 0);
+  };
   useShortcuts({
+    commands: toggleCommands,
+    viewHome: () => goToRightTab("home"),
     // Always: the focused field may hold keystrokes not committed yet, and a
     // save in flight is queued behind (never skipped, never overtaken).
     save: () => profile.handleSave(),
     import: () => openImport(),
-    export: () => {
-      goToRightTab(activeRightTab === "letter" ? "letter" : "cv");
-      // The export menu of the visible document opens itself (DownloadMenu).
-      window.setTimeout(() => window.dispatchEvent(new Event(OPEN_EXPORT_EVENT)), 0);
-    },
+    export: exportDocument,
     settings: () => openSettings(),
     togglePanel: handleAssistantCommand,
     cyclePanes: () => {
       if (libraryOpen || importOpen || settingsOpen) return;
-      if (assistantOpen && activeRightTab !== "applications" && !dockRef.current?.contains(document.activeElement)) {
+      if (assistantOpen && documentView && !dockRef.current?.contains(document.activeElement)) {
         dockRef.current?.querySelector("textarea")?.focus();
       } else {
         documentRef.current?.focus();
@@ -504,7 +530,7 @@ export default function AdaptPage() {
     viewLetter: () => goToRightTab("letter"),
     viewATS: () => goToRightTab("ats"),
     viewApplications: () => goToRightTab("applications"),
-  });
+  }, () => setCommandsOpen(false));
 
   const aiConfig = useAIProviderConfig();
   const apiKeys = useApiKeys();
@@ -723,7 +749,7 @@ export default function AdaptPage() {
 
   const renderAIPanel = () => (
     <AssistantPanel
-      document={activeRightTab === "applications" ? "cv" : activeRightTab}
+      document={activeRightTab === "applications" || activeRightTab === "home" ? "cv" : activeRightTab}
       cv={profile.currentCV}
       letter={profile.coverLetterData}
       profile={profile.selectedProfile}
@@ -796,7 +822,35 @@ export default function AdaptPage() {
     />
   );
 
-  const layerOpen = importOpen || settingsOpen || libraryOpen;
+  const openWorkspaceDocument = async (id: string, kind: "cv" | "letter" = "cv") => {
+    const linked = applications.items.filter((item) => item.documentId === id);
+    if (linked.length === 1) return openApplicationDocument(linked[0], kind);
+    if (await profile.openLinkedDocument(id) === false) return false;
+    setWorkingApplicationId(null);
+    goToRightTab(kind);
+    return true;
+  };
+
+  const workspaceActions: WorkspaceActions = {
+    view: goToRightTab,
+    library: openLibrary,
+    create: () => showLibrary(true),
+    importCV: () => openImport(),
+    newApplication: () => {
+      setApplicationDraft({ id: uuidv4(), fields: newApplication("", applicationDocumentId), audit: null });
+      goToRightTab("applications");
+    },
+    applications: (filter, id) => {
+      setApplicationList((old) => ({ filter, key: old.key + 1 }));
+      setSelectedApplicationId(id ?? null);
+      goToRightTab("applications");
+    },
+    open: ({ row, kind }) => void openWorkspaceDocument(row.id, kind),
+    commands: toggleCommands,
+    settings: () => openSettings(),
+    assistant: handleAssistantCommand,
+    exportDocument,
+  };
 
   /** "Restart and update": never while an AI operation or an import is running
    *  (the main process then saves the edits before it quits). */
@@ -811,12 +865,14 @@ export default function AdaptPage() {
   };
   /** No document could be opened (library unreadable at startup). */
   const libraryBlocked = !profile.documentReady && !!profile.libraryError && !profile.initialLoading;
-  const dockVisible = assistantOpen && !layerOpen && activeRightTab !== "applications";
+  const dockVisible = assistantOpen && !layerOpen && documentView;
 
   return (
     // A file dropped anywhere on the window opens the import (desktop-first).
     <div data-desktop-workspace className="relative flex h-dvh flex-col overflow-hidden bg-chrome font-sans text-foreground" {...fileDropHandlers}>
       <Header
+        onCommands={toggleCommands}
+        commandsDisabled={layerOpen || tourActive}
         profiles={profileList}
         selectedSlug={profile.selectedProfile}
         documentTitle={versionTitle}
@@ -848,6 +904,7 @@ export default function AdaptPage() {
       />
 
       {/* Desktop update notice: its own row under the title bar, never over the document */}
+      {commandsOpen && <CommandPalette actions={workspaceActions} documents={documents} store={applications} onClose={() => setCommandsOpen(false)} />}
       <DesktopUpdateBanner onOpenUpdates={() => openSettings("updates")} onInstall={installUpdate} />
 
       {/* Guided tour: first launch, then the title bar's help button */}
@@ -859,7 +916,11 @@ export default function AdaptPage() {
         {/* The document: inert while Import or Settings covers it (its scroll,
             selection and inputs are kept: nothing is unmounted). */}
         <main ref={documentRef} tabIndex={-1} className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-workspace focus-visible:outline-focus focus-visible:outline-offset-[-2px]" inert={layerOpen || undefined}>
-          {activeRightTab !== "applications" && libraryBlocked && profile.libraryError && <LibraryLoadError error={profile.libraryError} onRetry={profile.retryLibrary} />}
+          <div id="workspace-panel-home" role="tabpanel" aria-labelledby="workspace-tab-home" className={onHome ? "min-h-0 flex-1 overflow-y-auto" : "hidden"}>
+            {onHome && <Dashboard documents={documents} store={applications} actions={workspaceActions} loading={profile.initialLoading}
+              libraryError={libraryBlocked && profile.libraryError ? <LibraryLoadError error={profile.libraryError} onRetry={profile.retryLibrary} /> : null} />}
+          </div>
+          {documentView && libraryBlocked && profile.libraryError && <LibraryLoadError error={profile.libraryError} onRetry={profile.retryLibrary} />}
           {!libraryBlocked && activeRightTab === "cv" && profile.initialLoading && <LoadingSpinner type="cv" />}
           <div id="workspace-panel-cv" role="tabpanel" aria-labelledby="workspace-tab-cv"
             className={!libraryBlocked && activeRightTab === "cv" && !profile.initialLoading ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
@@ -928,7 +989,7 @@ export default function AdaptPage() {
             />
           </div>
           <div id="workspace-panel-applications" role="tabpanel" aria-labelledby="workspace-tab-applications" className={activeRightTab === "applications" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-            <ApplicationsView
+            <ApplicationsView key={applicationList.key} initialFilter={applicationList.filter}
               active={activeRightTab === "applications"}
               store={applications}
               selectedId={selectedApplicationId}
@@ -992,6 +1053,7 @@ export default function AdaptPage() {
                 }}
               />
             ) : <CVImportView
+              backLabel={onHome ? th("back") : tw("back_to_document")}
               onClose={closeImport}
               initialFile={importFile}
               canCreateProfile={!!profile.mainProfileId}
@@ -1003,7 +1065,7 @@ export default function AdaptPage() {
         {settingsOpen && (
           <SettingsView
             onClose={closeSettings}
-            backLabel={importOpen ? tw("back_to_import") : tw("back_to_document")}
+            backLabel={importOpen ? tw("back_to_import") : onHome ? th("back") : tw("back_to_document")}
             section={settingsSection}
             onSectionChange={setSettingsSection}
             onOpenLibrary={openLibrary}
@@ -1017,17 +1079,10 @@ export default function AdaptPage() {
         )}
 
         {libraryOpen && (
-          <ProfileLibrary manager={profile} applications={applications.items} refreshApplications={applications.refresh}
+          <ProfileLibrary createOnOpen={createOnOpen} manager={profile} applications={applications.items} refreshApplications={applications.refresh}
             onLinkApplication={(item, documentId) => applications.update(item, { ...item, documentId })}
-            onOpenApplication={(item) => { setSelectedApplicationId(item.id); goToRightTab("applications"); }}
-            onOpenDocument={async (id) => {
-              const linked = applications.items.filter((item) => item.documentId === id);
-              if (linked.length === 1) return openApplicationDocument(linked[0], "cv");
-              if (await profile.openLinkedDocument(id) === false) return false;
-              setWorkingApplicationId(null);
-              showLibraryDocument();
-              return true;
-            }}
+            onOpenApplication={(item) => workspaceActions.applications("all", item.id)}
+            onOpenDocument={openWorkspaceDocument}
             onDocumentReady={showLibraryDocument} onClose={closeLibrary} onImport={() => openImport()} />
         )}
 

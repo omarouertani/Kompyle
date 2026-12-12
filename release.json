@@ -33,6 +33,53 @@
   },
   "releases": [
     {
+      "version": "0.12.0",
+      "date": "2026-12-12",
+      "type": "feature",
+      "summary": {
+        "fr": "Retrouvez vos documents récents et vos échéances sur l’accueil et naviguez avec la palette de commandes.",
+        "en": "See recent documents and upcoming tasks on Home and navigate with the command palette."
+      },
+      "features": [
+        {
+          "id": "workspace-home",
+          "target": "home",
+          "title": {
+            "fr": "Accueil et échéances",
+            "en": "Home and agenda"
+          },
+          "body": {
+            "fr": "Consultez vos candidatures, relances et entretiens depuis <b>Accueil</b>. Sélectionnez un compteur pour filtrer la liste ou une échéance pour ouvrir sa fiche.",
+            "en": "Check applications, follow-ups and interviews on <b>Home</b>. Select a count to filter the list or an event to open its application."
+          }
+        },
+        {
+          "id": "recent-documents",
+          "target": "home",
+          "title": {
+            "fr": "Documents récents",
+            "en": "Recent documents"
+          },
+          "body": {
+            "fr": "Rouvrez le CV ou la lettre de votre choix depuis <b>Documents récents</b>. La langue et la version sont conservées.",
+            "en": "Open a CV or letter from <b>Recent documents</b>. You return to the same language and version."
+          }
+        },
+        {
+          "id": "command-palette",
+          "target": "commands",
+          "title": {
+            "fr": "Palette de commandes",
+            "en": "Command palette"
+          },
+          "body": {
+            "fr": "Appuyez sur <b>Ctrl+K</b> ou <b>⌘+K</b> sur Mac. Recherchez un document, une candidature ou une commande puis validez avec Entrée.",
+            "en": "Press <b>Ctrl+K</b> or <b>⌘+K</b> on Mac. Search for a document, application or command and press Enter."
+          }
+        }
+      ]
+    },
+    {
       "version": "0.11.0",
       "date": "2026-12-12",
       "type": "feature",

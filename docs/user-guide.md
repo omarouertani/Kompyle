@@ -19,7 +19,15 @@ How to build, tailor and export a CV with Kompyle. To install the app, see [Inst
 
 ## The workspace
 
-The title bar holds the active CV, its save state and the **CV · Cover letter · ATS check · Applications** tabs. It also gives access to the **Assistant**, the language, help and **Settings**. The document command row and format bar sit above the page.
+The title bar holds the active CV, its save state and the **Home · CV · Cover letter · ATS check · Applications** tabs. It also gives access to the **Assistant**, the language, help and **Settings**. The document command row and format bar sit above the page.
+
+**Home** opens at launch. Select a count to see the matching applications. **Agenda** shows the first five follow-ups and interviews in date order, including overdue follow-ups. Select an event to see its application. Closed applications are excluded from the agenda.
+
+![Home with fictional applications, upcoming interviews and recent CVs](screenshots/home-v0120.png)
+
+**Recent documents** shows up to five CVs and letters, with documents opened on this device first, then recently updated documents. Opening one restores its language and version. Archived profiles stay in the library. Kompyle stores up to 30 recent document IDs, types and opening times locally.
+
+Open the [command palette](screenshots/commands-v0120.png) with the magnifying glass or **Ctrl+K** (**⌘+K** on macOS) to search for commands, documents and applications. Type part of a name, role or company, then use the arrow keys and Enter. Escape closes the palette. Close any open dialog or return from Settings, Import or the library before opening the palette.
 
 The first time you open Kompyle, a four-step tour shows the essentials. You can skip it, and replay it anytime with **?**.
 
@@ -29,7 +37,7 @@ The first time you open Kompyle, a four-step tour shows the essentials. You can 
 
 ## Start with your CV
 
-Kompyle opens on a **fictional sample CV (Jane Doe)**, so you can try everything before entering any personal data. To use your own CV, click **Import mine** on the sample chip above the page, use <kbd>Ctrl</kbd>+<kbd>O</kbd> (<kbd>⌘</kbd>+<kbd>O</kbd> on macOS), or drop a file anywhere on the window.
+On Home, select **Explore the sample CV** to try the editor with fictional data (Jane Doe), **New CV** for a blank document or **Import** to start with a file. To use your own CV, click **Import mine** on the sample chip above the page, use <kbd>Ctrl</kbd>+<kbd>O</kbd> (<kbd>⌘</kbd>+<kbd>O</kbd> on macOS), or drop a file anywhere on the window.
 
 - Supported files: **PDF** (with selectable text), **Word (DOCX)** and **TXT**. You can also paste the text.
 - Kompyle extracts and organizes the text locally. Choose **Extract information** to check the result before saving it to your profile.
@@ -200,6 +208,7 @@ Open **Settings › Keyboard shortcuts** for the application, Assistant, and CV 
 
 | Action | Windows | macOS | Linux |
 | --- | --- | --- | --- |
+| Command palette | Ctrl+K | ⌘+K | Ctrl+K |
 | Import | Ctrl+O | ⌘+O | Ctrl+O |
 | Save | Ctrl+S | ⌘+S | Ctrl+S |
 | Export | Ctrl+Shift+E | ⌘+Shift+E | Ctrl+Shift+E |

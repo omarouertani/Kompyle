@@ -54,6 +54,10 @@ npm run desktop:dist        # build + installer for the current OS in desktop/di
 
 Use npm for both the app and the desktop shell. Keep each package’s `package-lock.json` in sync with its dependencies.
 
+## Workspace navigation
+
+Home and the command palette share actions from the page and derive results from the existing profile metadata and application store. `src/lib/workspace.ts` holds the shared filters, agenda and document ordering. `useWorkspaceDocuments` tracks visits locally without persisting CV text. Keyboard commands use the same bindings as the Electron menu.
+
 ## Profile loading and translation
 
 The library lists metadata including the searchable role. The editor fetches a single document from `/api/cv-profiles/[id]` on open. Application audits request only its revision with `?revision`. After local import, the optional `/api/translate-cv` action accepts selected text fields and returns a validated translation for review.
@@ -70,6 +74,7 @@ The library lists metadata including the searchable role. The editor fetches a s
 | `npm run db:up` / `db:down` | Start / stop the PostgreSQL container |
 | `npm run db:seed` | Insert the fictional sample profile ([`scripts/seed_profiles.sql`](../scripts/seed_profiles.sql)) |
 | `npm run applications:check` | Check application edits, audit invalidation and exact file recovery with an isolated PGlite database |
+| `npm run workspace:check` | Check document history, agenda dates, shared application filters and command search |
 | `npm run shortcuts:check` | Verify Windows, macOS and Linux bindings with simulated AZERTY and QWERTY events |
 | `npm run translation:check` | Check translation validation and preservation of facts without contacting a provider |
 | `npm run profiles:check` | Check profile migration, duplicate documents, favorites, archives and deletion with an isolated PGlite database |

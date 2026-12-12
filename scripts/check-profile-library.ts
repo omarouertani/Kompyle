@@ -73,6 +73,8 @@ async function main() {
       assert.ok("role" in row);
       for (const field of ["cv_data", "cover_letter", "original_cv"]) assert.ok(!(field in row));
     }
+    assert.equal(summaries.find((row) => row.id === tailored.id)?.has_letter, true);
+    assert.equal(summaries.find((row) => row.id === en.id)?.has_letter, false);
     const detail = (query = "") => documents.GET(new NextRequest(url + "/" + tailored.id + query), { params: Promise.resolve({ id: tailored.id }) });
     const loaded = await (await detail()).json();
     assert.deepEqual(loaded.cv_data, tailored.cv_data);

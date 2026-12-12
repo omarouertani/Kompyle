@@ -15,6 +15,7 @@ import { ImportReview } from "./ImportReview";
 export type ImportTarget = { mode: "replace" } | { mode: "new"; profileName: string };
 
 interface CVImportViewProps {
+  backLabel: string;
   /** Back to the document (the import draft is forgotten). */
   onClose: () => void;
   /** File dropped on the window: read (locally) as soon as the view opens. */
@@ -42,7 +43,7 @@ function formatOf(fileName: string | undefined): string | null {
 }
 
 /** Lit et structure le CV sur cet appareil avant de le présenter à la vérification. */
-export function CVImportView({ onClose, initialFile, canCreateProfile, onApply }: CVImportViewProps) {
+export function CVImportView({ backLabel, onClose, initialFile, canCreateProfile, onApply }: CVImportViewProps) {
   const t = useTranslations("CVImport");
   const tw = useTranslations("Workspace");
   const tOp = useTranslations("Operation");
@@ -138,7 +139,7 @@ export function CVImportView({ onClose, initialFile, canCreateProfile, onApply }
         <header className="flex h-12 shrink-0 items-center gap-2 border-b border-divider bg-chrome px-2">
           <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground" onClick={onClose} disabled={applying}>
             <ArrowLeft size={14} />
-            <span className="truncate">{tw("back_to_document")}</span>
+            <span className="truncate">{backLabel}</span>
             <kbd className="ml-1 hidden rounded border border-divider px-1 font-sans text-[10px] font-medium text-muted-foreground sm:inline">Esc</kbd>
           </Button>
           <span className="h-4 w-px shrink-0 bg-divider" aria-hidden />
