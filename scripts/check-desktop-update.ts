@@ -264,7 +264,7 @@ async function stateMachine() {
     check("install: installing state while saving", service.getState().status === "installing");
     release(true);
     const r = await first;
-    check("install: quitAndInstall(silent, relaunch) once", r.ok === true && updater.installs.length === 1 && updater.installs[0][0] === true && updater.installs[0][1] === true, updater.installs);
+    check("install: quitAndInstall(with progress window, relaunch) once", r.ok === true && updater.installs.length === 1 && updater.installs[0][0] === false && updater.installs[0][1] === true, updater.installs);
     const pending = (settings().update as { pendingInstall?: { version: string } })?.pendingInstall;
     check("install: pending install remembered for the relaunch", pending?.version === "0.7.0", pending);
   }

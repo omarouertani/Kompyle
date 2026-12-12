@@ -41,6 +41,10 @@ module.exports = {
   // block maps it reads for differential downloads.
   electronUpdaterCompatibility: ">=6",
   directories: { output: process.env.KOMPYLE_DESKTOP_OUT || "dist", buildResources: "build" },
+  // Chromium's own texts (context menus, dialogs) only in the app's languages:
+  // the other 50 locale files weigh about 45 MB and slow every install and
+  // update. Other system languages fall back to en-US.
+  electronLanguages: ["en-US", "en-GB", "fr"],
   fileOptions: {
     files: ["main.cjs", "preload.cjs", "updater.cjs", "shortcuts.json", "splash.html", "build/icon.png", "locales/*.json", "launch-options.json", "package.json"],
   },

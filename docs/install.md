@@ -46,7 +46,7 @@ The installers are not code-signed yet.
 
 **From v0.7.0, the desktop app updates itself.** It checks at startup, every 6 hours and when the computer wakes up, and shows a notice under the title bar. In **Settings › Updates** you can read the release notes, **Check now** and **Download update**, and keep editing during the download. **Restart and update** saves your edits, installs the update and reopens Kompyle on the same profile. **Later** never installs anything when you close the app.
 
-- **Windows**: the update installs in place, in the same folder and for the same users. A machine-wide installation asks for administrator permission; if you cancel, the update stays ready and Kompyle says so at the next start.
+- **Windows**: the update installs in place, in the same folder and for the same users. Kompyle closes, a small window shows the installation progress (about a minute), then Kompyle reopens by itself. A machine-wide installation asks for administrator permission; if you cancel, the update stays ready and Kompyle says so at the next start.
 - **macOS**: in-app installation needs a signed and notarized build. Until then, **Download** opens the release page: install the new DMG over the current app.
 - **Linux**: the AppImage replaces itself and restarts. If its folder is read-only, Kompyle tells you before it closes; download the new AppImage manually.
 
