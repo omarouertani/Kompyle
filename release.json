@@ -33,6 +33,15 @@
   },
   "releases": [
     {
+      "version": "0.13.1",
+      "date": "2026-12-12",
+      "type": "fix",
+      "summary": {
+        "fr": "Les mises à jour de l’app de bureau sur Windows affichent leur progression et s’installent plus vite.",
+        "en": "Desktop app updates on Windows show their progress and install faster."
+      }
+    },
+    {
       "version": "0.13.0",
       "date": "2026-12-12",
       "type": "feature",

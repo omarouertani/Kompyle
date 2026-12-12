@@ -345,9 +345,11 @@ function createUpdateService(deps) {
         failed = err;
       };
       autoUpdater.once("error", onError);
-      // isSilent: the NSIS installer runs without its pages; isForceRunAfter:
-      // Kompyle starts again once installed (macOS / AppImage relaunch too).
-      autoUpdater.quitAndInstall(true, true);
+      // Not silent: on Windows the NSIS installer shows its progress window while
+      // the files are replaced (about a minute), and build/installer.nsh skips
+      // its questions and starts Kompyle again at the end. isForceRunAfter:
+      // relaunch on macOS / AppImage (ignored by an assisted, non-silent NSIS).
+      autoUpdater.quitAndInstall(false, true);
       await new Promise((resolve) => timers.setTimeout(resolve, 0));
       autoUpdater.removeListener?.("error", onError);
       if (failed) throw failed;
