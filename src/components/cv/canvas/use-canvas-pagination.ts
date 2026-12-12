@@ -13,8 +13,9 @@ import {
   settleBlockState,
   type EntryParts,
 } from "@/lib/cv-layout";
+import { autoFitTheme } from "@/lib/cv-auto-fit";
 import { PT_TO_PX } from "../cv-canvas-primitives";
-import { getPageDims, PAGE_BOTTOM_MARGIN_PT } from "@/lib/page-size";
+import { getPageDims } from "@/lib/page-size";
 import type { BlockPos } from "./snap";
 import { AUTO_REFLOW_KEY } from "./constants";
 
@@ -27,7 +28,6 @@ const LAYOUT_SPACING_VERSION = 1;
 const FIT_MIN_FONT = 8;       // taille de texte minimale (pt)
 const FIT_MIN_HEADING = 9.5;  // taille de titre minimale (pt)
 const FIT_MIN_SECTION_GAP = 3;// espacement inter-sections minimal (pt)
-const FIT_BLOCK_GAP = 3;      // interligne entre blocs d'une même section (pt)
 // Valeurs de base par défaut (quand le thème ne les fixe pas) — alignées sur
 // `getStyles` (PDF) et `computePaginatedFlow`.
 const BASE_FONT = 10;
@@ -393,84 +393,8 @@ export function useCanvasPagination({
     return () => { cancelled = true; };
   }, [hasSavedPositions, relaxPreservingPositions]);
 
-  /**
-   * Auto-ajustement « une seule page » : à partir des hauteurs RÉELLES mesurées,
-   * calcule un facteur d'échelle pour faire tenir le contenu sur une page A4 en
-   * réduisant proportionnellement la taille du texte, des titres et des
-   * espacements — sans jamais descendre sous les planchers de lisibilité.
-   *
-   * Renvoie le thème ajusté (à appliquer puis réaligner) si une réduction est
-   * nécessaire ET utile, sinon `null` (le contenu tient déjà, ou il est si dense
-   * qu'on est déjà au plancher → on laissera la pagination créer une 2ᵉ page).
-   */
-  const computeAutoFitTheme = useCallback((): CVTheme | null => {
-    const { sidebar, main } = getColumnSections(layout);
-    const theme = layout.theme ?? {};
-    const baseFont = theme.fontSize ?? BASE_FONT;
-    const baseHeading = theme.headingSize ?? BASE_HEADING;
-    const baseGap = theme.sectionMargin ?? BASE_SECTION_GAP;
-
-    // Hauteur d'une colonne empilée sur UNE page (somme des hauteurs mesurées +
-    // espacements), avec la même règle de marge que `computePaginatedFlow`.
-    const columnHeight = (sections: string[]): number => {
-      const blocks: { id: string; h: number }[] = [];
-      for (const s of sections) {
-        for (const id of getSectionBlockIds(s, data)) {
-          const h = measureHeightPt(id);
-          if (h != null) blocks.push({ id, h });
-        }
-      }
-      let total = 0;
-      for (let i = 0; i < blocks.length; i++) {
-        if (i > 0) {
-          const changedSection = getParentSectionId(blocks[i].id) !== getParentSectionId(blocks[i - 1].id);
-          total += changedSection ? baseGap : FIT_BLOCK_GAP;
-        }
-        total += blocks[i].h;
-      }
-      return total;
-    };
-
-    const contentHeight = Math.max(columnHeight(sidebar), columnHeight(main));
-    if (contentHeight <= 0) return null;
-
-    const firstStart = isModernTemplate(template) ? 100 : 95;
-    const pageBottomPt = getPageDims(layout).heightPt - PAGE_BOTTOM_MARGIN_PT;
-    const capacity = pageBottomPt - firstStart + OVERFLOW_TOL_PT;
-
-    // Tient déjà sur une page → aucune réduction (laisse le réalignement normal).
-    if (contentHeight <= capacity) return null;
-
-    // Faisable de tenir sur une page une fois réduit au plancher de lisibilité ?
-    // Sinon, on ne rapetisse pas inutilement le texte : on garde une taille
-    // lisible et on laisse la pagination créer une 2ᵉ page (trop de contenu).
-    const minScale = FIT_MIN_FONT / baseFont;
-    if (contentHeight * minScale > capacity) return null;
-
-    // Facteur visé (petite marge de sécurité pour absorber les non-linéarités du
-    // retour à la ligne) borné à [plancher, 1[.
-    const k = Math.min(1, (capacity * 0.98) / contentHeight);
-    const fontSize = Math.max(FIT_MIN_FONT, Math.round(baseFont * k * 2) / 2);
-    const headingSize = Math.max(FIT_MIN_HEADING, Math.round(baseHeading * k * 2) / 2);
-    const sectionMargin = Math.max(FIT_MIN_SECTION_GAP, Math.round(baseGap * k));
-
-    // Déjà au plancher (ou aucune réduction effective) → inutile de réécrire le
-    // thème ; la pagination basculera sur une 2ᵉ page.
-    const unchanged =
-      fontSize === (theme.fontSize ?? BASE_FONT) &&
-      headingSize === (theme.headingSize ?? BASE_HEADING) &&
-      sectionMargin === (theme.sectionMargin ?? BASE_SECTION_GAP);
-    if (unchanged) return null;
-
-    return { ...theme, fontSize, headingSize, sectionMargin };
-  }, [data, layout, template, measureHeightPt]);
-
-  // « Tout réaligner » : tente d'abord de condenser le CV sur UNE page (réduction
-  // mesurée des tailles/espacements jusqu'aux planchers de lisibilité), puis
-  // reflow à partir des hauteurs RÉELLES — empilement sans chevauchement, et 2ᵉ
-  // page seulement si le contenu reste trop dense au plancher.
   const realign = useCallback(() => {
-    const fitTheme = computeAutoFitTheme();
+    const fitTheme = autoFitTheme(template, data, measureHeightPt, measureParts);
     if (fitTheme) {
       // Applique le thème condensé, puis réaligne sur les hauteurs re-mesurées
       // (le double rAF de `realignAfterRender` attend le re-rendu au nouveau thème).
@@ -481,7 +405,7 @@ export function useCanvasPagination({
     const nextLayout = buildPaginatedLayout(data, layout, template);
     if (!nextLayout) return;
     onChange({ ...data, layout: nextLayout });
-  }, [data, layout, template, onChange, buildPaginatedLayout, computeAutoFitTheme, realignAfterRender]);
+  }, [data, layout, template, onChange, buildPaginatedLayout, measureHeightPt, measureParts, realignAfterRender]);
 
   /** Mise à jour du thème depuis la toolbar. `reflow` : les tailles/espacements
    *  ont changé → on réaligne en PRÉSERVANT le placement manuel des blocs et de

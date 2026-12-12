@@ -1,79 +1,18 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useState } from "react";
 import type { CVData, CVTheme, CVFontFamily, PhotoShape, SkillMode } from "@/types/cv";
 import { TextStylesSection } from "./TextStylesSection";
+import { Button } from "@/components/ui/button";
 import { Palette, Check, AlignLeft, Tags, BarChart3, X } from "@/components/icons";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { PHOTO_BORDER_WIDTHS, DEFAULT_PHOTO_BORDER_WIDTH } from "@/lib/photo-frame";
 import { ITEM_SEPARATORS, separatorSpec } from "@/lib/item-separator";
 
-const PRESETS = [
-  { name: "preset_amber", primary: "#fbbf24", sidebarBg: "#f4f4f5", textColor: "#27272a" },
-  { name: "preset_blue", primary: "#2563eb", sidebarBg: "#f8fafc", textColor: "#1e293b" },
-  { name: "preset_green", primary: "#059669", sidebarBg: "#f0fdf4", textColor: "#0f5132" },
-  { name: "preset_red", primary: "#dc2626", sidebarBg: "#fef2f2", textColor: "#7f1d1d" },
-  { name: "preset_indigo", primary: "#6366f1", sidebarBg: "#eef2ff", textColor: "#312e81" },
-  { name: "preset_dark", primary: "#18181b", sidebarBg: "#fafafa", textColor: "#27272a" },
-];
-
-/** Teintes rapides proposées sous chaque champ couleur. */
-const QUICK_SWATCHES: Record<string, string[]> = {
-  accent: ["#fbbf24", "#2563eb", "#059669", "#dc2626", "#6366f1"],
-  sidebar: ["#f4f4f5", "#f8fafc", "#f0fdf4", "#fef2f2", "#eef2ff"],
-  text: ["#27272a", "#1e293b", "#0f5132", "#7f1d1d", "#374151"],
-  page: ["#ffffff", "#fdfcf7", "#f7f7f8", "#fbf8f1", "#f5f8fb"],
-};
-
-/** Polices disponibles sur le canvas (la clé est persistée dans theme.fontFamily). */
-// Stacks alignées sur les polices PDF (src/utils/pdf-fonts.ts) pour que les
-// métriques (chasse, ascendants/descendants) soient identiques canvas ↔ PDF :
-//   sans  → Carlito          (PDF: Carlito ; @font-face auto-hébergé dans globals.css)
-//   serif → Times New Roman  (PDF: Times-Roman, standard PDF)
-//   modern → Inter           (PDF: Inter — préchargée via next/font dans le layout)
-//   mono  → Courier New      (PDF: Courier, standard PDF)
-export const FONT_FAMILIES: Record<CVFontFamily, { label: string; stack: string }> = {
-  sans: { label: "Sans", stack: "'Carlito', sans-serif" },
-  serif: { label: "Serif", stack: "'Times New Roman', Times, serif" },
-  modern: { label: "Modern", stack: "var(--font-inter), 'Inter', system-ui, sans-serif" },
-  mono: { label: "Mono", stack: "'Courier New', Courier, monospace" },
-  // Pack pro : la pile référence la variable next/font (canvas) ET le nom
-  // gstatic (repli) — identique à la famille enregistrée côté PDF.
-  lato: { label: "Lato", stack: "var(--font-lato), 'Lato', sans-serif" },
-  montserrat: { label: "Montserrat", stack: "var(--font-montserrat), 'Montserrat', sans-serif" },
-  poppins: { label: "Poppins", stack: "var(--font-poppins), 'Poppins', sans-serif" },
-  opensans: { label: "Open Sans", stack: "var(--font-opensans), 'Open Sans', sans-serif" },
-  sourcesans: { label: "Source Sans", stack: "var(--font-sourcesans), 'Source Sans 3', sans-serif" },
-  merriweather: { label: "Merriweather", stack: "var(--font-merriweather), 'Merriweather', serif" },
-  playfair: { label: "Playfair", stack: "var(--font-serif), 'Playfair Display', serif" },
-  georgia: { label: "Georgia", stack: "var(--font-gelasio), Georgia, serif" },
-};
-
-/** Noms de famille reconnus dans une pile CSS calculée → clé de police. Ordre :
- *  du plus spécifique au plus générique (aucun repli générique « sans/serif »). */
-const FONT_KEY_MATCHERS: Array<[RegExp, CVFontFamily]> = [
-  [/montserrat/, "montserrat"],
-  [/poppins/, "poppins"],
-  [/open ?sans/, "opensans"],
-  [/source ?sans/, "sourcesans"],
-  [/merriweather/, "merriweather"],
-  [/playfair/, "playfair"],
-  [/gelasio|georgia/, "georgia"],
-  [/lato/, "lato"],
-  [/carlito|calibri/, "sans"],
-  [/times/, "serif"],
-  [/(^|[^a-z])inter([^a-z]|$)/, "modern"], // aussi « __Inter_abc123 » (next/font)
-  [/courier/, "mono"],
-];
-
-/** Clé de police (FONT_FAMILIES) correspondant à une pile CSS `font-family`
- *  (valeur calculée ou inline), ou null si aucune n'est reconnue. */
-export function fontKeyFromStack(css: string): CVFontFamily | null {
-  const s = css.toLowerCase();
-  for (const [re, key] of FONT_KEY_MATCHERS) if (re.test(s)) return key;
-  return null;
-}
+import { FONT_FAMILIES } from "@/lib/cv-fonts";
+import { contrastRatio, palettes, recentWith, swatches } from "@/lib/cv-colors";
+import { ColorField } from "./ColorField";
 
 /** Mode d'affichage des compétences — chaque mode a sa propre vignette visuelle. */
 const SKILL_MODES: Array<{ value: SkillMode; label: string; icon: React.ElementType }> = [
@@ -88,90 +27,6 @@ const PHOTO_SHAPE_OPTIONS: Array<{ value: PhotoShape; label: string; radius: str
   { value: "rounded", label: "shape_rounded", radius: "6px" },
   { value: "square", label: "shape_square", radius: "0" },
 ];
-
-const HEX_RE = /^#?([0-9a-fA-F]{6})$/;
-
-function ColorField({
-  label,
-  value,
-  swatches,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  swatches: string[];
-  onChange: (v: string) => void;
-}) {
-  const t = useTranslations("Theme");
-  const [draft, setDraft] = useState(value);
-  const [lastValue, setLastValue] = useState(value);
-  const pickerRef = useRef<HTMLInputElement>(null);
-
-  // Resynchronise le champ texte quand la valeur change ailleurs (preset,
-  // swatch) — ajustement au rendu, pattern recommandé par la doc React.
-  if (value !== lastValue) {
-    setLastValue(value);
-    setDraft(value);
-  }
-
-  const commitHex = (raw: string) => {
-    const m = raw.trim().match(HEX_RE);
-    if (m) onChange(`#${m[1].toLowerCase()}`);
-    else setDraft(value);
-  };
-
-  return (
-    <div className="flex flex-col gap-2">
-      <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">{label}</span>
-      <div className="flex items-center gap-2">
-        {/* Swatch cliquable → ouvre le sélecteur natif */}
-        <button
-          type="button"
-          className="size-7 rounded-lg border border-border/70 shrink-0 cursor-pointer shadow-sm ring-1 ring-inset ring-white/20 transition-transform hover:scale-105"
-          style={{ backgroundColor: value }}
-          title={t("pick_color")}
-          onClick={() => pickerRef.current?.click()}
-        />
-        <input
-          ref={pickerRef}
-          type="color"
-          value={HEX_RE.test(value) ? value : "#000000"}
-          onChange={(e) => onChange(e.target.value)}
-          className="sr-only"
-          tabIndex={-1}
-        />
-        {/* Hex inline */}
-        <input
-          type="text"
-          value={draft}
-          spellCheck={false}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={(e) => commitHex(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") commitHex((e.target as HTMLInputElement).value);
-          }}
-          className="w-full min-w-0 text-[10px] font-mono px-2 py-1 rounded-md border border-border/70 bg-background text-foreground outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/40 transition-all"
-        />
-      </div>
-      {/* Teintes rapides */}
-      <div className="flex gap-1.5">
-        {swatches.map((c) => (
-          <button
-            key={c}
-            type="button"
-            onClick={() => onChange(c)}
-            className={cn(
-              "size-4 rounded-full border transition-transform hover:scale-125",
-              value.toLowerCase() === c.toLowerCase() ? "border-foreground ring-2 ring-offset-1 ring-offset-popover ring-foreground/30" : "border-border/60"
-            )}
-            style={{ backgroundColor: c }}
-            title={c}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
 
 function SliderField({
   label,
@@ -204,88 +59,16 @@ function SliderField({
       </div>
       <input
         type="range"
+        aria-label={label}
         min={min}
         max={max}
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        onMouseUp={onCommit}
-        onTouchEnd={onCommit}
+        onPointerUp={onCommit}
+        onKeyUp={onCommit}
         className="slider-premium w-full"
       />
-    </div>
-  );
-}
-
-/** Fonds de sidebar proposés en un clic (dont « Aucun » = transparent). */
-const SIDEBAR_BG_PRESETS: Array<{ label: string; value: string }> = [
-  { label: "bg_none", value: "transparent" },
-  { label: "bg_light_gray", value: "#f4f4f5" },
-  { label: "bg_gray", value: "#e5e7eb" },
-  { label: "bg_navy", value: "#1e293b" },
-  { label: "bg_slate", value: "#0f172a" },
-];
-
-/** Édition du style de la barre latérale : couleur de fond + option « aucun
- *  fond » (transparent) pour la retirer. `sidebarBg` pilote canvas ET PDF. */
-function SidebarStyle({
-  theme,
-  onThemeChange,
-}: {
-  theme: CVTheme;
-  onThemeChange: (updates: Partial<CVTheme>, opts?: { reflow?: boolean }) => void;
-}) {
-  const t = useTranslations("Theme");
-  const raw = theme.sidebarBg ?? "";
-  const transparent = raw === "" || raw.toLowerCase() === "transparent";
-  const current = transparent ? "#f4f4f5" : raw;
-
-  return (
-    <div className="flex flex-col gap-3">
-      <button
-        type="button"
-        onClick={() => onThemeChange({ sidebarBg: transparent ? "#f4f4f5" : "transparent" })}
-        className={cn(
-          "self-start text-[10px] font-semibold px-2 py-1 rounded-md border transition-colors",
-          transparent
-            ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15"
-            : "border-border/70 text-muted-foreground hover:text-foreground hover:bg-muted/50"
-        )}
-      >
-        {transparent ? t("enable_bg") : t("remove_bg")}
-      </button>
-
-      {!transparent && (
-        <ColorField
-          label={t("bg_color")}
-          value={current}
-          swatches={QUICK_SWATCHES.sidebar}
-          onChange={(v) => onThemeChange({ sidebarBg: v })}
-        />
-      )}
-
-      <div className="flex flex-wrap gap-1.5">
-        {SIDEBAR_BG_PRESETS.map((p) => {
-          const active = transparent ? p.value === "transparent" : raw.toLowerCase() === p.value.toLowerCase();
-          return (
-            <button
-              key={p.value}
-              type="button"
-              onClick={() => onThemeChange({ sidebarBg: p.value })}
-              title={t(p.label)}
-              className={cn(
-                "size-6 rounded-md border transition-transform hover:scale-110 relative",
-                active ? "border-foreground ring-2 ring-offset-1 ring-offset-popover ring-primary" : "border-border/60"
-              )}
-              style={
-                p.value === "transparent"
-                  ? { backgroundImage: "linear-gradient(45deg,#ddd 25%,transparent 25%,transparent 75%,#ddd 75%),linear-gradient(45deg,#ddd 25%,#fff 25%,#fff 75%,#ddd 75%)", backgroundSize: "8px 8px", backgroundPosition: "0 0,4px 4px" }
-                  : { backgroundColor: p.value }
-              }
-            />
-          );
-        })}
-      </div>
     </div>
   );
 }
@@ -304,9 +87,7 @@ interface ThemePanelProps {
   theme: CVTheme;
   /** `reflow: true` quand le changement affecte les dimensions → réaligner. */
   onThemeChange: (updates: Partial<CVTheme>, opts?: { reflow?: boolean }) => void;
-  /** En mode compact (toolbar Canva-style), masque les sections déplacées
-   *  inline (police, taille). Le bouton garde son rôle de "presets + dimensions". */
-  compact?: boolean;
+  onRealign: () => void;
   onClose: () => void;
   /** The CV (Styles › remove inline formatting). */
   data?: CVData;
@@ -315,13 +96,25 @@ interface ThemePanelProps {
 
 /** Bouton "Thème" de la toolbar canvas + popover de personnalisation
  *  (presets, couleurs, police, compétences, tailles, espacements). */
-export function ThemePanel({ theme, onThemeChange, compact = false, data, onDataChange, onClose }: ThemePanelProps) {
+export function ThemePanel({ theme, onThemeChange, data, onDataChange, onRealign, onClose }: ThemePanelProps) {
   const t = useTranslations("Theme");
+  const tools = useTranslations("Canvas");
+  const [tab, setTab] = useState<"colors" | "type_tab" | "layout_tab">("colors");
+  const accent = theme.primaryColor ?? "#1a1a1a";
+  const text = theme.textColor ?? "#27272a";
+  const page = theme.pageBg ?? "#ffffff";
+  const inks = swatches(...(theme.brandColors ?? []).slice(0, 2), ...(theme.recentColors ?? []).slice(0, 2),
+    ...palettes.map(p => p.primaryColor), "#075968", "#475569");
+  const pick = (key: "primaryColor" | "textColor" | "pageBg" | "photoBorderColor") => (color: string) =>
+    onThemeChange({ [key]: color, recentColors: recentWith(theme, color) });
+  const visible = (id: string) => data?.layout?.pages.some(p => p.main.includes(id) || p.sidebar.includes(id));
+  const hasSkills = visible("skills") && !!data?.skills.length;
+  const hasEntries = visible("experience") && (data?.experiences.length ?? 0) > 1;
   const activeFont = theme.fontFamily ?? "sans";
   const activeSkillMode = theme.skillMode ?? "text";
 
   return (
-    <aside id="canvas-theme-inspector" aria-label={t("heading")} className="w-[min(300px,46%)] shrink-0 overflow-y-auto border-l border-divider bg-panel p-4 scrollbar-thin"
+    <aside id="canvas-theme-inspector" aria-label={t("heading")} className="w-[min(300px,46%)] max-[760px]:absolute max-[760px]:inset-y-0 max-[760px]:right-0 max-[760px]:z-30 max-[760px]:w-[min(300px,100%)] shrink-0 overflow-y-auto border-l border-divider bg-panel p-4 scrollbar-thin"
       onKeyDown={(event) => {
         if (event.key === "Escape" && !event.defaultPrevented) {
           event.preventDefault();
@@ -339,69 +132,52 @@ export function ThemePanel({ theme, onThemeChange, compact = false, data, onData
               className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-focus"><X size={15} /></button>
           </div>
 
-          {/* Presets — palettes 2 couleurs (accent + fond) */}
-          <Section title={t("palettes")}>
-            <div className="grid grid-cols-3 gap-2">
-              {PRESETS.map((preset) => {
-                const isActive =
-                  (theme.primaryColor ?? "#fbbf24").toLowerCase() === preset.primary.toLowerCase() &&
-                  (theme.sidebarBg ?? "#f4f4f5").toLowerCase() === preset.sidebarBg.toLowerCase();
-                return (
-                  <button
-                    key={preset.name}
-                    type="button"
-                    className={cn(
-                      "group relative flex flex-col gap-1.5 p-2 rounded-xl border transition-all text-left",
-                      isActive ? "border-primary bg-primary/5 shadow-sm" : "border-border/60 bg-card hover:border-border hover:shadow-sm hover:-translate-y-0.5"
-                    )}
-                    onClick={() =>
-                      onThemeChange({
-                        primaryColor: preset.primary,
-                        sidebarBg: preset.sidebarBg,
-                        textColor: preset.textColor,
-                      })
-                    }
-                    title={t(preset.name)}
-                  >
-                    <span className="flex h-7 w-full rounded-lg overflow-hidden border border-border/30 shadow-inner">
-                      <span className="flex-[2]" style={{ backgroundColor: preset.primary }} />
-                      <span className="flex-[3]" style={{ backgroundColor: preset.sidebarBg }} />
-                    </span>
-                    <span className="text-[9px] font-medium text-muted-foreground truncate leading-tight">{t(preset.name)}</span>
-                    {isActive && (
-                      <span className="absolute -top-1.5 -right-1.5 size-4 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-md ring-2 ring-popover">
-                        <Check size={9} strokeWidth={3.5} />
+          <div role="group" aria-label={t("heading")} className="grid grid-cols-3 rounded-lg border border-divider bg-muted/40 p-0.5">
+            {(["colors", "type_tab", "layout_tab"] as const).map(id =>
+              <button type="button" key={id} aria-pressed={tab === id} onClick={() => setTab(id)}
+                className={cn("h-8 rounded-md text-xs font-medium focus-visible:outline-focus",
+                  tab === id ? "bg-panel text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                {t(id)}
+              </button>)}
+          </div>
+          {tab === "colors" && <>
+            <Section title={t("palettes")}>
+              <div className="grid grid-cols-3 gap-1.5">
+                {palettes.map(({ name, primaryColor, textColor, pageBg }) => {
+                  const active = accent === primaryColor && text === textColor && page === pageBg;
+                  return (
+                    <button type="button" key={name} title={t(name)} aria-label={t(name)} aria-pressed={active}
+                      className={cn("relative rounded-lg border border-divider p-2 hover:border-primary focus-visible:outline-focus",
+                        active && "ring-2 ring-primary")} style={{ backgroundColor: pageBg }}
+                      onClick={() => onThemeChange({ primaryColor, textColor, pageBg })}>
+                      <span className="flex items-center gap-2" aria-hidden>
+                        <span className="text-lg font-bold" style={{ color: primaryColor }}>Aa</span>
+                        <span className="flex flex-1 flex-col gap-1">
+                          <span className="h-1 rounded" style={{ backgroundColor: primaryColor }} />
+                          <span className="h-0.5 w-3/4 rounded" style={{ backgroundColor: textColor }} />
+                        </span>
                       </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </Section>
+                      {active && <Check size={14} className="absolute -right-1 -top-1 rounded-full bg-primary p-0.5 text-primary-foreground" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </Section>
+            <ColorField label={t("accent")} value={accent} colors={inks} onChange={pick("primaryColor")} />
+            <ColorField label={t("text")} value={text} colors={swatches("#18181b", "#334155", ...inks)} onChange={pick("textColor")} />
+            <ColorField label={t("page_bg")} value={page} colors={swatches("#ffffff", "#f4f4f5", "#f1f5fa", ...palettes.map(p => p.pageBg), "#fff8ee")} onChange={pick("pageBg")} />
+            {Math.min(contrastRatio(text, page), contrastRatio(accent, page)) < 4.5 &&
+              <p role="status" className="rounded-lg border border-divider bg-muted p-2 text-xs">{t("low_contrast")}</p>}
+          </>}
 
-          {/* Couleurs — aération accrue entre les blocs */}
-          <Section title={t("colors")}>
-            <div className="grid grid-cols-2 gap-x-5 gap-y-4">
-              <ColorField label={t("accent")} value={theme.primaryColor || "#fbbf24"} swatches={QUICK_SWATCHES.accent} onChange={(v) => onThemeChange({ primaryColor: v })} />
-              <ColorField label={t("text")} value={theme.textColor || "#27272a"} swatches={QUICK_SWATCHES.text} onChange={(v) => onThemeChange({ textColor: v })} />
-              <ColorField label={t("page_bg")} value={theme.pageBg || "#ffffff"} swatches={QUICK_SWATCHES.page} onChange={(v) => onThemeChange({ pageBg: v })} />
-            </div>
-          </Section>
-
-          {/* Sidebar — fond de la barre latérale (modern / classic), avec option
-              « aucun fond » (transparent) pour la retirer. Canvas + PDF synchros. */}
-          <Section title={t("sidebar")}>
-            <SidebarStyle theme={theme} onThemeChange={onThemeChange} />
-          </Section>
-
-          {/* Police — masquée en mode compact (déplacée inline dans la toolbar) */}
-          {!compact && (
+          {tab === "type_tab" && <>
             <Section title={t("font")}>
               <div className="grid grid-cols-4 gap-1.5">
                 {(Object.entries(FONT_FAMILIES) as Array<[CVFontFamily, { label: string; stack: string }]>).map(([key, font]) => (
                   <button
                     key={key}
                     type="button"
+                    aria-pressed={activeFont === key}
                     onClick={() => onThemeChange({ fontFamily: key }, { reflow: true })}
                     className={cn(
                       "flex flex-col items-center gap-1 px-1 py-2 rounded-xl border transition-all",
@@ -414,10 +190,67 @@ export function ThemePanel({ theme, onThemeChange, compact = false, data, onData
                 ))}
               </div>
             </Section>
-          )}
 
+          {/* Reusable styles per kind of text */}
+          <Section title={t("styles")}>
+            <TextStylesSection theme={theme} onThemeChange={onThemeChange} data={data} onDataChange={onDataChange} />
+          </Section>
+
+          </>}
+          {tab === "layout_tab" && <>
+            <div className="space-y-1.5">
+              <Button type="button" variant="outline" size="sm" className="w-full" onClick={onRealign}>
+                {tools("menu_realign")}
+              </Button>
+              <p className="text-xs leading-relaxed text-muted-foreground">{tools("realign_tooltip")}</p>
+            </div>
+          <Section title={t("dimensions")}>
+            <div className="flex flex-col gap-4">
+              <SliderField
+                label={t("font_size")}
+                value={theme.fontSize ?? 10}
+                unit="pt"
+                min={8}
+                max={14}
+                step={0.5}
+                onChange={(v) => onThemeChange({ fontSize: v })}
+                onCommit={() => onThemeChange({}, { reflow: true })}
+              />
+              <SliderField
+                label={t("heading_size")}
+                value={theme.textStyles?.sectionHeading?.size ?? theme.headingSize ?? 12}
+                unit="pt"
+                min={theme.textStyles?.sectionHeading?.size !== undefined ? 6 : 9}
+                max={theme.textStyles?.sectionHeading?.size !== undefined ? 30 : 18}
+                step={0.5}
+                onChange={(v) => onThemeChange(theme.textStyles?.sectionHeading?.size !== undefined
+                  ? { textStyles: { ...theme.textStyles, sectionHeading: { ...theme.textStyles.sectionHeading, size: v } } }
+                  : { headingSize: v })}
+                onCommit={() => onThemeChange({}, { reflow: true })}
+              />
+              <SliderField
+                label={t("section_spacing")}
+                value={theme.sectionMargin ?? 8}
+                unit="pt"
+                min={2}
+                max={24}
+                step={1}
+                onChange={(v) => onThemeChange({ sectionMargin: v })}
+                onCommit={() => onThemeChange({}, { reflow: true })}
+              />
+              <SliderField
+                label={t("line_height")}
+                value={theme.lineHeight ?? 1.15}
+                min={1.0}
+                max={1.6}
+                step={0.05}
+                onChange={(v) => onThemeChange({ lineHeight: v })}
+                onCommit={() => onThemeChange({}, { reflow: true })}
+              />
+            </div>
+          </Section>
           {/* Compétences — vignettes illustrées plutôt que boutons texte */}
-          <Section title={t("skill_style")}>
+          {hasSkills && <Section title={t("skill_style")}>
             <div className="grid grid-cols-3 gap-2">
               {SKILL_MODES.map(({ value, label, icon: Icon }) => {
                 const active = activeSkillMode === value;
@@ -425,6 +258,7 @@ export function ThemePanel({ theme, onThemeChange, compact = false, data, onData
                   <button
                     key={value}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => onThemeChange({ skillMode: value }, { reflow: true })}
                     className={cn(
                       "flex flex-col items-center gap-1.5 px-1 py-2.5 rounded-xl border transition-all",
@@ -441,10 +275,9 @@ export function ThemePanel({ theme, onThemeChange, compact = false, data, onData
                 );
               })}
             </div>
-          </Section>
+          </Section>}
 
-          {/* Photo de profil (template Moderne) : forme + bordure */}
-          <Section title={t("photo")}>
+          {data?.personalInfo.photo && <Section title={t("photo")}>
             <div className="flex flex-col gap-3">
               <div className="grid grid-cols-3 gap-2">
                 {PHOTO_SHAPE_OPTIONS.map(({ value, label, radius }) => {
@@ -453,6 +286,7 @@ export function ThemePanel({ theme, onThemeChange, compact = false, data, onData
                     <button
                       key={value}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => onThemeChange({ photoShape: value })}
                       className={cn(
                         "flex flex-col items-center gap-1.5 px-1 py-2.5 rounded-xl border transition-all",
@@ -475,6 +309,7 @@ export function ThemePanel({ theme, onThemeChange, compact = false, data, onData
                       <button
                         key={w}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => onThemeChange({ photoBorderWidth: w })}
                         className={cn(
                           "h-7 flex-1 rounded-md border text-[10px] font-mono transition-colors",
@@ -487,17 +322,17 @@ export function ThemePanel({ theme, onThemeChange, compact = false, data, onData
                   })}
                 </div>
               </div>
-              <ColorField
+              {(theme.photoBorderWidth ?? DEFAULT_PHOTO_BORDER_WIDTH) > 0 && <ColorField
                 label={t("border_color")}
                 value={theme.photoBorderColor || theme.primaryColor || "#1a1a1a"}
-                swatches={QUICK_SWATCHES.accent}
-                onChange={(v) => onThemeChange({ photoBorderColor: v })}
-              />
+                colors={inks}
+                onChange={pick("photoBorderColor")}
+              />}
             </div>
-          </Section>
+          </Section>}
 
           {/* Séparateur entre expériences (optionnel, purement graphique) */}
-          <Section title={t("separator")}>
+          {hasEntries && <Section title={t("separator")}>
             <div className="flex flex-col gap-2">
               <div className="grid grid-cols-3 gap-2">
                 {ITEM_SEPARATORS.map((value) => {
@@ -511,6 +346,7 @@ export function ThemePanel({ theme, onThemeChange, compact = false, data, onData
                     <button
                       key={value}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => onThemeChange({ itemSeparator: value }, { reflow: true })}
                       className={cn(
                         "flex flex-col items-center gap-1.5 px-2 py-2.5 rounded-xl border transition-all",
@@ -535,57 +371,9 @@ export function ThemePanel({ theme, onThemeChange, compact = false, data, onData
               </div>
               <span className="text-[10px] text-muted-foreground">{t("separator_hint")}</span>
             </div>
-          </Section>
+          </Section>}
 
-          {/* Reusable styles per kind of text */}
-          <Section title={t("styles")}>
-            <TextStylesSection theme={theme} onThemeChange={onThemeChange} data={data} onDataChange={onDataChange} />
-          </Section>
-
-          {/* Dimensions */}
-          <Section title={t("dimensions")}>
-            <div className="flex flex-col gap-4">
-              <SliderField
-                label={t("font_size")}
-                value={theme.fontSize ?? 10}
-                unit="pt"
-                min={8}
-                max={14}
-                step={0.5}
-                onChange={(v) => onThemeChange({ fontSize: v })}
-                onCommit={() => onThemeChange({}, { reflow: true })}
-              />
-              <SliderField
-                label={t("heading_size")}
-                value={theme.headingSize ?? 12}
-                unit="pt"
-                min={9}
-                max={18}
-                step={0.5}
-                onChange={(v) => onThemeChange({ headingSize: v })}
-                onCommit={() => onThemeChange({}, { reflow: true })}
-              />
-              <SliderField
-                label={t("section_spacing")}
-                value={theme.sectionMargin ?? 8}
-                unit="pt"
-                min={2}
-                max={24}
-                step={1}
-                onChange={(v) => onThemeChange({ sectionMargin: v })}
-                onCommit={() => onThemeChange({}, { reflow: true })}
-              />
-              <SliderField
-                label={t("line_height")}
-                value={theme.lineHeight ?? 1.15}
-                min={1.0}
-                max={1.6}
-                step={0.05}
-                onChange={(v) => onThemeChange({ lineHeight: v })}
-                onCommit={() => onThemeChange({}, { reflow: true })}
-              />
-            </div>
-          </Section>
+          </>}
       </div>
     </aside>
   );

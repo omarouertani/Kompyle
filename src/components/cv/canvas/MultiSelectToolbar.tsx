@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useRef } from "react";
+import { ColorPicker } from "./ColorPicker";
+
+import React from "react";
 import { useTranslations } from "next-intl";
 import { useDismiss } from "@/hooks/use-dismiss";
 import { useShortcutPlatform } from "@/lib/shortcuts";
@@ -23,7 +25,7 @@ import {
   ChevronDown,
 } from "@/components/icons";
 import type { CVFontFamily } from "@/types/cv";
-import { FONT_FAMILIES } from "./ThemePanel";
+import { FONT_FAMILIES } from "@/lib/cv-fonts";
 
 export type AlignKind =
   | "left"
@@ -97,7 +99,7 @@ export function MultiSelectToolbar({ count, hasGroup, onAlign, onGroup, onUngrou
       {showFormat && (
         <>
           <SelectionFontPicker onPick={(stack) => onApplyFont!(stack)} title={t("ms_apply_font")} />
-          <SelectionColorButton onPick={(c) => onApplyColor!(c)} title={t("ms_apply_color")} />
+          <ColorPicker onPick={(c) => onApplyColor!(c)} label={t("ms_apply_color")} />
           <Btn onClick={() => onToggle!("bold")} title={t("ms_apply_bold")}><Bold size={13} strokeWidth={2.5} /></Btn>
           <Btn onClick={() => onToggle!("italic")} title={t("ms_apply_italic")}><Italic size={13} strokeWidth={2.5} /></Btn>
           <div className="w-px h-4 bg-border/60 mx-0.5" />
@@ -159,32 +161,6 @@ function SelectionFontPicker({ onPick, title }: { onPick: (stack: string) => voi
           </div>
         </>
       )}
-    </div>
-  );
-}
-
-/** Bouton couleur (sélecteur natif) pour la multi-sélection. */
-function SelectionColorButton({ onPick, title }: { onPick: (color: string) => void; title: string }) {
-  const ref = useRef<HTMLInputElement>(null);
-  return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={() => ref.current?.click()}
-        title={title}
-        className="p-1 h-6 w-6 flex flex-col items-center justify-center rounded hover:bg-background/80 text-muted-foreground hover:text-foreground transition-colors"
-      >
-        <span className="text-[11px] font-bold leading-none">A</span>
-        <span className="block h-[3px] w-3 rounded-sm bg-foreground" />
-      </button>
-      <input
-        ref={ref}
-        type="color"
-        defaultValue="#000000"
-        onChange={(e) => onPick(e.target.value)}
-        className="sr-only"
-        tabIndex={-1}
-      />
     </div>
   );
 }

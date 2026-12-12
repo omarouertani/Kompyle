@@ -1,8 +1,12 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import { ColorPicker } from "./ColorPicker";
+
+import { useDismiss } from "@/hooks/use-dismiss";
+import React, { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { X, Search, Pipette, Plus, MoreHorizontal } from "@/components/icons";
+import { normalizeColor } from "@/lib/cv-colors";
 import { cn } from "@/lib/utils";
 
 /** Default solid colors — laid out as a 7-column grid like Canva's palette. */
@@ -59,6 +63,7 @@ function matchesQuery(color: string, query: string): boolean {
 }
 
 interface ColorDrawerProps {
+  trigger: React.RefObject<HTMLElement | null>;
   open: boolean;
   /** Currently selected color (highlighted with a ring). */
   value?: string | null;
@@ -77,7 +82,7 @@ interface ColorDrawerProps {
 /** Left-side floating drawer matching screenshot 2: search + sections (text
  *  colors, brand kit, default solids). Opens over the canvas without pushing
  *  it, dismissed via close button, Escape, or click outside. */
-export function ColorDrawer({ open, value, recent, brand = [], onPick, onClose, onAddBrand, onRemoveBrand }: ColorDrawerProps) {
+export function ColorDrawer({ trigger, open, value, recent, brand = [], onPick, onClose, onAddBrand, onRemoveBrand }: ColorDrawerProps) {
   const t = useTranslations("Canvas");
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
@@ -86,31 +91,10 @@ export function ColorDrawer({ open, value, recent, brand = [], onPick, onClose, 
   const currentColor = value && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : "#000000";
   const isInBrand = brand.some((c) => c.toLowerCase() === currentColor);
 
-  // Dismiss on Escape / outside click. We attach on next tick to skip the
-  // click event that just opened the drawer.
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
-        onClose();
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    const timer = window.setTimeout(() => {
-      document.addEventListener("mousedown", onDown);
-    }, 0);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open, onClose]);
-
+  useDismiss(open, onClose, panelRef, trigger);
   if (!open) return null;
 
+  const typedColor = normalizeColor(query);
   const recentList = (recent ?? []).filter((c) => matchesQuery(c, query));
   const textPresets = TEXT_PRESETS.filter((c) => matchesQuery(c, query));
   // « Afficher tout » (ou une recherche active) déplie la palette étendue.
@@ -121,7 +105,7 @@ export function ColorDrawer({ open, value, recent, brand = [], onPick, onClose, 
     <div
       ref={panelRef}
       data-canvas-toolbar
-      className="absolute left-3 top-[60px] z-40 w-[340px] max-h-[calc(100%-72px)] flex flex-col popover-surface overflow-hidden"
+      className="absolute left-3 top-[60px] z-40 w-[min(340px,calc(100%-24px))] max-h-[calc(100%-72px)] flex flex-col popover-surface overflow-hidden"
       onMouseDown={(e) => e.stopPropagation()}
     >
       {/* Header */}
@@ -158,10 +142,23 @@ export function ColorDrawer({ open, value, recent, brand = [], onPick, onClose, 
           <input
             type="text"
             value={query}
+            aria-label={t("color_search_placeholder")}
+            onKeyDown={e => {
+              if (typedColor && e.key === "Enter") {
+                e.preventDefault();
+                onPick(typedColor);
+                setQuery("");
+              }
+            }}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("color_search_placeholder")}
             className="w-full h-9 pl-8 pr-3 rounded-md border border-input bg-elevated focus:bg-elevated focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/40 transition-all text-xs"
           />
+          {typedColor && (
+            <button type="button" className="absolute right-2 top-1.5 size-6 rounded-md border border-divider"
+              style={{ backgroundColor: typedColor }} title={t("apply_color", { color: typedColor })}
+              onMouseDown={e => e.preventDefault()} onClick={() => { onPick(typedColor); setQuery(""); }} />
+          )}
         </div>
       </div>
 
@@ -174,7 +171,7 @@ export function ColorDrawer({ open, value, recent, brand = [], onPick, onClose, 
             <span className="text-[11px] font-semibold text-foreground">{t("color_section_text")}</span>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            <CustomColorButton onPick={onPick} value={value ?? null} />
+            <ColorPicker rainbow label={t("free_custom_color")} onPick={onPick} value={value ?? undefined} />
             <EyedropperButton onPick={onPick} />
             {[...new Set([...(recentList ?? []), ...textPresets])].slice(0, 5).map((c) => (
               <Swatch key={c} color={c} active={(value ?? "").toLowerCase() === c.toLowerCase()} onClick={() => onPick(c)} />
@@ -300,41 +297,6 @@ function BrandSwatch({
           <X size={9} strokeWidth={3} />
         </button>
       )}
-    </div>
-  );
-}
-
-/** "Rainbow + plus" entry: opens the native color picker to allow any custom
- *  color. We hide the actual input and trigger it via a styled button so the
- *  swatch matches Canva's visual treatment. */
-function CustomColorButton({ value, onPick }: { value: string | null; onPick: (c: string) => void }) {
-  const tu = useTranslations("UI");
-  const ref = useRef<HTMLInputElement>(null);
-  return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={() => ref.current?.click()}
-        onMouseDown={(e) => e.preventDefault()}
-        className="size-7 rounded-full shrink-0 border border-border/60 flex items-center justify-center shadow-sm relative overflow-hidden"
-        style={{
-          background:
-            "conic-gradient(from 90deg at 50% 50%, #ef4444, #f97316, #fbbf24, #22c55e, #06b6d4, #3b82f6, #a855f7, #ec4899, #ef4444)",
-        }}
-        title={tu("custom_color")}
-      >
-        <span className="absolute inset-1 rounded-full bg-card flex items-center justify-center">
-          <Plus size={11} className="text-foreground" />
-        </span>
-      </button>
-      <input
-        ref={ref}
-        type="color"
-        defaultValue={value && /^#[0-9a-f]{6}$/i.test(value) ? value : "#000000"}
-        onChange={(e) => onPick(e.target.value)}
-        className="sr-only"
-        tabIndex={-1}
-      />
     </div>
   );
 }

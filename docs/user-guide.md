@@ -64,13 +64,16 @@ The page you edit is the PDF you export.
 - A **long experience** that does not fit continues on the next page between two bullets; its heading stays with at least its first bullet. Editing the continued part edits the same experience.
 - **Sections** shows, hides and renames sections, or adds a free one. **Layers** reorders them.
 - **Insert** adds text boxes, lines, shapes, images, icons or a profile photo.
-- **Theme** sets palettes, colors, fonts, sizes, spacing, the skill style (text, tags or 1–5 bars) and an optional separator between experiences.
-- **Theme › Styles** gives each kind of text (section headings, job titles, dates, body text) one style for the whole CV: weight, italic, capitals, size and colour. Formatting applied to a selection still wins. **Reset style** returns to the template's look; **Remove inline formatting** clears formatting applied by hand to that kind of text. The PDF follows every setting; Word keeps colour, weight, italic and capitals.
-- Three templates: **Sillage** for general applications, **Aurore** for early careers, **Atlas** for experienced candidates.
+- **Inspector** sets palettes, colors, fonts, sizes, spacing, the skill style (text, tags or 1–5 bars) and an optional separator between experiences.
+- **Inspector › Type › Styles** gives each kind of text (section headings, job titles, dates, body text) one style for the whole CV: weight, italic, capitals, size and colour. Formatting applied to a selection still wins. **Reset style** returns to the template's look; **Remove inline formatting** clears formatting applied by hand to that kind of text. The PDF follows every setting; Word keeps colour, weight, italic and capitals.
+- Choose **Prisme** to highlight skills, **Cap** to start with experience or **Plume** to feature projects. **Sillage**, **Aurore** and **Atlas** remain available. All six templates use one column. Check the final PDF in the ATS view, especially after moving blocks by hand.
+- Under **Inspector › Colors**, choose a palette or pick the accent, text and page colours separately. Click the colour chip beside a hex value for [60 one-click shades](screenshots/color-picker-v0140.png). Use the arrow keys to browse, Enter to pick or Escape to cancel. For a custom shade adjust hue, saturation and lightness, compare the original and preview, then choose **Apply**. Paste a three- or six-digit hex value and press Enter. A warning flags low contrast. The toolbar swatches apply to the selection or, when nothing is selected, to the whole CV.
+- **Inspector › Layout** groups sizes and spacing with controls for visible content. Add a photo to enable its shape and border. Separators appear when you have multiple jobs.
+- **Inspector › Layout › Realign all** tries spacing adjustments before reducing body text in half-point steps down to 9 pt. It respects manual page breaks and keeps longer CVs on several pages.
 - **Undo / redo** with <kbd>Ctrl</kbd>+<kbd>Z</kbd> (<kbd>⌘</kbd>+<kbd>Z</kbd> on macOS) / <kbd>Ctrl</kbd>+<kbd>Y</kbd> on Windows, <kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> on macOS or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> on Linux. Each document (profile, version and CV language) has its own history: switching never undoes another document's edits. Changing the template or deleting a page keeps every block's settings and is one Undo step.
 
 <p align="center">
-  <img src="screenshots/cv-styles-v080.png" alt="The v0.8.0 Theme panel with reusable CV text styles visible next to the sample document" width="760">
+  <img src="screenshots/editor-v0140.png" alt="Prisme with the colour inspector next to the sample document" width="760">
 </p>
 
 ## The Assistant

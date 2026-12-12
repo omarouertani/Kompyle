@@ -13,9 +13,8 @@ import { useEffect, useRef, type RefObject } from "react";
  * déclencheur + panneau, y compris un panneau rendu dans un portail).
  */
 /** Floating layers rendered in a portal (Select, menu) that belong to whatever opened them. */
-const NESTED_LAYER = '[data-slot="select-content"], [data-slot="dropdown-menu-content"], [data-slot="tooltip-content"]';
-
-const NESTED_MENU = '[data-slot="select-content"], [data-slot="dropdown-menu-content"]';
+const NESTED_MENU = '[data-slot="color-picker-popup"], [data-slot="select-content"], [data-slot="dropdown-menu-content"]';
+const NESTED_LAYER = NESTED_MENU + ', [data-slot="tooltip-content"]';
 
 export function useDismiss(open: boolean, onClose: () => void, ...refs: RefObject<HTMLElement | null>[]) {
   const onCloseRef = useRef(onClose);

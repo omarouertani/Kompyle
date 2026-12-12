@@ -91,9 +91,7 @@ export function canadianLayout(): CVLayout {
 /** Initial document order for the gallery, independent of the legacy engines. */
 export function layoutForTemplate(template: string): CVLayout {
   const def = getTemplateDef(template);
-  const main = def.id === "aurore"
-    ? ["summary", "education", "projects", "skills", "experience"]
-    : ["summary", "experience", "skills", "education", "projects"];
+  const main = def.order ?? ["summary", "experience", "skills", "education", "projects"];
   return { pages: [{ sidebar: [], main: [...main, "languages", "certifications", "interests"] }], theme: { ...def.theme } };
 }
 
@@ -767,22 +765,18 @@ export function computePaginatedFlow(
     const capacityFirst = PAGE_BOTTOM - firstStart;
     const freshCapacity = PAGE_BOTTOM - NEXT_START;
 
-    // Compression adaptative : si la colonne déborde d'une page, on resserre
-    // l'espacement inter-sections (jusqu'à MIN_SECTION_GAP) pour tenter de
-    // rester sur une seule page avant de paginer.
-    let sectionGap = SECTION_GAP;
-    if (columnHeight(sectionGap) > capacityFirst + OVERFLOW_TOL && sectionGap > MIN_SECTION_GAP) {
-      let best = MIN_SECTION_GAP;
-      for (let g = sectionGap; g >= MIN_SECTION_GAP; g--) {
-        if (columnHeight(g) <= capacityFirst) { best = g; break; }
-      }
-      sectionGap = best;
-    }
-
-    const height = columnHeight(sectionGap);
-    // Pagination choices stored on the blocks (page break, start page, keep with next).
     const choice = (id: string) => blockStateOf(layout, id);
     const forcedBreaks = blocks.some((blk) => choice(blk.id)?.breakBefore || (choice(blk.id)?.startPage ?? 0) > 0);
+    // Preserve requested spacing on multi-page CVs. Tighten only when it
+    // saves a page, or when explicitly preserving a single-page import.
+    let sectionGap = SECTION_GAP;
+    if (!forcedBreaks && sectionGap > MIN_SECTION_GAP && columnHeight(sectionGap) > capacityFirst + OVERFLOW_TOL) {
+      for (let gap = sectionGap - 1; gap >= MIN_SECTION_GAP; gap--) {
+        if (columnHeight(gap) <= capacityFirst + OVERFLOW_TOL) { sectionGap = gap; break; }
+      }
+      if (fitSinglePage && columnHeight(sectionGap) > capacityFirst + OVERFLOW_TOL) sectionGap = MIN_SECTION_GAP;
+    }
+    const height = columnHeight(sectionGap);
     const fitsOnePage = !forcedBreaks && height <= capacityFirst + OVERFLOW_TOL;
     // Preserve the entire column of a dense one-page original, including its gaps.
     const scale = fitSinglePage && !fitsOnePage ? Math.min(1, capacityFirst / height) : 1;

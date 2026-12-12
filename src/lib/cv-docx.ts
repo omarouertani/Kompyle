@@ -199,7 +199,7 @@ export function cvDocxParagraphs(source: CVData, model: CVExportModel = buildExp
             return new TextRun({
               text: h.allCaps === false ? label : label.toUpperCase(),
               font: base.font,
-              size: base.size + 4,
+              size: Math.round((theme.textStyles?.sectionHeading?.size ?? theme.headingSize ?? (base.size / 2 + 2)) * 2),
               bold: h.bold ?? true,
               italics: h.italics,
               color: h.color ?? accent,
@@ -215,7 +215,12 @@ export function cvDocxParagraphs(source: CVData, model: CVExportModel = buildExp
 
 function docxBase(data: CVData): RunBase {
   const theme = data.layout?.theme ?? {};
-  const font = theme.fontFamily === "merriweather" ? "Merriweather" : theme.fontFamily === "lato" ? "Lato" : "Calibri";
+  const families = {
+    sans: "Calibri", serif: "Times New Roman", mono: "Courier New", modern: "Inter",
+    lato: "Lato", montserrat: "Montserrat", poppins: "Poppins", opensans: "Open Sans",
+    sourcesans: "Source Sans 3", merriweather: "Merriweather", playfair: "Playfair Display", georgia: "Georgia",
+  };
+  const font = families[theme.fontFamily ?? "sans"] ?? "Calibri";
   return { font, size: Math.round((theme.fontSize ?? 10.5) * 2), color: cssColorToHex(theme.textColor) };
 }
 
