@@ -31,6 +31,7 @@ import { useAIProviderConfig } from "@/hooks/use-ai-provider-config";
 import { useApiKeys } from "@/hooks/use-api-keys";
 import { identityOf, useAISubmission, type AIReply } from "@/hooks/use-ai-submission";
 import { toast } from "sonner";
+import { TranslationOffer } from "@/components/cv/import/TranslationOffer";
 import { CVImportView, type ImportTarget } from "@/components/cv/import/CVImportView";
 import { OnboardingTour, requestTour } from "@/components/OnboardingTour";
 import { ProfileLibrary } from "@/components/profiles/ProfileLibrary";
@@ -49,7 +50,7 @@ import { emptyCV } from "@/lib/cv-layout";
 import { cvForAiPrompt } from "@/lib/cv-payload";
 import { useErrorText } from "@/hooks/use-error-text";
 import { ErrorDetails } from "@/components/ui/error-details";
-import { toApiError, type ApiError } from "@/lib/api-error";
+import { fetchJson, toApiError, ApiError } from "@/lib/api-error";
 import { v4 as uuidv4 } from "uuid";
 import { useApplications } from "@/hooks/use-applications";
 import { ApplicationsView, type NewApplicationDraft } from "@/components/applications/ApplicationsView";
@@ -184,6 +185,7 @@ export default function AdaptPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("general");
   /** Import view, and a file dropped on the window. */
+  const [importedSource, setImportedSource] = useState<{ cv: ImportedCV; slug: string; pageCount?: number } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [fileDragOver, setFileDragOver] = useState(false);
@@ -306,12 +308,14 @@ export default function AdaptPage() {
   };
 
   const openImport = (file: File | null = null) => {
+    setImportedSource(null);
     rememberFocus();
     setLibraryOpen(false);
     setImportFile(file);
     setImportOpen(true);
   };
   const closeImport = () => {
+    setImportedSource(null);
     setImportOpen(false);
     setImportFile(null);
     if (!settingsOpen) restoreFocus();
@@ -397,6 +401,7 @@ export default function AdaptPage() {
       const created = await profile.createProfile(name, { template: newTemplate, cv: data, language });
       if ("error" in created) return ti("apply_new_error") + " " + describeError(created.error).message;
       setActiveRightTab("cv");
+      setImportedSource({ cv: { ...imported, language }, slug: created.slug, pageCount });
       toast.success(ti("toast_new_success", { name }));
       return true;
     }
@@ -410,6 +415,7 @@ export default function AdaptPage() {
         return ti("apply_replace_error") + " " + describeError(toApiError(error)).message;
       }
       setActiveRightTab("cv");
+      setImportedSource({ cv: { ...imported, language }, slug: profile.selectedProfile, pageCount });
       toast.success(ti("toast_applied"));
       return true;
     }
@@ -422,13 +428,17 @@ export default function AdaptPage() {
     // La lettre reprend le modèle vierge : elle utilise le nom et le contact importés.
     profile.setCoverLetterData(null);
     setActiveRightTab("cv");
+    setImportedSource({ cv: { ...imported, language }, slug: profile.selectedProfile, pageCount });
     toast.success(ti("toast_applied"), {
       description: ti("toast_applied_hint", { shortcut: shortcutKeys("undo", getShortcutPlatform()).join("+") }),
       duration: 10_000,
       action: {
         label: ti("undo"),
         onClick: () => {
-          if (profile.updateCV(previousCV, documentKey)) profile.setCoverLetterData(previousLetter);
+          if (profile.updateCV(previousCV, documentKey)) {
+            profile.setCoverLetterData(previousLetter);
+            closeImport();
+          }
         },
       },
     });
@@ -506,11 +516,25 @@ export default function AdaptPage() {
   const workingApplication = applications.items.find((item) => item.id === workingApplicationId);
   const selectedApplication = applications.items.find((item) => item.id === selectedApplicationId);
   const linkedId = selectedApplication?.documentId;
-  const linkedData = linkedId && selectedApplication?.audit && activeRightTab === "applications" ? profile.linkedDocumentData(linkedId) : null;
-  const documentRevisions = linkedId && linkedData ? { [linkedId]: applicationCvRevision(linkedData) } : {};
+  const auditId = activeRightTab === "applications" && selectedApplication?.audit ? linkedId : null;
+  const remoteId = auditId !== profile.currentProfileId ? auditId : null;
+  const [remoteRevision, setRemoteRevision] = useState<{ id: string; revision: string } | null>(null);
+  useEffect(() => {
+    if (!remoteId) return;
+    const controller = new AbortController();
+    void fetchJson("/api/cv-profiles/" + encodeURIComponent(remoteId) + "?revision", { signal: controller.signal },
+      (v): v is { revision: string } => !!v && typeof (v as { revision: string }).revision === "string")
+      .then(({ revision }) => {
+        if (!controller.signal.aborted) setRemoteRevision({ id: remoteId, revision });
+      }).catch(() => { if (!controller.signal.aborted) setRemoteRevision(null); });
+    return () => controller.abort();
+  }, [remoteId, profile.libraryRows]);
+  const revision = remoteId ? (remoteRevision?.id === remoteId ? remoteRevision.revision : null)
+    : auditId ? applicationCvRevision(profile.currentCV) : null;
+  const documentRevisions = auditId && revision ? { [auditId]: revision } : {};
 
-  const openApplicationDocument = (item: Application, target: "cv" | "letter" | "ats", run?: boolean) => {
-    const slug = item.documentId ? profile.openLinkedDocument(item.documentId) : profile.selectedProfile;
+  const openApplicationDocument = async (item: Application, target: "cv" | "letter" | "ats", run?: boolean) => {
+    const slug = item.documentId ? await profile.openLinkedDocument(item.documentId) : profile.selectedProfile;
     if (slug === false) {
       toast.error(ta("document_missing"));
       return false;
@@ -948,12 +972,31 @@ export default function AdaptPage() {
             the draft survives a detour to add an API key). */}
         {importOpen && (
           <div className="absolute inset-0 z-40" inert={settingsOpen || libraryOpen || undefined}>
-            <CVImportView
+            {importedSource ? (
+              <TranslationOffer source={importedSource.cv} provider={aiConfig.provider} model={aiConfig.model}
+                apiKey={apiKeys.keys[aiConfig.provider]} onSettings={() => openSettings("ai")} onClose={closeImport}
+                separateProfile={profile.libraryRows.some((row) => row.slug === importedSource.slug && !row.is_adaptation && row.locale !== importedSource.cv.language)}
+                onSave={async (cv, target) => {
+                  if (!(await profile.saveNow())) throw new ApiError("storage_unavailable");
+                  const language: CVLang = importedSource.cv.language === "fr" ? "en" : "fr";
+                  const template = profile.selectedTemplate;
+                  const data = { ...applyImportedCV(emptyCV(template), cv, importedSource.pageCount), language };
+                  if (target.mode === "new") {
+                    const result = await profile.createProfile(target.profileName, { template, cv: data, language });
+                    if ("error" in result) throw result.error;
+                  } else {
+                    await profile.saveImportedLanguage(importedSource.slug, language, data, template, true);
+                  }
+                  toast.success(ti("translation_saved"));
+                  closeImport();
+                }}
+              />
+            ) : <CVImportView
               onClose={closeImport}
               initialFile={importFile}
               canCreateProfile={!!profile.mainProfileId}
               onApply={handleImportApply}
-            />
+            />}
           </div>
         )}
 
@@ -977,10 +1020,10 @@ export default function AdaptPage() {
           <ProfileLibrary manager={profile} applications={applications.items} refreshApplications={applications.refresh}
             onLinkApplication={(item, documentId) => applications.update(item, { ...item, documentId })}
             onOpenApplication={(item) => { setSelectedApplicationId(item.id); goToRightTab("applications"); }}
-            onOpenDocument={(id) => {
+            onOpenDocument={async (id) => {
               const linked = applications.items.filter((item) => item.documentId === id);
               if (linked.length === 1) return openApplicationDocument(linked[0], "cv");
-              if (profile.openLinkedDocument(id) === false) return false;
+              if (await profile.openLinkedDocument(id) === false) return false;
               setWorkingApplicationId(null);
               showLibraryDocument();
               return true;

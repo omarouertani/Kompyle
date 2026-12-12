@@ -78,8 +78,7 @@ export function CVImportView({ onClose, initialFile, canCreateProfile, onApply }
     setApplyError(null);
     try {
       const ok = await onApply(cv, target, imp.source?.pageCount);
-      if (ok === true) onClose();
-      else setApplyError(ok);
+      if (ok !== true) setApplyError(ok);
     } finally {
       setApplying(false);
     }

@@ -34,11 +34,11 @@
   "releases": [
     {
       "version": "0.11.0",
-      "date": "2026-12-10",
+      "date": "2026-12-12",
       "type": "feature",
       "summary": {
-        "fr": "Retrouvez vos profils dans la bibliothèque et importez vos CV directement sur votre appareil.",
-        "en": "Find your profiles in the library and import CVs directly on your device."
+        "fr": "Gérez vos profils dans la bibliothèque, importez vos CV localement et traduisez-les avec l’IA si vous le souhaitez.",
+        "en": "Manage profiles in the library, import CVs locally and optionally translate them with AI."
       },
       "features": [
         {
@@ -51,6 +51,18 @@
           "body": {
             "fr": "Ouvrez la <b>Bibliothèque de CV</b> depuis l’en-tête pour rechercher, dupliquer, mettre en favori ou archiver un profil. Reprenez le dernier document, ajoutez un CV dans l’autre langue ou associez un CV adapté à une candidature.",
             "en": "Open the <b>CV library</b> from the header to find, duplicate, favorite, or archive a profile. Resume your last document, add a CV in another language, or link a tailored CV to an application."
+          }
+        },
+        {
+          "id": "ai-import-translation",
+          "target": "import-cv",
+          "title": {
+            "fr": "Traduction facultative par IA",
+            "en": "Optional AI translation"
+          },
+          "body": {
+            "fr": "Après l’import, choisissez de traduire votre CV en français ou en anglais avec votre fournisseur IA. Vérifiez la traduction avant de l’enregistrer sans écraser le CV d’origine.",
+            "en": "After importing, choose to translate your CV into French or English with your AI provider. Review the translation before saving it without overwriting the original."
           }
         },
         {

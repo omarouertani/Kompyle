@@ -17,7 +17,7 @@ How to run Kompyle from source, how the code is organized, and which checks to r
 ```bash
 git clone https://github.com/omarouertani/Kompyle.git
 cd Kompyle
-npm install
+npm ci
 npm run dev                 # http://localhost:3000
 ```
 
@@ -52,6 +52,12 @@ npm run desktop:dist        # build + installer for the current OS in desktop/di
 
 **Testing an update locally.** Build two isolated versions with `KOMPYLE_DESKTOP_TEST_ID=1 KOMPYLE_DESKTOP_TEST_VERSION=<x.y.z>`. They use another name, app id, install folder, app-data folder and shortcut, so they never touch an installed Kompyle. Serve the newer build's `latest.yml`, installer, blockmap and a `release.json` from a local folder, then start the older build with `KOMPYLE_DESKTOP_UPDATE_FEED=http://127.0.0.1:<port>/`.
 
+Use npm for both the app and the desktop shell. Keep each package’s `package-lock.json` in sync with its dependencies.
+
+## Profile loading and translation
+
+The library lists metadata including the searchable role. The editor fetches a single document from `/api/cv-profiles/[id]` on open. Application audits request only its revision with `?revision`. After local import, the optional `/api/translate-cv` action accepts selected text fields and returns a validated translation for review.
+
 ## Scripts
 
 `npx tsc --noEmit` uses the TypeScript 7 compiler. The `typescript` dependency provides the TypeScript 6 API for tools such as ESLint that still need it.
@@ -64,6 +70,8 @@ npm run desktop:dist        # build + installer for the current OS in desktop/di
 | `npm run db:up` / `db:down` | Start / stop the PostgreSQL container |
 | `npm run db:seed` | Insert the fictional sample profile ([`scripts/seed_profiles.sql`](../scripts/seed_profiles.sql)) |
 | `npm run applications:check` | Check application edits, audit invalidation and exact file recovery with an isolated PGlite database |
+| `npm run shortcuts:check` | Verify Windows, macOS and Linux bindings with simulated AZERTY and QWERTY events |
+| `npm run translation:check` | Check translation validation and preservation of facts without contacting a provider |
 | `npm run profiles:check` | Check profile migration, duplicate documents, favorites, archives and deletion with an isolated PGlite database |
 | `npm run desktop:dev` | Run the desktop app on the current production build |
 | `npm run desktop:dist` | Build the app and the desktop installer for the current OS (`desktop/dist/`) |

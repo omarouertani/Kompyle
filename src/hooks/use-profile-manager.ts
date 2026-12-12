@@ -29,7 +29,8 @@ export interface CVProfile {
   name: string;
   locale: string;
   template: string;
-  cv_data: CVData;
+  role?: string | null;
+  cv_data?: CVData;
   cover_letter?: CoverLetterData | null;
   /** Snapshot du CV original au moment de l'adaptation (pour le diff côte à côte). */
   original_cv?: CVData | null;
@@ -117,6 +118,18 @@ const JSON_HEADERS = { "Content-Type": "application/json" };
 
 const isRow = (v: unknown): v is CVProfile =>
   !!v && typeof v === "object" && typeof (v as CVProfile).id === "string" && typeof (v as CVProfile).slug === "string";
+type DocumentRow = CVProfile & { cv_data: CVData };
+
+async function readDocument(row: CVProfile): Promise<DocumentRow> {
+  const get = (id: string) => fetchJson<DocumentRow>("/api/cv-profiles/" + encodeURIComponent(id), { method: "GET" },
+    (value): value is DocumentRow => isRow(value) && value.id === id && !!value.cv_data?.personalInfo);
+  const document = await get(row.id);
+  if (document.is_adaptation && !document.original_cv && document.parent_id) {
+    document.original_cv = (await get(document.parent_id)).cv_data;
+  }
+  return document;
+}
+
 const isRowList = (v: unknown): v is CVProfile[] => Array.isArray(v) && v.every(isRow);
 const isAck = (v: unknown): v is { id: string; updated_at?: string } =>
   !!v && typeof v === "object" && typeof (v as { id?: unknown }).id === "string";
@@ -236,8 +249,16 @@ export function useProfileManager(locale: string) {
   const savedFlashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const setRows = useCallback((rows: CVProfile[]) => {
-    allRowsRef.current = rows;
-    setAllRows(rows);
+    const summaries = rows.map((row) => {
+      if (!row.cv_data && !("cover_letter" in row) && !("original_cv" in row)) return row;
+      const summary = { ...row, role: row.cv_data?.personalInfo.role ?? row.role };
+      delete summary.cv_data;
+      delete summary.cover_letter;
+      delete summary.original_cv;
+      return summary;
+    });
+    allRowsRef.current = summaries;
+    setAllRows(summaries);
   }, []);
 
   /** Recomputes the save summary shown to the user from the tracks. */
@@ -425,7 +446,6 @@ export function useProfileManager(locale: string) {
             setRows(allRowsRef.current.map((row) => row.id === tr.id ? {
               ...row,
               ...(sendCV ? { cv_data: cvData, template } : {}),
-              ...(sendLetter ? { cover_letter: letterData } : {}),
               updated_at: ack.updated_at ?? new Date().toISOString(),
             } : row));
           }
@@ -566,7 +586,7 @@ export function useProfileManager(locale: string) {
   }, [allRows, selectedProfile]);
 
   /**
-   * Reads the whole library. A failure keeps the known rows (never replaced by
+   * Reads library metadata only. A failure keeps the known rows (never replaced by
    * an empty list) and is returned to the caller, who decides what to show.
    */
   const fetchProfiles = useCallback(async (): Promise<{ ok: true; rows: CVProfile[] } | { ok: false; error: ApiError }> => {
@@ -638,7 +658,8 @@ export function useProfileManager(locale: string) {
     setStatusDetails(null);
   }, []);
 
-  const openDocumentRow = useCallback((row: CVProfile, rows: CVProfile[]) => {
+  const navigation = useRef(0);
+  const openDocumentRow = useCallback((row: DocumentRow, rows: CVProfile[]) => {
     const main = row.is_adaptation ? rows.find((entry) => entry.id === row.parent_id) : row;
     const slug = main?.slug ?? row.slug;
     resetStatus();
@@ -646,8 +667,8 @@ export function useProfileManager(locale: string) {
     setMainProfileId(main?.id ?? null);
     rememberDocument(slug, row.id);
     if (row.is_adaptation) {
-      const original = row.original_cv ?? main?.cv_data;
-      setOriginalCV(original ? injectIds(currentTemplateData(original, row.original_cv ? row.template : main?.template ?? row.template)) : null);
+      const original = row.original_cv;
+      setOriginalCV(original ? injectIds(currentTemplateData(original, row.template)) : null);
       setIsAdapted(true);
     }
     return slug;
@@ -666,6 +687,7 @@ export function useProfileManager(locale: string) {
   /** Resumes the exact saved document, then falls back to a base CV. */
   const loadMainProfile = useCallback(
     async (slug: string, isCancelled?: () => boolean): Promise<{ ok: true; slug: string } | { ok: false; error: ApiError }> => {
+      const ticket = ++navigation.current;
       const res = await fetchProfiles();
       if (isCancelled?.()) return { ok: true, slug };
       if (!res.ok) return res;
@@ -678,7 +700,13 @@ export function useProfileManager(locale: string) {
         const rootIds = new Set(roots.filter((r) => r.slug === main.slug).map((r) => r.id));
         const recent = recentDocument(main.slug);
         const row = res.rows.find((r) => r.id === recent && (rootIds.has(r.id) || !!r.parent_id && rootIds.has(r.parent_id))) ?? main;
-        return { ok: true, slug: openDocumentRow(row, res.rows) };
+        try {
+          const document = await readDocument(row);
+          if (isCancelled?.() || ticket !== navigation.current) return { ok: true, slug: loadedSlugRef.current };
+          return { ok: true, slug: openDocumentRow(document, res.rows) };
+        } catch (error) {
+          return { ok: false, error: toApiError(error) };
+        }
       }
       // No active profile: show the example without opening an archived document.
       openSample(res.rows);
@@ -748,6 +776,7 @@ export function useProfileManager(locale: string) {
   }, [selectedProfile]);
 
   const handleProfileChange = useCallback((profile: string) => {
+    ++navigation.current;
     commitActiveEditor();
     setSelectedProfile(profile);
     // l'effet [selectedProfile] sauvegarde le document quitté puis charge le profil
@@ -816,12 +845,23 @@ export function useProfileManager(locale: string) {
   );
 
   /** Bascule entre CV principal et une adaptation (dropdown de versions). */
-  const openLinkedDocument = useCallback((id: string) => {
+  const openLinkedDocument = useCallback(async (id: string) => {
+    const ticket = ++navigation.current;
     const row = allRowsRef.current.find((entry) => entry.id === id);
     if (!row) return false;
     if (currentProfileId === id) return selectedProfile;
     commitActiveEditor();
-    const slug = openDocumentRow(row, allRowsRef.current);
+    let document: DocumentRow;
+    try {
+      document = await readDocument(row);
+    } catch (error) {
+      if (ticket === navigation.current) setLibraryError(toApiError(error));
+      return false;
+    }
+    if (ticket !== navigation.current || !allRowsRef.current.some((entry) => entry.id === id)) return false;
+    commitActiveEditor();
+    setLibraryError(null);
+    const slug = openDocumentRow(document, allRowsRef.current);
     if (selectedProfile !== slug) {
       loadedSlugRef.current = slug;
       resyncSkipRef.current = slug + "::" + locale;
@@ -837,12 +877,13 @@ export function useProfileManager(locale: string) {
     return row ? openLinkedDocument(row.id) : false;
   };
 
-  const saveImportedLanguage = async (slug: string, language: CVLang, cv: CVData, template: string) => {
+  const saveImportedLanguage = async (slug: string, language: CVLang, cv: CVData, template: string, createOnly = false) => {
     const rows = allRowsRef.current;
     const base = rows.find((row) => row.slug === slug && !row.is_adaptation);
     if (!base) throw new ApiError("not_found");
     const existing = rows.find((row) => row.slug === slug && row.locale === language && !row.is_adaptation);
     const cvData = injectIds(cv);
+    if (existing && createOnly) throw new ApiError("conflict");
     if (existing) {
       const ack = await fetchJson("/api/cv-profiles/" + existing.id, {
         method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ cv_data: cvData, template }),
@@ -850,20 +891,17 @@ export function useProfileManager(locale: string) {
       setRows(allRowsRef.current.map((row) => row.id === existing.id ? {
         ...row, cv_data: cvData, template, updated_at: ack.updated_at ?? new Date().toISOString(),
       } : row));
-      openLinkedDocument(existing.id);
+      await openLinkedDocument(existing.id);
     } else {
       const row = await fetchJson<CVProfile>("/api/cv-profiles", {
         method: "POST", headers: JSON_HEADERS,
         body: JSON.stringify({ slug, name: base.name, locale: language, template, cv_data: cvData, add_language: true }),
       }, isRow);
       setRows([...allRowsRef.current, { ...row, archived: base.archived, favorite: base.favorite }]);
-      openLinkedDocument(row.id);
+      await openLinkedDocument(row.id);
     }
   };
 
-  const linkedDocumentData = (id: string) => currentProfileId === id
-    ? currentCV
-    : allRows.find((entry) => entry.id === id)?.cv_data;
 
   /**
    * L'adaptation IA devient une NOUVELLE version liée au profil principal (le
@@ -971,7 +1009,7 @@ export function useProfileManager(locale: string) {
     setRows([...allRowsRef.current, ...rows]);
     const roots = rows.filter(isProfileRoot);
     const row = roots.find((entry) => entry.locale === uiLang) ?? roots[0];
-    if (row) openLinkedDocument(row.id);
+    if (row) await openLinkedDocument(row.id);
   };
 
   const addProfileLanguage = async (root: CVProfile, language: CVLang) => {
@@ -981,7 +1019,7 @@ export function useProfileManager(locale: string) {
       body: JSON.stringify({ slug: root.slug, name: root.name, locale: language, template, add_language: true, cv_data: { ...emptyCV(template), language } }),
     }, isRow);
     setRows([...allRowsRef.current, { ...row, archived: root.archived, favorite: root.favorite }]);
-    openLinkedDocument(row.id);
+    await openLinkedDocument(row.id);
   };
 
   const deleteProfile = async (slug: string) => {
@@ -1006,7 +1044,7 @@ export function useProfileManager(locale: string) {
     }
     if (slug === selectedProfile) {
       const next = allRowsRef.current.find((row) => isProfileRoot(row) && !row.archived);
-      if (next) openLinkedDocument(next.id);
+      if (next) await openLinkedDocument(next.id);
       else {
         openSample(allRowsRef.current);
         loadedSlugRef.current = "";
@@ -1141,7 +1179,6 @@ export function useProfileManager(locale: string) {
     selectVersion,
     openLinkedDocument,
     openProfileLanguage,
-    linkedDocumentData,
     applyAdaptation,
     saveStatus: save.status,
     saveError: save.error,

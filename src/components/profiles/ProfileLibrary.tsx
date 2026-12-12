@@ -35,7 +35,7 @@ interface Props {
   refreshApplications: () => Promise<void>;
   onLinkApplication: (application: Application, documentId: string) => Promise<unknown>;
   onOpenApplication: (application: Application) => void;
-  onOpenDocument: (id: string) => boolean;
+  onOpenDocument: (id: string) => Promise<boolean>;
   onDocumentReady: () => void;
   onClose: () => void;
   onImport: () => void;
@@ -79,7 +79,7 @@ export function ProfileLibrary({ manager, applications, refreshApplications, onL
   const visible = groups.filter(({ root, bases, adaptations }) => {
     if (filter === "archived" ? !root.archived : root.archived) return false;
     if (filter === "favorites" && !root.favorite) return false;
-    const searchable = [root.name, ...bases.map((row) => stripMarkup(row.cv_data.personalInfo?.role ?? "")),
+    const searchable = [root.name, ...bases.map((row) => stripMarkup(row.role ?? "")),
       ...adaptations.map((row) => row.name)];
     return searchable.some((value) => searchKey(value).includes(searchKey(query.trim())));
   }).sort((a, b) => sort === "name"
@@ -114,10 +114,9 @@ export function ProfileLibrary({ manager, applications, refreshApplications, onL
     requestAnimationFrame(() => list.current?.querySelector<HTMLButtonElement>("[data-list-row][aria-current=true]")?.focus());
   };
 
-  const open = (row: CVProfile) => {
-    if (onOpenDocument(row.id)) return;
-    setError(t("document_missing"));
-  };
+  const open = (row: CVProfile) => run(async () => {
+    if (!(await onOpenDocument(row.id))) setError(t("document_missing"));
+  });
 
   const nameSubmit = (name: string, language: CVLang) => run(async () => {
     if (!form) return;

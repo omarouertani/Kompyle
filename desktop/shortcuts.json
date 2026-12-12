@@ -4,7 +4,7 @@
     "import": "Primary+O",
     "export": "Primary+Shift+E",
     "settings": "Primary+,",
-    "togglePanel": "Primary+\\",
+    "togglePanel": "Primary+Shift+L",
     "cyclePanes": "F6",
     "tour": "F1"
   },

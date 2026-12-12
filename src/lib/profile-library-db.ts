@@ -40,6 +40,8 @@ export function ensureProfileLibrary() {
 // Legacy adaptations whose parent was deleted can still be opened and managed.
 export const profileRoots = "(NOT is_adaptation OR parent_id IS NULL)";
 
+export const profileMetadata = "id, slug, name, locale, template, cv_data #>> '{personalInfo,role}' AS role, is_adaptation, parent_id, created_at, updated_at";
+
 /** Each copied document gets a new ID, and copies of adaptations point to copies of their parents. */
 export const duplicateProfileSql = `
   WITH originals AS MATERIALIZED (
@@ -55,5 +57,5 @@ export const duplicateProfileSql = `
          WHEN parent.copy_id IS NULL THEN $3 ELSE cv.name END,
     cv.locale, cv.template, cv.cv_data, cv.cover_letter, cv.original_cv, cv.is_adaptation, parent.copy_id
   FROM originals cv LEFT JOIN originals parent ON parent.id = cv.parent_id
-  RETURNING *
+  RETURNING ${profileMetadata}
 `;

@@ -43,13 +43,13 @@ async function main() {
     const [fr] = await create({
       slug: "jane", name: "Jane Doe · Design", versions: [{ locale: "fr", cv_data: { ...cv, language: "fr" } }],
     }) as CVProfile[];
-    assert.equal(fr.cv_data.personalInfo.name, "");
-    assert.equal(fr.cv_data.experiences.length, 0);
+    assert.equal(fr.cv_data!.personalInfo.name, "");
+    assert.equal(fr.cv_data!.experiences.length, 0);
 
     const en = await create({
       slug: "jane", name: "Jane Doe · Design", add_language: true, locale: "en", cv_data: { ...cv, language: "en" },
     }) as CVProfile;
-    assert.equal(en.cv_data.language, "en");
+    assert.equal(en.cv_data!.language, "en");
     const tailored = await create({
       slug: "jane-tailored", name: "Designer", is_adaptation: true, parent_id: en.id, locale: "en",
       cv_data: { ...cv, language: "en" }, original_cv: en.cv_data, cover_letter: { subject: "Designer" },
@@ -68,7 +68,18 @@ async function main() {
     assert.equal((await api.PATCH(json("PATCH", { slug: "jane", favorite: true }))).status, 200);
     assert.equal((await api.PATCH(json("PATCH", { slug: "jane", archived: true }))).status, 200);
     assert.equal((await documents.PUT(json("PUT", { name: "Designer · Studio Atlas" }), { params: Promise.resolve({ id: tailored.id }) })).status, 200);
-    const groups = groupLibrary(await list());
+    const summaries = await list();
+    for (const row of summaries) {
+      assert.ok("role" in row);
+      for (const field of ["cv_data", "cover_letter", "original_cv"]) assert.ok(!(field in row));
+    }
+    const detail = (query = "") => documents.GET(new NextRequest(url + "/" + tailored.id + query), { params: Promise.resolve({ id: tailored.id }) });
+    const loaded = await (await detail()).json();
+    assert.deepEqual(loaded.cv_data, tailored.cv_data);
+    assert.deepEqual(loaded.original_cv, tailored.original_cv);
+    assert.deepEqual(loaded.cover_letter, tailored.cover_letter);
+    assert.deepEqual(Object.keys(await (await detail("?revision")).json()), ["revision"]);
+    const groups = groupLibrary(summaries);
     const jane = groups.find(({ root }) => root.slug === "jane");
     assert.equal(jane?.root.name, "Jane Doe · Portfolio");
     assert.equal(jane?.root.favorite, true);
@@ -84,8 +95,11 @@ async function main() {
     assert.ok(copyEn && copyTailored);
     assert.notEqual(copyEn.id, en.id);
     assert.equal(copyTailored.parent_id, copyEn.id);
-    assert.deepEqual(copyTailored.original_cv, tailored.original_cv);
-    assert.deepEqual(copyTailored.cover_letter, tailored.cover_letter);
+    assert.ok(!("cv_data" in copyTailored));
+    const copyDocument = await documents.GET(new NextRequest(url + "/" + copyTailored.id), { params: Promise.resolve({ id: copyTailored.id }) });
+    const copied = await copyDocument.json();
+    assert.deepEqual(copied.original_cv, tailored.original_cv);
+    assert.deepEqual(copied.cover_letter, tailored.cover_letter);
 
     const impact = await api.GET(new NextRequest(url + "?slug=jane&deletionImpact"));
     assert.equal(impact.status, 200);

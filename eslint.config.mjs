@@ -19,6 +19,11 @@ const eslintConfig = defineConfig([
   },
   // Override default ignores of eslint-config-next.
   globalIgnores([
+    // Local databases, archived workspaces and tooling examples are not app sources.
+    ".kompyle-data/**",
+    ".claude/skills/**",
+    ".agents/skills/**",
+    "graphify-out/**",
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",

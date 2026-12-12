@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { apiError, readJsonBody } from "@/lib/api-response";
 import { ensureApplicationTables } from "@/lib/applications-db";
-import { duplicateProfileSql, ensureProfileLibrary, profileRoots } from "@/lib/profile-library-db";
+import { duplicateProfileSql, ensureProfileLibrary, profileMetadata, profileRoots } from "@/lib/profile-library-db";
 import { isCVLang } from "@/lib/cv-i18n";
 
 /**
@@ -43,7 +43,7 @@ export async function GET(req: NextRequest) {
       return storageFailure(err, "cv-profiles deletion impact");
     }
   }
-  let query = "SELECT id, slug, name, locale, template, cv_data, cover_letter, original_cv, is_adaptation, parent_id, created_at, updated_at FROM cv_profiles";
+  let query = `SELECT ${profileMetadata} FROM cv_profiles`;
   const conditions: string[] = [];
   const params: string[] = [];
 

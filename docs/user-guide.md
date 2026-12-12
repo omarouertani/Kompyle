@@ -29,13 +29,13 @@ The first time you open Kompyle, a four-step tour shows the essentials. You can 
 
 ## Start with your CV
 
-Kompyle opens on a **fictional sample CV (Jane Doe)**, so you can try everything before entering any personal data. To use your own CV, click **Import mine** on the sample chip above the page, use <kbd>Ctrl</kbd>+<kbd>O</kbd>, or drop a file anywhere on the window.
+Kompyle opens on a **fictional sample CV (Jane Doe)**, so you can try everything before entering any personal data. To use your own CV, click **Import mine** on the sample chip above the page, use <kbd>Ctrl</kbd>+<kbd>O</kbd> (<kbd>⌘</kbd>+<kbd>O</kbd> on macOS), or drop a file anywhere on the window.
 
 - Supported files: **PDF** (with selectable text), **Word (DOCX)** and **TXT**. You can also paste the text.
 - Kompyle extracts and organizes the text locally. Choose **Extract information** to check the result before saving it to your profile.
-- You see a **review screen** before anything replaces the current CV: open each job to correct its title, employer, dates and bullets, edit the contact details, education, skills, languages, projects, certifications and free sections (title and content), add or remove entries, and check the **CV language** (detected automatically, French or English). Lines of the document that ended up in no field are listed (for example a GPA, honours or coursework line under a degree: the school field keeps only the school name and its location): copy them into the right field, keep them in a *To sort* section, or open the source text where they are highlighted. You can cancel at any time, and undo a replacement of the open document with <kbd>Ctrl</kbd>+<kbd>Z</kbd>.
+- You see a **review screen** before anything replaces the current CV: open each job to correct its title, employer, dates and bullets, edit the contact details, education, skills, languages, projects, certifications and free sections (title and content), add or remove entries, and check the **CV language** (detected automatically, French or English). Lines of the document that ended up in no field are listed (for example a GPA, honours or coursework line under a degree: the school field keeps only the school name and its location): copy them into the right field, keep them in a *To sort* section, or open the source text where they are highlighted. You can cancel at any time, and undo a replacement of the open document with <kbd>Ctrl</kbd>+<kbd>Z</kbd> (<kbd>⌘</kbd>+<kbd>Z</kbd> on macOS).
 - Two-column PDFs are read column by column, link URLs (LinkedIn, GitHub, portfolio) are kept, and unplaced lines appear in the review.
-- Import saves the language selected on the review screen. Import another file to add a CV in the other language.
+- Import saves the language selected on the review screen. Choose **Open my CV** to finish without AI or set up an AI key and select **Translate into English with AI** or **Translate into French with AI**. Review and edit the translation before saving. Kompyle adds the other language to your profile or offers a new profile if that language already exists. Cancelling keeps the imported CV.
 - A CV with **no professional experience** (first internship, projects, volunteering) imports fine. Empty sections stay empty: nothing is invented.
 - Scanned PDFs contain images, not text: export them to Word first, or paste the text.
 
@@ -58,7 +58,7 @@ The page you edit is the PDF you export.
 - **Theme** sets palettes, colors, fonts, sizes, spacing, the skill style (text, tags or 1–5 bars) and an optional separator between experiences.
 - **Theme › Styles** gives each kind of text (section headings, job titles, dates, body text) one style for the whole CV: weight, italic, capitals, size and colour. Formatting applied to a selection still wins. **Reset style** returns to the template's look; **Remove inline formatting** clears formatting applied by hand to that kind of text. The PDF follows every setting; Word keeps colour, weight, italic and capitals.
 - Three templates: **Sillage** for general applications, **Aurore** for early careers, **Atlas** for experienced candidates.
-- **Undo / redo** with <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd>. Each document (profile, version and CV language) has its own history: switching never undoes another document's edits. Changing the template or deleting a page keeps every block's settings and is one Undo step.
+- **Undo / redo** with <kbd>Ctrl</kbd>+<kbd>Z</kbd> (<kbd>⌘</kbd>+<kbd>Z</kbd> on macOS) / <kbd>Ctrl</kbd>+<kbd>Y</kbd> on Windows, <kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> on macOS or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> on Linux. Each document (profile, version and CV language) has its own history: switching never undoes another document's edits. Changing the template or deleting a page keeps every block's settings and is one Undo step.
 
 <p align="center">
   <img src="screenshots/cv-styles-v080.png" alt="The v0.8.0 Theme panel with reusable CV text styles visible next to the sample document" width="760">
@@ -66,7 +66,7 @@ The page you edit is the PDF you export.
 
 ## The Assistant
 
-Open it from **Assistant** in the title bar (<kbd>Ctrl</kbd>+<kbd>\\</kbd>). It works on the open document, and its button says what will happen: **Adapt this CV** or **Update summary** on the CV, **Draft letter** or **Revise paragraph** on the letter, **Analyze this CV** in the ATS view.
+Open it from **Assistant** in the title bar (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> (<kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> on macOS)). It works on the open document, and its button says what will happen: **Adapt this CV** or **Update summary** on the CV, **Draft letter** or **Revise paragraph** on the letter, **Analyze this CV** in the ATS view.
 
 - **Adapt to a job offer**: paste the posting and choose what to change (the summary, the skills, one experience, or the whole CV). No posting is needed to edit a single section.
 - **Review before applying**: each answer shows a **Before / After** comparison. Nothing changes until you click **Apply**.
@@ -121,7 +121,7 @@ Three layouts (**Correspondance**, **Tribune**, **Folio**) use your CV's colors 
 
 ## Export
 
-Click **Export** above the page (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>).
+Click **Export** above the page (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> (<kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> on macOS)).
 
 - **PDF**: a vector PDF identical to the page. Multi-page documents show their page count before saving.
 - **Word (DOCX)**: single column, editable, formatting kept.
@@ -149,7 +149,7 @@ A profile can have a French and an English base CV, with a separate cover letter
 
 **Archive profile** moves it out of the active list and keeps its documents available from linked applications. Use **Archived** to find it or restore it. Permanent deletion removes the profile's CVs, letters and revisions. The confirmation lists any applications that will lose their CV link. Those applications and their submitted files remain available.
 
-Changes save automatically. <kbd>Ctrl</kbd>+<kbd>S</kbd> saves at once, including the last keystrokes in a field.
+Changes save automatically. <kbd>Ctrl</kbd>+<kbd>S</kbd> (<kbd>⌘</kbd>+<kbd>S</kbd> on macOS) saves at once, including the last keystrokes in a field.
 
 **Revisions** (button above the page) saves the current CV under a name so you can **restore** it later. Each profile, version and language keeps its own revisions (up to 50; automatic ones are removed first). Revisions are not versions: they never appear in the version list. Restoring first saves the current state as an automatic revision, and **Undo** also brings it back.
 
@@ -186,7 +186,7 @@ Free tiers have rate and daily limits. When one is reached, Kompyle says so: wai
 
 ## Privacy
 
-- **Your CV text is sent only to the AI provider you choose**, when you click an AI action (adapt, refine, cover letter, ATS review). Import extracts and structures the CV on your device, then saves the reviewed CV to your Kompyle database when you apply it. It is never sent to another provider unless you turn on *Automatic fallback to my other free keys*. There is no analytics or tracking.
+- **Your CV text is sent only to the AI provider you choose**, when you click an AI action (adapt, refine, cover letter, ATS review, optional translation). Translation sends text fields such as your summary, skills and job descriptions. It excludes dedicated contact fields, photo, employer names and dates. Check free text for personal information before translating. Import extracts and structures the CV on your device, then saves the reviewed CV to your Kompyle database when you apply it. It is never sent to another provider unless you turn on *Automatic fallback to my other free keys*. There is no analytics or tracking.
 - **Files are read locally**: PDF, DOCX and TXT files are never uploaded as files.
 - **API keys are held in memory during use.** Kompyle removes keys saved by older versions from local browser storage when you open the app. Keys travel with AI requests to your Kompyle server, which forwards them to the provider's official endpoint without saving them.
 - **Profiles are stored locally**: in the app-data folder of the desktop app, or in your own PostgreSQL database when self-hosted.
@@ -198,8 +198,15 @@ Free tiers have rate and daily limits. When one is reached, Kompyle says so: wai
 
 Open **Settings › Keyboard shortcuts** for the application, Assistant, and CV editor shortcuts. Kompyle detects your system automatically. For example, <kbd>⌘</kbd>+<kbd>,</kbd> opens Settings on macOS and <kbd>Ctrl</kbd>+<kbd>,</kbd> opens it on Windows and Linux.
 
-| CV editor action | Windows | macOS | Linux |
+| Action | Windows | macOS | Linux |
 | --- | --- | --- | --- |
+| Import | Ctrl+O | ⌘+O | Ctrl+O |
+| Save | Ctrl+S | ⌘+S | Ctrl+S |
+| Export | Ctrl+Shift+E | ⌘+Shift+E | Ctrl+Shift+E |
+| Toggle Assistant | Ctrl+Shift+L | ⌘+Shift+L | Ctrl+Shift+L |
+| Submit to Assistant | Ctrl+Enter | ⌘+Enter | Ctrl+Enter |
+| Fit page | Ctrl+0 | ⌘+0 | Ctrl+0 |
+| Cycle panes | F6 | F6 | F6 |
 | Undo | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | <kbd>⌘</kbd>+<kbd>Z</kbd> | <kbd>Ctrl</kbd>+<kbd>Z</kbd> |
 | Redo | <kbd>Ctrl</kbd>+<kbd>Y</kbd> | <kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> |
 

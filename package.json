@@ -14,6 +14,8 @@
     "ats:check": "tsx scripts/check-ats-exports.ts",
     "editor:check": "tsx scripts/check-editor.ts",
     "applications:check": "tsx scripts/check-applications.ts",
+    "shortcuts:check": "tsx scripts/check-shortcuts.ts",
+    "translation:check": "tsx scripts/check-translation.ts",
     "profiles:check": "tsx scripts/check-profile-library.ts",
     "pdf-ats:check": "tsx scripts/check-pdf-ats.ts",
     "ats:hybrid-check": "tsx scripts/check-hybrid-ats.ts",
