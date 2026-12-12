@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
-  ArrowDown, ArrowUp, Briefcase, CornerDownLeft, Download, FileText, FileUp, House,
+  ArrowDown, ArrowUp, Briefcase, CornerDownLeft, Database, Download, FileText, FileUp, House,
   Mail, PanelRightOpen, Plus, Search, Settings, ShieldCheck, UsersRound, X, type LucideIcon,
 } from "@/components/icons";
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -29,6 +29,7 @@ export function CommandPalette({ actions, documents, store, onClose }: Workspace
   const tl = useTranslations("ProfileLibrary");
   const ta = useTranslations("Applications");
   const ts = useTranslations("Shortcuts");
+  const tb = useTranslations("Backup");
   const platform = useShortcutPlatform();
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
@@ -46,6 +47,7 @@ export function CommandPalette({ actions, documents, store, onClose }: Workspace
     { label: ta("title_view"), icon: Briefcase, run: () => actions.applications("all") },
     { label: ts("togglePanel"), icon: PanelRightOpen, run: actions.assistant, shortcut: "togglePanel" },
     { label: ts("export"), icon: Download, run: actions.exportDocument, shortcut: "export" },
+    { label: tb("command"), icon: Database, run: actions.backup },
     { label: ts("settings"), icon: Settings, run: actions.settings, shortcut: "settings" },
   ];
   const docs: Command[] = documents.map((doc) => ({

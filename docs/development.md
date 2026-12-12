@@ -62,6 +62,12 @@ Home and the command palette share actions from the page and derive results from
 
 The library lists metadata including the searchable role. The editor fetches a single document from `/api/cv-profiles/[id]` on open. Application audits request only its revision with `?revision`. After local import, the optional `/api/translate-cv` action accepts selected text fields and returns a validated translation for review.
 
+## Workspace backups
+
+The POST handler at `/api/workspace-backup` serves export, preview, restore and recovery status. The client handles optional password encryption. Version 1 contains a compressed JSON snapshot with a SHA-256 checksum. The checksum detects corruption and does not authenticate the author.
+
+The snapshot reads all five workspace tables in a single statement. Restore locks writes, verifies the preview fingerprint and replaces rows in dependency order inside one transaction on the same PostgreSQL connection or PGlite transaction. A single recovery record is updated in that transaction and excluded from future exports. When adding persistent data, update the projection, validation, summary and round-trip fixtures in tandem.
+
 ## Scripts
 
 `npx tsc --noEmit` uses the TypeScript 7 compiler. The `typescript` dependency provides the TypeScript 6 API for tools such as ESLint that still need it.
@@ -74,6 +80,8 @@ The library lists metadata including the searchable role. The editor fetches a s
 | `npm run db:up` / `db:down` | Start / stop the PostgreSQL container |
 | `npm run db:seed` | Insert the fictional sample profile ([`scripts/seed_profiles.sql`](../scripts/seed_profiles.sql)) |
 | `npm run applications:check` | Check application edits, audit invalidation and exact file recovery with an isolated PGlite database |
+| `npm run backup:check -- --postgres` | Run the same checks in an isolated Docker container using the local `postgres:16-alpine` image |
+| `npm run backup:check` | Test the complete backup cycle, attachment bytes, corruption, stale previews, passwords, recovery and transaction rollback on isolated PGlite |
 | `npm run workspace:check` | Check document history, agenda dates, shared application filters and command search |
 | `npm run shortcuts:check` | Verify Windows, macOS and Linux bindings with simulated AZERTY and QWERTY events |
 | `npm run translation:check` | Check translation validation and preservation of facts without contacting a provider |

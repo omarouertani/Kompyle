@@ -23,12 +23,34 @@ export interface QueryResult<T = Record<string, unknown>> {
 }
 
 export interface Db {
+  close?(): Promise<void>;
+  transaction?<T>(run: (connection: Db) => Promise<T>): Promise<T>;
   query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<QueryResult<T>>;
 }
 
 function createPgDb(connectionString: string): Db {
   const pool = new Pool({ connectionString });
   return {
+    close: () => pool.end(),
+    async transaction<T>(run: (connection: Db) => Promise<T>) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const result = await run({
+          async query<R>(text: string, params?: unknown[]) {
+            const res = await client.query(text, params);
+            return { rows: res.rows as R[], rowCount: res.rowCount ?? res.rows.length };
+          },
+        });
+        await client.query("COMMIT");
+        return result;
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
     async query<T>(text: string, params?: unknown[]) {
       const res = await pool.query(text, params);
       return { rows: res.rows as T[], rowCount: res.rowCount ?? res.rows.length };
@@ -65,6 +87,16 @@ function createEmbeddedDb(dataDir: string): Db {
   };
 
   return {
+    async close() { await (await ready)?.close(); },
+    async transaction<T>(run: (connection: Db) => Promise<T>) {
+      const db = await open();
+      return db.transaction((tx) => run({
+        async query<R>(text: string, params?: unknown[]) {
+          const res = await tx.query<R>(text, params);
+          return { rows: res.rows, rowCount: res.affectedRows ?? res.rows.length };
+        },
+      }));
+    },
     async query<T>(text: string, params?: unknown[]) {
       const db = await open();
       const res = await db.query<T>(text, params);

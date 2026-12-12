@@ -1,6 +1,6 @@
 {
   "name": "kompyle-app",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "private": true,
   "license": "MIT",
   "scripts": {
@@ -16,6 +16,7 @@
     "applications:check": "tsx scripts/check-applications.ts",
     "shortcuts:check": "tsx scripts/check-shortcuts.ts",
     "translation:check": "tsx scripts/check-translation.ts",
+    "backup:check": "tsx scripts/check-backup.ts",
     "workspace:check": "tsx scripts/check-workspace.ts",
     "profiles:check": "tsx scripts/check-profile-library.ts",
     "pdf-ats:check": "tsx scripts/check-pdf-ats.ts",

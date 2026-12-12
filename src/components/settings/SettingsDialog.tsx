@@ -28,6 +28,7 @@ import { useShortcutPlatform } from "@/lib/shortcuts";
 import { SHORTCUT_GROUPS, shortcutKeys, type ShortcutId } from "@/lib/shortcut-bindings";
 import { cn } from "@/lib/utils";
 import type { UpdateCheckResponse } from "@/app/api/update-check/route";
+import { BackupSection } from "@/components/settings/BackupSection";
 import { UpdatesSection } from "@/components/settings/UpdatesSection";
 
 export const SETTINGS_SECTIONS = ["general", "ai", "profiles", "data", "updates", "shortcuts", "about"] as const;
@@ -44,6 +45,8 @@ const SECTION_ICONS: Record<SettingsSection, React.ComponentType<{ size?: number
 };
 
 interface SettingsViewProps {
+  saveWorkspace: () => Promise<boolean>;
+  backupBlocked: boolean;
   /** Back to where Settings was opened from (the document, or the import). */
   onClose: () => void;
   /** Label of the back button (« Back to the document », « Back to the import »). */
@@ -68,8 +71,7 @@ export function SettingsView(props: SettingsViewProps) {
   const { onClose, backLabel, section, onSectionChange } = props;
   const t = useTranslations("Settings");
   const desktop = useDesktop();
-  // The data folder only exists in the desktop app; Updates in shells with the in-app updater.
-  const sections = SETTINGS_SECTIONS.filter((s) => (s !== "data" || desktop) && (s !== "updates" || desktop?.updates));
+  const sections = SETTINGS_SECTIONS.filter((s) => s !== "updates" || desktop?.updates);
   const current = sections.includes(section) ? section : "general";
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -118,6 +120,7 @@ export function SettingsView(props: SettingsViewProps) {
                   key={s}
                   type="button"
                   onClick={() => onSectionChange(s)}
+                  data-tour={s === "data" ? "backup" : undefined}
                   aria-current={selected ? "page" : undefined}
                   title={t(`nav_${s}`)}
                   className={cn(
@@ -141,7 +144,12 @@ export function SettingsView(props: SettingsViewProps) {
                 {current === "general" && <GeneralSection onSwitchLanguage={props.onSwitchLanguage} />}
                 {current === "ai" && <ApiKeysPanel />}
                 {current === "profiles" && <Button variant="outline" onClick={props.onOpenLibrary}><UsersRound data-icon="inline-start" />{t("open_library")}</Button>}
-                {current === "data" && desktop && <DataSection />}
+                {current === "data" && (
+                  <div className="space-y-6">
+                    <BackupSection save={props.saveWorkspace} blocked={props.backupBlocked} />
+                    {desktop && <DataSection />}
+                  </div>
+                )}
                 {current === "updates" && desktop?.updates && <UpdatesSection onInstall={props.onInstallUpdate} />}
                 {current === "shortcuts" && <ShortcutsSection />}
                 {current === "about" && <AboutSection onReplayTour={props.onReplayTour} onOpenUpdates={desktop?.updates ? () => onSectionChange("updates") : undefined} />}
