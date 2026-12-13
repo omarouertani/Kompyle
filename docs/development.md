@@ -62,6 +62,8 @@ The applications board, list, calendar and statistics share `useApplications`. S
 
 ## Profile loading and translation
 
+The Assistant dock has two views. `AssistantPanel` owns the existing document workflow. `CareerChat` restores capped conversations from IndexedDB by document identity. `chat-history.ts` validates stored records and moves sample chats to the assigned row in one transaction. Provider keys are excluded. `/api/assistant` validates the mode, settings and context before calling the selected provider through the orchestrator. Suggestions refer to field indexes captured at submission. `career-assistant.ts` rechecks ownership, source text, figures and experience claims before a user-approved edit. Full CV translation uses the existing translation review and language storage path.
+
 The library lists metadata including the searchable role. The editor fetches a single document from `/api/cv-profiles/[id]` on open. Application audits request only its revision with `?revision`. After local import, the optional `/api/translate-cv` action accepts selected text fields and returns a validated translation for review.
 
 ## Workspace backups
@@ -86,6 +88,7 @@ The snapshot reads all five workspace tables in a single statement. Restore lock
 | `npm run backup:check` | Test the complete backup cycle, attachment bytes, corruption, stale previews, passwords, recovery and transaction rollback on isolated PGlite |
 | `npm run workspace:check` | Check document history, agenda dates, shared application filters and command search |
 | `npm run shortcuts:check` | Verify Windows, macOS and Linux bindings with simulated AZERTY and QWERTY events |
+| `npm run assistant:check` | Exercise the five chat tools with simulated providers, verify context limits, translations, numeric integrity, stale edits, compact chat archives and isolated changes |
 | `npm run translation:check` | Check translation validation and preservation of facts without contacting a provider |
 | `npm run profiles:check` | Check profile migration, duplicate documents, favorites, archives and deletion with an isolated PGlite database |
 | `npm run desktop:dev` | Run the desktop app on the current production build |

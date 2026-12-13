@@ -80,7 +80,21 @@ The page you edit is the PDF you export.
 
 ## The Assistant
 
-Open it from **Assistant** in the title bar (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> (<kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> on macOS)). It works on the open document, and its button says what will happen: **Adapt this CV** or **Update summary** on the CV, **Draft letter** or **Revise paragraph** on the letter, **Analyze this CV** in the ATS view.
+Open it from **Assistant** in the title bar (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> (<kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> on macOS)). Use the expand icon for a larger workspace. Escape returns to the sidebar.
+
+### Chat
+
+- Ask a question or choose **Interview**, **Email**, **Translation** or **Suggestions**. Enter sends a message and Shift+Enter inserts a line break. The square button stops waiting for a response. The provider might finish processing an already sent request.
+- Check the highlighted context chips before sending. The CV chip includes professional details by default. The job chip lets you attach the job description shared with the editor. The eye button previews the shared context. Remove personal details from free text before sending.
+- **Interview** asks one question per turn. Try a technical, behavioral or HR interview, answer in your own words, then request feedback. The assistant can use up to six previous exchanges. Use the context preview to exclude them from the next request. A debrief requires at least two shared exchanges.
+- **Email** drafts an application, follow-up, thank-you note, introduction or reply. Choose a tone, describe the recipient and review the draft. Edit the subject and body in the draft, then copy them separately or together. Kompyle never sends an email.
+- **Translation** accepts text in seven target languages. Insert the current letter to translate its text without the signature image. **Translate full CV** opens a separate French–English translation review. Save to the other language or to a new profile if that language already exists.
+- **Suggestions** works on the summary, experience bullets, project descriptions or letter paragraphs. The selected passages are shared even if you turn off general CV context. Compare each change and accept or dismiss it independently. A changed passage requires a new suggestion. Replacements are plain text. Check factual accuracy before accepting.
+- **Recent chats** keeps up to 12 conversations of 24 exchanges per document version on this device. Chats and drafts are stored locally in IndexedDB across restarts. Anyone using the same browser profile can see them. They are separate from workspace backups. Use the pencil to start a chat or the cross in Recent chats to delete one. Deleting a version removes its chats on this device.
+
+### Document
+
+The main action follows the open document. Choose **Adapt this CV** or **Update summary** for a CV, **Draft letter** or **Revise paragraph** for a letter, or **Analyze this CV** in the ATS view.
 
 - **Adapt to a job offer**: paste the posting and choose what to change (the summary, the skills, one experience, or the whole CV). No posting is needed to edit a single section.
 - **Review before applying**: each answer shows a **Before / After** comparison. Nothing changes until you click **Apply**.
@@ -229,7 +243,7 @@ In self-hosted mode, your own Kompyle server prepares and validates backups. Pas
 
 ## Privacy
 
-- **Your CV text is sent only to the AI provider you choose**, when you click an AI action (adapt, refine, cover letter, ATS review, optional scan correction or translation). Translation sends text fields such as your summary, skills and job descriptions. It excludes dedicated contact fields, photo, employer names and dates. Check free text for personal information before translating. Import extracts and structures the CV on your device, then saves the reviewed CV to your Kompyle database when you apply it. It is never sent to another provider unless you turn on *Automatic fallback to my other free keys*. There is no analytics or tracking.
+- **Your CV text is sent only to the AI provider you choose**, when you click an AI action (adapt, refine, cover letter, ATS review, optional scan correction, translation or chat tools). Translation sends text fields such as your summary, skills and job descriptions. It excludes dedicated contact fields, photo, employer names and dates. Check free text for personal information before translating. Import extracts and structures the CV on your device, then saves the reviewed CV to your Kompyle database when you apply it. It is never sent to another provider unless you turn on *Automatic fallback to my other free keys*. There is no analytics or tracking.
 - **Import reads files locally.** Kompyle bundles the OCR engine and language data. Import never uploads the original files.
 - **API keys are held in memory during use.** Kompyle removes keys saved by older versions from local browser storage when you open the app. Keys travel with AI requests to your Kompyle server, which forwards them to the provider's official endpoint without saving them.
 - **Profiles are stored locally**: in the app-data folder of the desktop app, or in your own PostgreSQL database when self-hosted.

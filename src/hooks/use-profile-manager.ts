@@ -9,6 +9,7 @@ import { mockCV } from "@/lib/mock-cv";
 import { ApiError, fetchJson, toApiError } from "@/lib/api-error";
 import { getDesktop } from "@/lib/desktop";
 import { v4 as uuidv4 } from "uuid";
+import { writeChats } from "@/lib/chat-history";
 import { aliasDocKey, dropDocHistory, sameDocument } from "@/lib/document-history";
 import { commitActiveEditor, hasPendingTyping, subscribePendingTyping } from "@/lib/editor-commit";
 import { markUndoableChange } from "@/lib/undoable-change";
@@ -880,6 +881,20 @@ export function useProfileManager(locale: string) {
     return row ? openLinkedDocument(row.id) : false;
   };
 
+  // An unsaved document can acquire a different slug while the translation
+  // review is open. Resolve the parent from the confirmed row, never a stale slug.
+  const translationProfile = async (sourceKey: string) => {
+    const track = tracks.current.get(currentKeyRef.current);
+    if (!track || !sameDocument(track.docKey, sourceKey)) throw new ApiError("conflict");
+    if (!track.id && !(await saveDoc(track.key))) throw new ApiError("storage_unavailable");
+    if (currentKeyRef.current !== track.key) throw new ApiError("conflict");
+    const rows = allRowsRef.current;
+    const row = rows.find(r => r.id === track.id);
+    const base = row?.is_adaptation ? rows.find(r => r.id === row.parent_id) : row;
+    if (!base) throw new ApiError("not_found");
+    return base.slug;
+  };
+
   const saveImportedLanguage = async (slug: string, language: CVLang, cv: CVData, template: string, createOnly = false) => {
     const rows = allRowsRef.current;
     const base = rows.find((row) => row.slug === slug && !row.is_adaptation);
@@ -1034,7 +1049,10 @@ export function useProfileManager(locale: string) {
     } catch (error) {
       if (toApiError(error).code !== "not_found") throw error;
     }
-    for (const id of ids) dropDocHistory("row:" + id);
+    for (const id of ids) {
+      dropDocHistory("row:" + id);
+      void writeChats("row:" + id, null).catch(() => {});
+    }
     for (const [key, track] of tracks.current) {
       if (track.id && ids.has(track.id)) tracks.current.delete(key);
     }
@@ -1067,6 +1085,7 @@ export function useProfileManager(locale: string) {
         if (toApiError(err).code !== "not_found") return false;
       }
       dropDocHistory(`row:${id}`);
+      void writeChats("row:" + id, null).catch(() => {});
       for (const [key, tr] of tracks.current) {
         if (tr.id === id) {
           if (key === currentKeyRef.current) markSettled(tr);
@@ -1138,6 +1157,7 @@ export function useProfileManager(locale: string) {
   return {
     selectedProfile,
     saveImportedLanguage,
+    translationProfile,
     selectedTemplate,
     setSelectedTemplate,
     changeTemplate,

@@ -13,6 +13,7 @@ import { ImportReview } from "./ImportReview";
 import type { ImportTarget } from "./CVImportView";
 
 interface Props {
+  fromAssistant?: boolean;
   source: ImportedCV;
   provider: AIProvider;
   model: string;
@@ -23,7 +24,7 @@ interface Props {
   onSave: (cv: ImportedCV, target: ImportTarget) => Promise<void>;
 }
 
-export function TranslationOffer({ source, provider, model, apiKey, separateProfile, onSettings, onClose, onSave }: Props) {
+export function TranslationOffer({ fromAssistant, source, provider, model, apiKey, separateProfile, onSettings, onClose, onSave }: Props) {
   const t = useTranslations("CVImport");
   const describe = useErrorText();
   const [preview, setPreview] = useState<ImportResult | null>(null);
@@ -78,7 +79,7 @@ export function TranslationOffer({ source, provider, model, apiKey, separateProf
       }}>
       <div className={`mx-auto flex flex-col gap-4 rounded-lg border border-divider bg-elevated p-5 ${preview ? "max-w-3xl" : "mt-[10vh] max-w-lg"}`}>
         <h2 id="import-title" ref={heading} tabIndex={-1} className="text-base font-semibold outline-none">
-          {canTranslate ? t(preview ? "translation_review" : "translation_offer", { lang }) : t("toast_applied")}
+          {canTranslate ? t(preview ? "translation_review" : fromAssistant ? "translation_current" : "translation_offer", { lang }) : t(fromAssistant ? "translation_empty" : "toast_applied")}
         </h2>
         {preview ? (
           <ImportReview result={preview} translation canCreateProfile={separateProfile} applying={busy}
@@ -88,7 +89,7 @@ export function TranslationOffer({ source, provider, model, apiKey, separateProf
             <p className="text-sm text-muted-foreground">{canTranslate ? t("translation_privacy", { provider: providerLabel(provider) }) : t("translation_empty")}</p>
             {canTranslate && <p className="text-sm">{t(separateProfile ? "translation_separate" : "translation_language")}</p>}
             <div className="flex flex-wrap justify-end gap-2">
-              <Button variant="outline" onClick={onClose}>{t(busy ? "translation_cancel" : "translation_skip")}</Button>
+              <Button variant="outline" onClick={onClose}>{t(busy ? "translation_cancel" : fromAssistant ? "cancel" : "translation_skip")}</Button>
               {canTranslate && <Button disabled={busy} onClick={apiKey ? translate : onSettings}>
                 {t(busy ? "translation_running" : apiKey ? "translation_action" : "translation_settings", { lang })}
               </Button>}

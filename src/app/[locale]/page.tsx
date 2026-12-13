@@ -48,6 +48,7 @@ import { DesktopUpdateBanner } from "@/components/DesktopUpdateBanner";
 import { desktopUpdates } from "@/hooks/use-desktop-update";
 import { applyImportedCV, isSampleCV } from "@/lib/cv-import/apply";
 import type { ImportedCV } from "@/lib/cv-import/schema";
+import { sameDocument } from "@/lib/document-history";
 import { markUndoableChange } from "@/lib/undoable-change";
 import { DEFAULT_TEMPLATE, isCollectionTemplate } from "@/lib/cv-templates";
 import { emptyCV } from "@/lib/cv-layout";
@@ -194,8 +195,9 @@ export default function AdaptPage() {
   const [thread, setThread] = useState<ChatItem[]>([]);
   /** Assistant dock (trailing). Closed until the stored preference is read. */
   const [assistantOpen, setAssistantOpenState] = useState(false);
-  const assistantWidth = usePaneSize("kompyle_assistant_width", 356, 280, 510);
-  const assistantHeight = usePaneSize("kompyle_assistant_height", 248, 176, 420);
+  const [expanded, setExpanded] = useState(false);
+  const assistantWidth = usePaneSize("kompyle_assistant_width", 396, 300, 580);
+  const assistantHeight = usePaneSize("kompyle_assistant_height", 380, 250, 540);
   const assistantButtonRef = useRef<HTMLButtonElement>(null);
   const dockRef = useRef<HTMLElement>(null);
   const documentRef = useRef<HTMLElement>(null);
@@ -206,7 +208,7 @@ export default function AdaptPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("general");
   /** Import view, and a file dropped on the window. */
-  const [importedSource, setImportedSource] = useState<{ cv: ImportedCV; slug: string; pageCount?: number } | null>(null);
+  const [importedSource, setImportedSource] = useState<{ cv: ImportedCV; slug: string; pageCount?: number; assistantSourceKey?: string } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [importFile, setImportFile] = useState<File[] | null>(null);
   const [fileDragOver, setFileDragOver] = useState(false);
@@ -222,10 +224,18 @@ export default function AdaptPage() {
   // Le fil appartient à UN profil : on le vide quand on change de profil (pas de
   // version : une adaptation crée une version et la conversation continue).
   // Remis à zéro pendant le rendu quand la clé change, plutôt que dans un effet.
+  const [chatKey, setChatKey] = useState(profile.documentKey);
+  if (!sameDocument(chatKey, profile.documentKey)) setChatKey(profile.documentKey);
   const [threadOwner, setThreadOwner] = useState(profile.selectedProfile);
   if (threadOwner !== profile.selectedProfile) {
     setThreadOwner(profile.selectedProfile);
-    setThread([]);
+    if (chatKey.startsWith("draft:") && profile.documentKey.startsWith("row:") && sameDocument(chatKey, profile.documentKey)) {
+      if (jobByProfile[threadOwner]) {
+        const next = { ...jobByProfile, [profile.selectedProfile]: jobByProfile[threadOwner] };
+        delete next[threadOwner];
+        setJobByProfile(next);
+      }
+    } else setThread([]);
   }
 
   const jobDescription = jobByProfile[profile.selectedProfile] ?? "";
@@ -246,16 +256,23 @@ export default function AdaptPage() {
     return () => window.clearTimeout(timer);
   }, []);
 
+  const focusAssistantInput = useCallback(() => {
+    const inputs = dockRef.current?.querySelectorAll<HTMLTextAreaElement>("textarea:not(:disabled)");
+    const visible = Array.from(inputs ?? []).filter(node => node.getClientRects().length);
+    (visible.find(node => node.hasAttribute("data-chat")) ?? visible[0])?.focus();
+  }, []);
+
   /** Opens/closes the Assistant. Focus moves into the dock on open and back to
    *  its toggle on close. `persist` = false for temporary openings (tour). */
   const setAssistantOpen = useCallback((open: boolean, persist = true) => {
     setAssistantOpenState(open);
+    setExpanded(open && window.matchMedia("(max-width: 720px)").matches);
     if (persist) writeAssistantPref(open);
     requestAnimationFrame(() => {
-      if (open) dockRef.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus();
+      if (open) focusAssistantInput();
       else assistantButtonRef.current?.focus();
     });
-  }, []);
+  }, [focusAssistantInput]);
   const toggleAssistant = () => setAssistantOpen(!assistantOpen);
   const handleAssistantCommand = () => {
     if (importOpen || settingsOpen || libraryOpen || !documentView) {
@@ -529,7 +546,7 @@ export default function AdaptPage() {
     cyclePanes: () => {
       if (libraryOpen || importOpen || settingsOpen) return;
       if (assistantOpen && documentView && !dockRef.current?.contains(document.activeElement)) {
-        dockRef.current?.querySelector("textarea")?.focus();
+        focusAssistantInput();
       } else {
         documentRef.current?.focus();
       }
@@ -765,12 +782,29 @@ export default function AdaptPage() {
       profile={profile.selectedProfile}
       versionId={currentCvVersionId}
       identity={aiIdentity}
+      chatKey={chatKey}
+      storageKey={profile.documentKey.startsWith("draft:") && !profile.isAdapted
+        ? "sample:" + cvLanguage(profile.currentCV) : profile.documentKey}
       versionLabel={cvDisplayName}
       jobDescription={jobDescription}
       onJobDescriptionChange={setJobDescription}
       provider={aiConfig.provider}
       model={aiConfig.model}
       onModelChange={aiConfig.selectModel}
+      apiKey={apiKeys.keys[aiConfig.provider]}
+      expanded={expanded}
+      onExpand={() => setExpanded(v => !v)}
+      onEditCV={next => profile.setCurrentCV(markUndoableChange(next))}
+      onEditLetter={next => profile.setCoverLetterData(next)}
+      onTranslate={() => {
+        rememberFocus();
+        setImportedSource({
+          assistantSourceKey: profile.documentKey,
+          slug: profile.selectedProfile,
+          cv: { ...profile.currentCV, language: cvLanguage(profile.currentCV) },
+        });
+        setImportOpen(true);
+      }}
       keyMissing={!apiKeys.keys[aiConfig.provider]}
       onOpenKeys={() => openSettings("ai")}
       busy={isLoading}
@@ -928,7 +962,7 @@ export default function AdaptPage() {
           style={{ "--assistant-width": `${assistantWidth.size}px`, "--assistant-height": `${assistantHeight.size}px` } as React.CSSProperties}>
         {/* The document: inert while Import or Settings covers it (its scroll,
             selection and inputs are kept: nothing is unmounted). */}
-        <main ref={documentRef} tabIndex={-1} className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-workspace focus-visible:outline-focus focus-visible:outline-offset-[-2px]" inert={layerOpen || undefined}>
+        <main ref={documentRef} tabIndex={-1} className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-workspace focus-visible:outline-focus focus-visible:outline-offset-[-2px]" inert={layerOpen || (expanded && dockVisible) || undefined}>
           <div id="workspace-panel-home" role="tabpanel" aria-labelledby="workspace-tab-home" className={onHome ? "min-h-0 flex-1 overflow-y-auto" : "hidden"}>
             {onHome && <Dashboard documents={documents} store={applications} actions={workspaceActions} loading={profile.initialLoading}
               libraryError={libraryBlocked && profile.libraryError ? <LibraryLoadError error={profile.libraryError} onRetry={profile.retryLibrary} /> : null} />}
@@ -1019,7 +1053,7 @@ export default function AdaptPage() {
           </div>
         </main>
 
-        {dockVisible && <>
+        {dockVisible && !expanded && <>
           <PaneDivider pane={assistantWidth} label={tw("resize_assistant")} controls="assistant-dock" edge="end" fraction={0.45} className="editor-divider-inline" />
           <PaneDivider pane={assistantHeight} label={tw("resize_assistant")} controls="assistant-dock" edge="end" orientation="horizontal" className="editor-divider-stacked" />
         </>}
@@ -1031,10 +1065,12 @@ export default function AdaptPage() {
           aria-label={tw("assistant")}
           hidden={!dockVisible}
           className="editor-assistant min-w-0 overflow-hidden bg-panel"
+          style={expanded ? { position: "absolute", inset: 0, zIndex: 30, width: "100%", height: "100%" } : undefined}
           onKeyDown={(event) => {
             if (event.key === "Escape" && !event.defaultPrevented) {
               event.preventDefault();
-              setAssistantOpen(false);
+              if (expanded) setExpanded(false);
+              else setAssistantOpen(false);
             }
           }}
         >
@@ -1047,19 +1083,23 @@ export default function AdaptPage() {
         {importOpen && (
           <div className="absolute inset-0 z-40" inert={settingsOpen || libraryOpen || undefined}>
             {importedSource ? (
-              <TranslationOffer source={importedSource.cv} provider={aiConfig.provider} model={aiConfig.model}
+              <TranslationOffer fromAssistant={!!importedSource.assistantSourceKey} source={importedSource.cv} provider={aiConfig.provider} model={aiConfig.model}
                 apiKey={apiKeys.keys[aiConfig.provider]} onSettings={() => openSettings("ai")} onClose={closeImport}
                 separateProfile={profile.libraryRows.some((row) => row.slug === importedSource.slug && !row.is_adaptation && row.locale !== importedSource.cv.language)}
                 onSave={async (cv, target) => {
                   if (!(await profile.saveNow())) throw new ApiError("storage_unavailable");
                   const language: CVLang = importedSource.cv.language === "fr" ? "en" : "fr";
                   const template = profile.selectedTemplate;
-                  const data = { ...applyImportedCV(emptyCV(template), cv, importedSource.pageCount), language };
+                  const base = importedSource.assistantSourceKey ? importedSource.cv : emptyCV(template);
+                  const data = { ...applyImportedCV(base, cv, importedSource.pageCount), language };
                   if (target.mode === "new") {
                     const result = await profile.createProfile(target.profileName, { template, cv: data, language });
                     if ("error" in result) throw result.error;
                   } else {
-                    await profile.saveImportedLanguage(importedSource.slug, language, data, template, true);
+                    const slug = importedSource.assistantSourceKey
+                      ? await profile.translationProfile(importedSource.assistantSourceKey)
+                      : importedSource.slug;
+                    await profile.saveImportedLanguage(slug, language, data, template, true);
                   }
                   toast.success(ti("translation_saved"));
                   closeImport();
