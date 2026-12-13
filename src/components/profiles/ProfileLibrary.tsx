@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -408,11 +409,12 @@ function ProfileNameForm({ form, locale, busy, onSubmit, onCancel }: {
       </Field>
       {form.kind === "create" && <Field className="w-40">
         <FieldLabel htmlFor={id + "-language"}>{t("document_language")}</FieldLabel>
-        <select id={id + "-language"} value={language} onChange={(event) => {
-          if (isCVLang(event.target.value)) setLanguage(event.target.value);
-        }} disabled={busy} className="h-9 rounded-lg border border-input bg-elevated px-2 text-sm">
-          {CV_LANGS.map((lang) => <option value={lang} key={lang}>{t(lang)}</option>)}
-        </select>
+        <Select value={language} disabled={busy} onValueChange={value => { if (isCVLang(value)) setLanguage(value); }}>
+          <SelectTrigger id={id + "-language"} className="w-full"><SelectValue>{t(language)}</SelectValue></SelectTrigger>
+          <SelectContent>
+            <SelectGroup>{CV_LANGS.map(lang => <SelectItem value={lang} key={lang}>{t(lang)}</SelectItem>)}</SelectGroup>
+          </SelectContent>
+        </Select>
       </Field>}
       <Button type="submit" size="sm" disabled={busy || !name.trim()}>{t(form.kind === "create" ? "create" : form.kind === "duplicate" ? "duplicate" : "save")}</Button>
       <Button type="button" size="sm" variant="ghost" onClick={onCancel} disabled={busy}>{t("cancel")}</Button>

@@ -107,6 +107,16 @@ async function main() {
     const stats = trackingStats([{ ...due, history: [...due.history, ...due.history], createdAt: "2026-11-12T10:00:00Z" },
       { ...closed, createdAt: "2026-12-10T12:00:00Z" }], "2026-12-12");
     assert.equal(stats.interviewed, 2);
+    const period = trackingStats(["2026-11-12", "2026-11-13", "2026-12-12", "2026-12-13", "invalid"].map((day, index) => ({
+      ...due, id: String(index), createdAt: day + "T12:00:00",
+      history: [...due.history, { stage: "offer" as const, at: "2026-12-12T12:00:00Z" }],
+    })), "2026-12-12", 30);
+    assert.deepEqual(period.cohort.map(item => item.id), ["1", "2"]);
+    assert.deepEqual(period.months.map(month => month.count), [1, 1]);
+    assert.equal(period.offers, 2);
+    assert.equal(period.stages.find(s => s.stage === "offer")?.count, 0);
+    assert.equal(period.stages.reduce((sum, s) => sum + s.count, 0), period.cohort.length);
+    assert.equal(trackingStats([], "2026-01-01", 90).months.length, 4);
     assert.equal(stats.active, 1);
     assert.equal(stats.offers, 1);
     assert.deepEqual(stats.months.map(month => month.count), [0, 0, 0, 0, 1, 1]);

@@ -113,7 +113,7 @@ export function ApplicationsView({
       setBusy(false);
     }
   };
-  const visible = store.items.filter((item) => (current === "calendar" || matchesFilter(item, filter)) &&
+  const visible = store.items.filter((item) => (current !== "list" || matchesFilter(item, filter)) &&
     matchesQuery(`${item.title} ${item.company}`, query)).sort((a, b) => {
     const next = (item: Application) => isClosedApplication(item.stage) ? "" :
       [item.followUp, item.interview.slice(0, 10)].filter(Boolean).sort()[0] ?? "";
@@ -183,7 +183,7 @@ export function ApplicationsView({
           <div className="flex flex-wrap items-center gap-2 border-b border-divider bg-panel px-4 py-2">
             <Input type="search" className="w-full @2xl:max-w-80" aria-label={t("search")} placeholder={t("search")} value={query}
               onChange={event => setQuery(event.target.value)} />
-            {current !== "calendar" && <div role="group" aria-label={t("filters")} className="flex flex-wrap gap-1">
+            {current === "list" && <div role="group" aria-label={t("filters")} className="flex flex-wrap gap-1">
               {FILTERS.map(option => <Button key={option} size="sm" variant={filter === option ? "secondary" : "ghost"}
                 aria-pressed={filter === option} onClick={() => setFilter(option)}>{t(`filter_${option}`)}</Button>)}
             </div>}
@@ -202,7 +202,7 @@ export function ApplicationsView({
           {load === "loading" ? <><Spinner size={14} />{t("loading")}</> : <>{t("load_failed")}<Button variant="outline" onClick={store.reload}>{t("retry")}</Button></>}
         </div>}
         {load === "ready" && current === "board" && !visible.length && <p role="status" className="border-b border-divider px-4 py-3 text-sm text-muted-foreground">{t(store.items.length ? "no_results" : "empty")}</p>}
-        {load === "ready" && current === "board" && <ApplicationBoard key={filter} closedFirst={filter === "closed"} items={visible} open={showDetails} busy={busy} create={start} today={today} move={move} />}
+        {load === "ready" && current === "board" && <ApplicationBoard items={visible} open={showDetails} busy={busy} create={start} today={today} move={move} />}
         {load === "ready" && view === "calendar" && <div className={cn("min-h-0 flex-1", selected ? "hidden" : "flex")}>
           <ApplicationCalendar today={today} items={visible} open={showDetails} create={day => start("preparing", day)}
             schedule={(item, day, kind) => {

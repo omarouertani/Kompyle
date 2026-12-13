@@ -10,6 +10,7 @@ import { useDismiss } from "@/hooks/use-dismiss";
 import { reminders } from "@/lib/application-tracking";
 import { localCalendarDate } from "@/lib/calendar-date";
 import type { Application } from "@/lib/applications";
+import { useDesktop } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
 
 const key = "kompyle_application_alerts_v1";
@@ -30,6 +31,10 @@ export function ApplicationAlerts({ items, disabled, onOpen }: {
   const locale = useLocale();
   const [now, setNow] = useState<Date | null>(null);
   const [prefs, setPrefs] = useState<Preferences>(readPreferences);
+  const native = useDesktop()?.reminders;
+  const [background, setBackground] = useState(false);
+  const ready = !!now;
+  const enabled = ready && prefs.desktop && "Notification" in window && Notification.permission === "granted";
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -37,16 +42,27 @@ export function ApplicationAlerts({ items, disabled, onOpen }: {
   useDismiss(open, () => setOpen(false), panel, trigger);
 
   useEffect(() => {
+    if (!native || !ready) return;
+    let current = true;
+    native.background(enabled, locale).catch(() => false).then(active => {
+      if (current) setBackground(active);
+    });
+    return () => { current = false; };
+  }, [native, enabled, locale, ready]);
+
+  useEffect(() => {
     const tick = () => setNow(new Date());
-    const timer = window.setInterval(tick, 30000);
+    const unsubscribe = native?.subscribe(tick, () => setOpen(true));
+    const timer = background ? undefined : window.setInterval(tick, 30000);
     const first = window.setTimeout(tick, 0);
     window.addEventListener("focus", tick);
     return () => {
+      unsubscribe?.();
       clearTimeout(first);
       clearInterval(timer);
       window.removeEventListener("focus", tick);
     };
-  }, []);
+  }, [native, background]);
 
   const due = useMemo(() => now ? reminders(items, now) : [], [items, now]);
   const unread = due.filter(event => !prefs.read.includes(event.key));
@@ -56,26 +72,30 @@ export function ApplicationAlerts({ items, disabled, onOpen }: {
     try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* Session only. */ }
   };
   useEffect(() => {
-    if (!now || disabled) return;
+    if (!now) return;
     const fresh = due.filter(e => !seen.current.has(e.key) && !prefs.read.includes(e.key));
     if (!fresh.length) return;
     const shown = [...seen.current, ...fresh.map(e => e.key)].slice(-Math.max(500, due.length));
     seen.current = new Set(shown);
     const message = t("newAlerts", { count: fresh.length });
-    const description = fresh.length === 1 ? fresh[0].item.company + " · " + ta(fresh[0].kind) : t("bell");
+    const description = fresh.slice(0, 3).map(event =>
+      [event.item.company, ta(event.kind), event.date.slice(11, 16)].filter(Boolean).join(" · ")
+    ).join("\n");
     toast(message, { description, id: key, action: { label: t("view"), onClick: () => setOpen(true) } });
-    if (prefs.desktop && "Notification" in window && Notification.permission === "granted") {
+    if (enabled && native) {
+      native.notify(message, description);
+    } else if (enabled) {
       try {
         const notification = new Notification(message, { body: description, tag: key });
         notification.onclick = () => { window.focus(); setOpen(true); notification.close(); };
       } catch { /* Unsupported system notifications leave the inbox available. */ }
     }
     try { localStorage.setItem(key, JSON.stringify({ ...prefs, shown })); } catch { /* Session only. */ }
-  }, [disabled, due, now, prefs, t, ta]);
+  }, [due, enabled, native, now, prefs, t, ta]);
 
   const mark = (keys: string[]) => save({ ...prefs, read: [...new Set([...prefs.read, ...keys])].slice(-Math.max(500, due.length)) });
   const toggleDesktop = async () => {
-    if (prefs.desktop && Notification.permission === "granted") return save({ ...prefs, desktop: false });
+    if (enabled) return save({ ...prefs, desktop: false });
     try {
       if (await Notification.requestPermission() === "granted") return save({ ...prefs, desktop: true });
     } catch { /* The browser may block permission requests. */ }
@@ -114,11 +134,11 @@ export function ApplicationAlerts({ items, disabled, onOpen }: {
               {!due.length && <div className="space-y-2 p-6 text-center text-sm text-muted-foreground"><Bell size={22} className="mx-auto opacity-60" /><p>{t("quiet")}</p></div>}
             </div>
             <div className="space-y-2 border-t border-divider bg-panel p-3">
-              <p className="text-xs leading-relaxed text-muted-foreground">{t("reminderHelp")}</p>
-              {now && "Notification" in window && <button type="button" role="switch" aria-checked={prefs.desktop && Notification.permission === "granted"} onClick={toggleDesktop}
+              <p className="text-xs leading-relaxed text-muted-foreground">{t(background && enabled ? "backgroundHelp" : "reminderHelp")}</p>
+              {now && "Notification" in window && <button type="button" role="switch" aria-checked={enabled} onClick={toggleDesktop}
                 className="flex w-full items-center justify-between rounded-md py-1 text-xs font-medium">
                 {t("system")}
-                <span className={cn("flex h-5 w-9 items-center rounded-full bg-muted-foreground/40 p-0.5", prefs.desktop && "justify-end bg-primary")}>
+                <span className={cn("flex h-5 w-9 items-center rounded-full bg-muted-foreground/40 p-0.5", enabled && "justify-end bg-primary")}>
                   <span className="size-4 rounded-full bg-white shadow-sm" />
                 </span>
               </button>}

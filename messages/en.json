@@ -1936,7 +1936,7 @@
     "offers": "Offers received",
     "distribution": "Current stage",
     "trend": "New applications · Last 6 months",
-    "method": "Percentages use all applications created in this period. Each application counts once per metric, even after several interviews. Offers include acceptances.",
+    "method": "Percentages use all applications created in the period. Interviews and offers count stages reached at least once, even if a card moved back. Acceptances count as offers.",
     "bell": "Notifications",
     "newAlerts": "{count, plural, one {One application reminder} other {# application reminders}}",
     "view": "View",
@@ -1945,6 +1945,7 @@
     "late": "Overdue",
     "denied": "System notifications are unavailable. Check Kompyle’s permissions.",
     "quiet": "You’re up to date. No pending reminders.",
+    "backgroundHelp": "Closing the window keeps Kompyle running in the background. Quitting stops reminders. Follow-ups repeat daily. Interview alerts arrive on the day and 15 minutes before.",
     "reminderHelp": "While Kompyle is open, get reminders on the day and 15 minutes before an interview. Overdue follow-ups repeat daily.",
     "system": "System notifications"
   },

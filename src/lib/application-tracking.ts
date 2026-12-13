@@ -37,19 +37,31 @@ export function reminders(items: Application[], now: Date) {
   });
 }
 
-export function trackingStats(items: Application[], today: string) {
+export function trackingStats(records: Application[], today: string, days = 0) {
+  const since = days ? shiftDate(today, 1 - days) : "";
+  const monthly = new Map<string, number>();
+  const items = records.filter(item => {
+    const created = new Date(item.createdAt);
+    if (!Number.isFinite(created.getTime())) return false;
+    const day = localCalendarDate(created);
+    if (day < since || day > today) return false;
+    const month = day.slice(0, 7);
+    monthly.set(month, (monthly.get(month) ?? 0) + 1);
+    return true;
+  });
   const reached = (item: Application, stage: ApplicationStage) =>
     item.stage === stage || item.history.some(event => event.stage === stage);
   const first = today.slice(0, 7) + "-01";
   return {
+    cohort: items,
+    since,
     active: items.filter(item => !isClosedApplication(item.stage)).length,
     interviewed: items.filter(item => reached(item, "interview")).length,
     offers: items.filter(item => reached(item, "offer") || reached(item, "accepted")).length,
     stages: APPLICATION_STAGES.map(stage => ({ stage, count: items.filter(item => item.stage === stage).length })),
     months: Array.from({ length: 6 }, (_, i) => {
       const start = shiftDate(first, 0, i - 5);
-      const count = items.filter(item => localCalendarDate(new Date(item.createdAt)).slice(0, 7) === start.slice(0, 7)).length;
-      return { start, count };
-    }),
+      return { start, count: monthly.get(start.slice(0, 7)) ?? 0 };
+    }).filter(({ start }) => start.slice(0, 7) >= since.slice(0, 7)),
   };
 }

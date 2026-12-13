@@ -33,6 +33,15 @@
   },
   "releases": [
     {
+      "version": "0.17.1",
+      "date": "2026-12-13",
+      "type": "fix",
+      "summary": {
+        "fr": "Les rappels restent actifs en arrière-plan sur ordinateur, les statistiques sont plus claires et les commandes du Kanban, des profils et de la discussion sont plus lisibles.",
+        "en": "Desktop reminders keep working in the background, statistics are clearer and controls are easier to read in Kanban, profiles and chat."
+      }
+    },
+    {
       "version": "0.17.0",
       "date": "2026-12-13",
       "type": "feature",

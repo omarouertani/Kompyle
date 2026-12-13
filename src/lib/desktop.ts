@@ -85,6 +85,11 @@ export interface DesktopUpdatesBridge {
 
 export interface DesktopBridge {
   platform: string;
+  reminders?: {
+    background(enabled: boolean, language: string): Promise<boolean>;
+    notify(title: string, body: string): void;
+    subscribe(tick: () => void, open: () => void): () => void;
+  };
   setDocumentTitle?(title: string, locale: string): void;
   setWindowMaterials?(enabled: boolean): Promise<boolean>;
   onCommand?(callback: (command: DesktopCommand) => void): () => void;
