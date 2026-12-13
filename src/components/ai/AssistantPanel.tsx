@@ -20,6 +20,7 @@ import {
   Loader2,
   RotateCcw,
   Mail,
+  Maximize2,
   Paperclip,
   ShieldCheck,
   Square,
@@ -37,6 +38,8 @@ import { Shimmer } from "@/components/ai-elements/shimmer";
 import { Conversation, ConversationEmptyState } from "@/components/ai-elements/conversation";
 import { Message, MessageContent, MessageFooter } from "@/components/ai-elements/message";
 import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion";
+import { CareerChat, type ChatProps } from "./CareerChat";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { ModelSelect } from "@/components/ai/ModelSelect";
 import {
   effectiveLetterIntent,
@@ -96,7 +99,11 @@ export function scopeFromCanvasSelection(ids: string[], cv: CVData): CVScope | n
 }
 
 
-interface AssistantPanelProps {
+interface AssistantPanelProps extends Pick<ChatProps, "provider" | "apiKey" | "onEditCV" | "onEditLetter" | "onTranslate"> {
+  chatKey: string;
+  storageKey: string;
+  expanded: boolean;
+  onExpand: () => void;
   document: AIDocument;
   cv: CVData;
   letter: CoverLetterData | null;
@@ -106,7 +113,6 @@ interface AssistantPanelProps {
   versionLabel: string;
   jobDescription: string;
   onJobDescriptionChange: (value: string) => void;
-  provider: string;
   model: string;
   onModelChange: (model: string) => void;
   keyMissing: boolean;
@@ -141,6 +147,15 @@ export function AssistantPanel(props: AssistantPanelProps) {
     provider, model, onModelChange, keyMissing, onOpenKeys, busy, thread, onClearThread, onSubmit, onCancel, onOpenImport,
     replyActions, onSecondary, editAfterKey, onHide,
   } = props;
+  const coach = useTranslations("Coach");
+  const [view, setView] = useState<"chat" | "document">(doc === "cv" ? "chat" : "document");
+  const [lastDoc, setLastDoc] = useState(doc);
+  const [seenTurn, setSeenTurn] = useState(thread.at(-1)?.id);
+  if (doc !== lastDoc || thread.at(-1)?.id !== seenTurn) {
+    setLastDoc(doc);
+    setSeenTurn(thread.at(-1)?.id);
+    if (doc === "ats" || thread.at(-1)?.id !== seenTurn) setView("document");
+  }
   const tc = useTranslations("Composer");
   const tw = useTranslations("Workspace");
   const te = useTranslations("AIErrors");
@@ -407,12 +422,14 @@ export function AssistantPanel(props: AssistantPanelProps) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* Header: title + icon actions */}
-      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-divider pr-1.5 pl-3.5">
-        <h2 className="text-[13px] font-medium text-foreground">{tw("assistant")}</h2>
+      <div className="flex h-12 shrink-0 items-center justify-between gap-1 border-b border-divider bg-chrome px-2">
+        <SegmentedControl value={view} onChange={setView} aria-label={tw("assistant")}
+          options={[{ value: "chat", label: coach("discussion") }, { value: "document", label: coach("document") }]} />
         <div className="flex items-center gap-0.5">
-          <IconButton label={tc("clear_thread")} onClick={onClearThread} disabled={busy || thread.length === 0}>
+          {view === "document" && <IconButton label={tc("clear_thread")} onClick={onClearThread} disabled={busy || thread.length === 0}>
             <SquarePen />
-          </IconButton>
+          </IconButton>}
+          <IconButton label={coach(props.expanded ? "collapse" : "expand")} aria-pressed={props.expanded} onClick={props.onExpand}><Maximize2 /></IconButton>
           {onHide && (
             <IconButton label={tw("assistant_hide")} shortcut={shortcutKeys("togglePanel", platform).join("+")} onClick={onHide}>
               <X />
@@ -421,6 +438,10 @@ export function AssistantPanel(props: AssistantPanelProps) {
         </div>
       </div>
 
+      <div hidden={view !== "chat"} className={view === "chat" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+        {props.storageKey && <CareerChat key={props.chatKey} {...props} letterView={doc === "letter"} onDocument={() => setView("document")} />}
+      </div>
+      {view === "document" && <>
       <Conversation aria-live="off" scrollKey={thread.map((m) => (m.role === "assistant" ? `${m.id}:${m.reply.status}:${m.reply.review?.state ?? ""}` : m.id)).join(",")}>
         {thread.length === 0 ? (
           <ConversationEmptyState
@@ -561,6 +582,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
           )}
         </div>
       </div>
+      </>}
     </div>
   );
 }

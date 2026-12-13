@@ -33,6 +33,83 @@
   },
   "releases": [
     {
+      "version": "0.17.0",
+      "date": "2026-12-13",
+      "type": "feature",
+      "summary": {
+        "fr": "Préparez vos entretiens et vos e-mails, traduisez vos textes et révisez vos documents avec le nouvel assistant.",
+        "en": "Practice interviews, draft emails, translate text and review document edits with the new assistant."
+      },
+      "features": [
+        {
+          "id": "career-chat",
+          "title": {
+            "fr": "Assistant conversationnel",
+            "en": "Career chat"
+          },
+          "body": {
+            "fr": "Ouvrez <b>Discussion</b> dans l’assistant et posez vos questions. Consultez le contexte joint et retrouvez vos discussions sur cet appareil après avoir fermé Kompyle.",
+            "en": "Open <b>Chat</b> in the assistant and ask a question. Preview the attached context and resume chats on this device after closing Kompyle."
+          }
+        },
+        {
+          "id": "field-suggestions",
+          "title": {
+            "fr": "Suggestions individuelles",
+            "en": "Individual suggestions"
+          },
+          "body": {
+            "fr": "Dans <b>Suggestions</b>, choisissez une section du CV ou la lettre. Comparez les formulations et appliquez chaque modification séparément.",
+            "en": "Choose a CV section or your letter under <b>Suggestions</b>. Compare wording and apply edits individually."
+          }
+        },
+        {
+          "id": "mock-interviews",
+          "title": {
+            "fr": "Simulations d’entretien",
+            "en": "Mock interviews"
+          },
+          "body": {
+            "fr": "Dans <b>Entretien</b>, choisissez le type de questions, répondez à votre rythme puis demandez un bilan.",
+            "en": "Select the question style under <b>Interview</b>, answer at your own pace and request feedback."
+          }
+        },
+        {
+          "id": "career-mail",
+          "title": {
+            "fr": "E-mails de candidature",
+            "en": "Application emails"
+          },
+          "body": {
+            "fr": "Choisissez un objectif et un ton dans <b>E-mail</b>. Copiez le sujet et le message après vérification.",
+            "en": "Choose a purpose and tone under <b>Email</b>. Review and copy the subject and message."
+          }
+        },
+        {
+          "id": "career-translate",
+          "title": {
+            "fr": "Traduction depuis l’assistant",
+            "en": "Translate from chat"
+          },
+          "body": {
+            "fr": "Dans <b>Traduction</b>, traduisez un texte en sept langues ou créez une copie française ou anglaise du CV.",
+            "en": "Under <b>Translation</b>, translate text into seven languages or create a French or English copy of your CV."
+          }
+        },
+        {
+          "id": "career-expand",
+          "title": {
+            "fr": "Panneau agrandi",
+            "en": "Expanded panel"
+          },
+          "body": {
+            "fr": "Utilisez le bouton d’agrandissement pour travailler sur une longue réponse. Revenez à la barre latérale pour voir le document.",
+            "en": "Expand the assistant to read long answers. Return to the sidebar to view the document."
+          }
+        }
+      ]
+    },
+    {
       "version": "0.16.0",
       "date": "2026-12-13",
       "type": "feature",
