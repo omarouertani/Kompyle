@@ -40,16 +40,18 @@ The first time you open Kompyle, a four-step tour shows the essentials. You can 
 
 On Home, select **Explore the sample CV** to try the editor with fictional data (Jane Doe), **New CV** for a blank document or **Import** to start with a file. To use your own CV, click **Import mine** on the sample chip above the page, use <kbd>Ctrl</kbd>+<kbd>O</kbd> (<kbd>⌘</kbd>+<kbd>O</kbd> on macOS), or drop a file anywhere on the window.
 
-- Supported files: **PDF** (with selectable text), **Word (DOCX)** and **TXT**. You can also paste the text.
+- Open a PDF, DOCX, ODT, RTF, HTML, JSON Resume, TXT or Markdown file. You can also paste text. For a photo CV, select or drop JPEG, PNG, WebP, HEIC/HEIF or TIFF images together, or paste a screenshot in Import. Each file can be up to 10 MB. PDFs and image batches are limited to 12 pages. Resize large photos to 32 megapixels or less.
+- Kompyle reads selectable PDF text first and runs local French and English OCR on pages with fewer than 40 non-space characters. Use **Run OCR again** if a PDF has an incorrect text layer. Imported text is limited to 30,000 characters.
+- Select a thumbnail and use the arrows to reorder pages. Rotate or crop before editing, since a fresh scan replaces that page’s text. Use **Restore page** to return to the first version before rescanning. Check flagged words, email addresses, dates and column order. Kompyle flags pages without text and photos under 900 pixels on the long side. For small photos, compare highlighted emails and years with the original. A plausible email address can still contain a mistaken letter. Confidence is an estimate. You can type corrections directly.
+- **Improve recognition with AI** sends the current page’s text, including contact details, to your chosen provider through your Kompyle server and any enabled fallback providers on failure. The image stays on your device. Review the proposed edits before accepting them. You can skip this step.
 - Kompyle extracts and organizes the text locally. Choose **Extract information** to check the result before saving it to your profile.
 - You see a **review screen** before anything replaces the current CV: open each job to correct its title, employer, dates and bullets, edit the contact details, education, skills, languages, projects, certifications and free sections (title and content), add or remove entries, and check the **CV language** (detected automatically, French or English). Lines of the document that ended up in no field are listed (for example a GPA, honours or coursework line under a degree: the school field keeps only the school name and its location): copy them into the right field, keep them in a *To sort* section, or open the source text where they are highlighted. You can cancel at any time, and undo a replacement of the open document with <kbd>Ctrl</kbd>+<kbd>Z</kbd> (<kbd>⌘</kbd>+<kbd>Z</kbd> on macOS).
 - Two-column PDFs are read column by column, link URLs (LinkedIn, GitHub, portfolio) are kept, and unplaced lines appear in the review.
 - Import saves the language selected on the review screen. Choose **Open my CV** to finish without AI or set up an AI key and select **Translate into English with AI** or **Translate into French with AI**. Review and edit the translation before saving. Kompyle adds the other language to your profile or offers a new profile if that language already exists. Cancelling keeps the imported CV.
 - A CV with **no professional experience** (first internship, projects, volunteering) imports fine. Empty sections stay empty: nothing is invented.
-- Scanned PDFs contain images, not text: export them to Word first, or paste the text.
 
 <p align="center">
-  <img src="screenshots/import-view.png" alt="The Import my CV view: a drop zone for PDF, DOCX or TXT files, a Paste text option, and a preview area that shows the extracted CV for review" width="760">
+  <img src="screenshots/import-view.png" alt="The Import my CV view: a drop zone for documents and images, a Paste text option, and a preview area that shows the extracted CV for review" width="760">
 </p>
 
 ## Edit the page
@@ -227,8 +229,8 @@ In self-hosted mode, your own Kompyle server prepares and validates backups. Pas
 
 ## Privacy
 
-- **Your CV text is sent only to the AI provider you choose**, when you click an AI action (adapt, refine, cover letter, ATS review, optional translation). Translation sends text fields such as your summary, skills and job descriptions. It excludes dedicated contact fields, photo, employer names and dates. Check free text for personal information before translating. Import extracts and structures the CV on your device, then saves the reviewed CV to your Kompyle database when you apply it. It is never sent to another provider unless you turn on *Automatic fallback to my other free keys*. There is no analytics or tracking.
-- **Files are read locally**: PDF, DOCX and TXT files are never uploaded as files.
+- **Your CV text is sent only to the AI provider you choose**, when you click an AI action (adapt, refine, cover letter, ATS review, optional scan correction or translation). Translation sends text fields such as your summary, skills and job descriptions. It excludes dedicated contact fields, photo, employer names and dates. Check free text for personal information before translating. Import extracts and structures the CV on your device, then saves the reviewed CV to your Kompyle database when you apply it. It is never sent to another provider unless you turn on *Automatic fallback to my other free keys*. There is no analytics or tracking.
+- **Import reads files locally.** Kompyle bundles the OCR engine and language data. Import never uploads the original files.
 - **API keys are held in memory during use.** Kompyle removes keys saved by older versions from local browser storage when you open the app. Keys travel with AI requests to your Kompyle server, which forwards them to the provider's official endpoint without saving them.
 - **Profiles are stored locally**: in the app-data folder of the desktop app, or in your own PostgreSQL database when self-hosted.
 - **Update checks**: Kompyle reads the public release list from GitHub (every 6 hours at most). Nothing about you or your CV is sent. Turn it off with `KOMPYLE_UPDATE_CHECK=false` ([configuration](install.md#configuration)).

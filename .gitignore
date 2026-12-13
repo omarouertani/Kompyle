@@ -66,3 +66,5 @@ next-env.d.ts
 /desktop/installer/bin/
 /desktop/installer/obj/
 /desktop/installer/payload/
+
+/public/ocr/

@@ -67,7 +67,20 @@ async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
   const copy = new Uint8Array(data.byteLength);
   copy.set(data);
   const stream = new Blob([copy.buffer]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  const reader = stream.getReader();
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > 16 * 1024 * 1024) {
+      await reader.cancel();
+      throw new DocxError("corrupt_zip");
+    }
+    chunks.push(value);
+  }
+  return new Uint8Array(await new Blob(chunks).arrayBuffer());
 }
 
 async function readEntry(buf: Uint8Array, entry: ZipEntry): Promise<string> {
@@ -179,4 +192,11 @@ export async function extractDocxText(data: ArrayBuffer | Uint8Array): Promise<s
   push(wordXmlToText(await readEntry(buf, body)));
   for (const e of byName(/^word\/footer\d*\.xml$/)) push(wordXmlToText(await readEntry(buf, e)));
   return parts.join("\n\n");
+}
+
+export async function odtContent(data: ArrayBuffer) {
+  const buf = new Uint8Array(data);
+  const entry = readEntries(buf).find(e => e.name === "content.xml");
+  if (!entry) throw new DocxError("corrupt_zip");
+  return readEntry(buf, entry);
 }

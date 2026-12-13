@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { useCVImport, type ImportPhase } from "@/hooks/use-cv-import";
 import { IMPORT_ACCEPT } from "@/lib/cv-import/limits";
 import type { ImportedCV } from "@/lib/cv-import/schema";
+import { PageStrip, ScanEditor, type ImportAI } from "./ScanReview";
 import { ImportReview } from "./ImportReview";
 
 export type ImportTarget = { mode: "replace" } | { mode: "new"; profileName: string };
@@ -19,7 +20,9 @@ interface CVImportViewProps {
   /** Back to the document (the import draft is forgotten). */
   onClose: () => void;
   /** File dropped on the window: read (locally) as soon as the view opens. */
-  initialFile?: File | null;
+  initialFile?: File[] | null;
+  ai: ImportAI;
+  onSettings: () => void;
   /** A new profile can be created (database available). */
   canCreateProfile: boolean;
   /** true once applied; otherwise the localized reason, shown here (the review and its choices are kept). */
@@ -33,8 +36,6 @@ const STEPS: { id: string; phases: ImportPhase[] }[] = [
   { id: "review", phases: ["review"] },
 ];
 
-/** Characters of the locally read text shown as the preview excerpt. */
-const EXCERPT_CHARS = 1800;
 
 /** File format shown in the compact file row (from the extension). */
 function formatOf(fileName: string | undefined): string | null {
@@ -43,7 +44,7 @@ function formatOf(fileName: string | undefined): string | null {
 }
 
 /** Lit et structure le CV sur cet appareil avant de le présenter à la vérification. */
-export function CVImportView({ backLabel, onClose, initialFile, canCreateProfile, onApply }: CVImportViewProps) {
+export function CVImportView({ backLabel, onClose, initialFile, ai, onSettings, canCreateProfile, onApply }: CVImportViewProps) {
   const t = useTranslations("CVImport");
   const tw = useTranslations("Workspace");
   const tOp = useTranslations("Operation");
@@ -62,6 +63,20 @@ export function CVImportView({ backLabel, onClose, initialFile, canCreateProfile
   useEffect(() => {
     if (initialFile) void readFile(initialFile);
   }, [initialFile, readFile]);
+
+  useEffect(() => {
+    if (imp.phase !== "choose") return;
+    const paste = (event: ClipboardEvent) => {
+      const files = Array.from(event.clipboardData?.files ?? []).filter(file => file.type.startsWith("image/"));
+      if (files.length) {
+        event.preventDefault();
+        setCancelled(false);
+        void readFile(files);
+      }
+    };
+    window.addEventListener("paste", paste);
+    return () => window.removeEventListener("paste", paste);
+  }, [imp.phase, readFile]);
 
   // Focus moves into the view when it opens (the caller returns it on close).
   useEffect(() => {
@@ -89,8 +104,8 @@ export function CVImportView({ backLabel, onClose, initialFile, canCreateProfile
     e.preventDefault();
     e.stopPropagation();
     setDragOver(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) {
+    const file = Array.from(e.dataTransfer.files);
+    if (file.length && !applying && imp.phase === "choose") {
       setCancelled(false);
       void imp.readFile(file);
     }
@@ -101,7 +116,7 @@ export function CVImportView({ backLabel, onClose, initialFile, canCreateProfile
   // One status for the operation in progress (the only live region of the view).
   const status: OperationState | null =
     imp.phase === "reading"
-      ? { phase: "running", label: t("reading") }
+      ? { phase: "running", label: imp.progress ? t("scanning", imp.progress) : t("reading") }
       : imp.phase === "analyzing"
         ? { phase: "running", label: t("step_analyze") }
         : applying
@@ -172,7 +187,7 @@ export function CVImportView({ backLabel, onClose, initialFile, canCreateProfile
 
             {choosing && (
               <div className="flex flex-col gap-3">
-                <SegmentedControl
+                {imp.phase === "choose" && <SegmentedControl
                   value={source}
                   onChange={setSource}
                   aria-label={t("title")}
@@ -180,9 +195,12 @@ export function CVImportView({ backLabel, onClose, initialFile, canCreateProfile
                     { value: "file", label: t("tab_file"), icon: <FileUp size={14} /> },
                     { value: "paste", label: t("tab_paste"), icon: <ClipboardPaste size={14} /> },
                   ]}
-                />
+                />}
 
-                {source === "file" ? (
+                {imp.phase === "reading" ? <div className="space-y-3 rounded-lg border border-divider bg-panel p-5">
+                  <ScanText className="animate-pulse text-primary" />
+                  <div className="h-1.5 overflow-hidden rounded-full bg-divider"><div className={cn("h-full rounded-full bg-primary transition-[width]", !imp.progress?.percent && "animate-pulse")} style={{ width: imp.progress?.percent ? imp.progress.percent + "%" : "100%" }} /></div>
+                </div> : source === "file" ? (
                   <label
                     onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
                     onDragLeave={() => setDragOver(false)}
@@ -191,7 +209,6 @@ export function CVImportView({ backLabel, onClose, initialFile, canCreateProfile
                     className={cn(
                       "flex min-h-52 cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed bg-panel px-4 py-8 text-center transition-colors focus-within:ring-2 focus-within:ring-focus",
                       dragOver ? "border-primary bg-selected" : "border-input hover:border-primary/60",
-                      imp.phase === "reading" && "pointer-events-none opacity-70",
                     )}
                   >
                     <FileUp size={24} strokeWidth={1.5} className="text-muted-foreground" />
@@ -203,11 +220,11 @@ export function CVImportView({ backLabel, onClose, initialFile, canCreateProfile
                     </span>
                     <input
                       type="file"
-                      accept={IMPORT_ACCEPT}
+                      multiple accept={IMPORT_ACCEPT}
                       className="sr-only"
                       onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
+                        const file = Array.from(e.target.files ?? []);
+                        if (file.length) {
                           setCancelled(false);
                           void imp.readFile(file);
                         }
@@ -226,7 +243,7 @@ export function CVImportView({ backLabel, onClose, initialFile, canCreateProfile
                       placeholder={t("paste_placeholder")}
                       className="min-h-52 w-full resize-y rounded-md border border-input bg-elevated px-3.5 py-3 text-sm leading-relaxed focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus/30"
                     />
-                    <Button size="sm" className="h-8 self-end text-xs" disabled={!pasted.trim() || imp.phase === "reading"} onClick={() => imp.submitPastedText(pasted)}>
+                    <Button size="sm" className="h-8 self-end text-xs" disabled={!pasted.trim()} onClick={() => imp.submitPastedText(pasted)}>
                       <Check size={14} />
                       {t("paste_use")}
                     </Button>
@@ -234,7 +251,7 @@ export function CVImportView({ backLabel, onClose, initialFile, canCreateProfile
                 )}
 
                 <p className="text-xs leading-relaxed text-muted-foreground text-pretty">{t("scanned_hint")}</p>
-                <OperationStatus state={status} />
+                <OperationStatus state={status} onCancel={imp.cancelAnalysis} cancelLabel={t("cancel")} />
               </div>
             )}
 
@@ -280,6 +297,7 @@ export function CVImportView({ backLabel, onClose, initialFile, canCreateProfile
                   </>
                 )}
 
+                <PageStrip imp={imp} />
                 {imp.phase === "review" && <OperationStatus state={status} />}
               </div>
             )}
@@ -303,15 +321,7 @@ export function CVImportView({ backLabel, onClose, initialFile, canCreateProfile
             )}
 
             {(imp.phase === "ready" || imp.phase === "analyzing") && imp.source && (
-              <div className="flex flex-col gap-2">
-                <h3 className="text-xs font-medium text-muted-foreground">{t("preview_excerpt")}</h3>
-                <div className="rounded-sm border border-divider bg-elevated px-5 py-4">
-                  <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground/85">
-                    {imp.source.text.slice(0, EXCERPT_CHARS).trim()}
-                    {imp.source.text.length > EXCERPT_CHARS && "…"}
-                  </p>
-                </div>
-              </div>
+              <ScanEditor key={imp.index + "-" + Boolean(imp.source.pages[imp.index].original)} imp={imp} ai={ai} onSettings={onSettings} />
             )}
 
             {imp.phase === "review" && imp.result && (

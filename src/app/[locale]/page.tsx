@@ -208,7 +208,7 @@ export default function AdaptPage() {
   /** Import view, and a file dropped on the window. */
   const [importedSource, setImportedSource] = useState<{ cv: ImportedCV; slug: string; pageCount?: number } | null>(null);
   const [importOpen, setImportOpen] = useState(false);
-  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importFile, setImportFile] = useState<File[] | null>(null);
   const [fileDragOver, setFileDragOver] = useState(false);
   const dragDepth = useRef(0);
 
@@ -336,7 +336,7 @@ export default function AdaptPage() {
     };
   };
 
-  const openImport = (file: File | null = null) => {
+  const openImport = (file: File[] | null = null) => {
     setImportedSource(null);
     rememberFocus();
     setLibraryOpen(false);
@@ -502,8 +502,8 @@ export default function AdaptPage() {
     onDrop: (e: React.DragEvent) => {
       if (!hasFiles(e)) return;
       e.preventDefault();
-      const file = e.dataTransfer.files?.[0];
-      if (file) openImport(file);
+      const files = Array.from(e.dataTransfer.files);
+      if (files.length) openImport(files);
     },
   };
   // Keyboard shortcuts (list and keys: src/lib/shortcuts.ts, shown in Settings).
@@ -1069,6 +1069,8 @@ export default function AdaptPage() {
               backLabel={onHome ? th("back") : tw("back_to_document")}
               onClose={closeImport}
               initialFile={importFile}
+              ai={{ provider: aiConfig.provider, model: aiConfig.model, apiKey: apiKeys.keys[aiConfig.provider] }}
+              onSettings={() => openSettings("ai")}
               canCreateProfile={!!profile.mainProfileId}
               onApply={handleImportApply}
             />}

@@ -33,6 +33,65 @@
   },
   "releases": [
     {
+      "version": "0.16.0",
+      "date": "2026-12-13",
+      "type": "feature",
+      "summary": {
+        "fr": "Importez un CV scanné ou photographié et vérifiez son texte avant de l’utiliser.",
+        "en": "Import a scan or photo of a CV and review the text before using it."
+      },
+      "features": [
+        {
+          "id": "scan-local",
+          "target": "import-cv",
+          "title": {
+            "fr": "Scans et photos",
+            "en": "Scans and photos"
+          },
+          "body": {
+            "fr": "Déposez un PDF ou des photos dans <b>Importer</b>, ou collez une capture. Kompyle lit les scans en français et anglais sur votre appareil.",
+            "en": "Drop a PDF or photos into <b>Import</b>, or paste a screenshot. Kompyle reads scans in English and French on your device."
+          }
+        },
+        {
+          "id": "scan-review",
+          "target": "import-cv",
+          "title": {
+            "fr": "Vérification page par page",
+            "en": "Page-by-page review"
+          },
+          "body": {
+            "fr": "Sélectionnez une miniature pour changer l’ordre, tourner ou recadrer la page. Corrigez les mots signalés avant l’extraction.",
+            "en": "Select a thumbnail to reorder, rotate or crop the page. Check flagged words before extracting fields."
+          }
+        },
+        {
+          "id": "scan-corrections",
+          "target": "import-cv",
+          "title": {
+            "fr": "Correction IA facultative",
+            "en": "Optional AI corrections"
+          },
+          "body": {
+            "fr": "Lancez la correction sur une page reconnue pour envoyer son texte au fournisseur IA configuré. Comparez ses suggestions avant de les appliquer.",
+            "en": "Start correction on a scanned page to send its text to your configured AI provider. Compare suggestions before applying them."
+          }
+        },
+        {
+          "id": "import-formats",
+          "target": "import-cv",
+          "title": {
+            "fr": "Nouveaux formats",
+            "en": "More file formats"
+          },
+          "body": {
+            "fr": "Ouvrez aussi des fichiers ODT, RTF, HTML ou JSON Resume dans <b>Importer</b>.",
+            "en": "Open ODT, RTF, HTML or JSON Resume files in <b>Import</b>."
+          }
+        }
+      ]
+    },
+    {
       "version": "0.15.0",
       "date": "2026-12-12",
       "type": "feature",
