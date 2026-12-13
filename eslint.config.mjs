@@ -24,6 +24,7 @@ const eslintConfig = defineConfig([
     ".claude/skills/**",
     ".agents/skills/**",
     "graphify-out/**",
+    "public/ocr/**",
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",

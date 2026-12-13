@@ -18,7 +18,7 @@ export const MIN_IMPORT_TEXT_CHARS = 40;
 export const MAX_SCANNED_PDF_CHARS = 10;
 
 /** Extensions acceptées par le sélecteur de fichier. */
-export const IMPORT_ACCEPT = ".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain";
+export const IMPORT_ACCEPT = ".pdf,.docx,.txt,.md,.odt,.rtf,.html,.htm,.json,.jpg,.jpeg,.png,.webp,.tiff,.tif,.heic,.heif,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain";
 
 /**
  * Nettoie un texte extrait : fins de ligne unifiées, espaces insécables et

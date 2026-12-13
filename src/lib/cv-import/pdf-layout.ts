@@ -257,9 +257,12 @@ export function pageText(items: PdfTextItem[], pageWidth: number): string {
 
 /** Lecture brute d'un PDF avec pdf.js (via unpdf) : fragments positionnés de
  *  chaque page, dans l'ordre du fichier, et URL des liens cliquables. */
-export async function readPdfPages(data: Uint8Array): Promise<{ pages: PdfPageItems[]; links: string[] }> {
+type PdfDocument = Awaited<ReturnType<typeof import("unpdf").getDocumentProxy>>;
+export type PageVisitor = (page: Awaited<ReturnType<PdfDocument["getPage"]>>, layout: PdfPageItems, count: number) => Promise<void>;
+
+export async function readPdfPages(data: Uint8Array, visit?: PageVisitor): Promise<{ pages: PdfPageItems[]; links: string[] }> {
   const { getDocumentProxy } = await import("unpdf");
-  const pdf = await getDocumentProxy(data);
+  const pdf = await getDocumentProxy(data, visit ? { maxImageSize: 32_000_000 } : {});
   const pages: PdfPageItems[] = [];
   const links: string[] = [];
   try {
@@ -274,7 +277,9 @@ export async function readPdfPages(data: Uint8Array): Promise<{ pages: PdfPageIt
         const size = Math.max(Math.hypot(c, d), Math.hypot(a, b), raw.height ?? 0, 1);
         items.push({ str: raw.str, x: e, y: f, width: raw.width ?? 0, size, eol: raw.hasEOL === true });
       }
-      pages.push({ items, width: viewport.width });
+      const layout = { items, width: viewport.width };
+      pages.push(layout);
+      if (visit) await visit(page, layout, pdf.numPages);
       try {
         for (const ann of (await page.getAnnotations()) as { subtype?: string; url?: string; unsafeUrl?: string }[]) {
           const url = ann.url ?? ann.unsafeUrl;
@@ -283,6 +288,7 @@ export async function readPdfPages(data: Uint8Array): Promise<{ pages: PdfPageIt
       } catch {
         /* annotations illisibles : texte seul */
       }
+      page.cleanup();
     }
   } finally {
     await pdf.loadingTask.destroy();

@@ -171,12 +171,32 @@ interface Contacts {
 
 /** Segments d'une ligne de coordonnées (« tél · e-mail | ville »). Une ligne
  *  coupée par la mise en page commence ou finit par un séparateur (« … · »). */
-const contactTokens = (line: string) =>
-  line
+const contactTokens = (line: string) => {
+  // OCR often reads the separators in the contact row as hyphens or loses
+  // them entirely. Keep grouped phone numbers and hyphens inside URLs.
+  const contactRow = EMAIL_RE.test(line) || LINKEDIN_RE.test(line);
+  return line
     .replace(/^[\s·|•▪◆]+|[\s·|•▪◆]+$/g, "")
     .split(/\s+[·|•▪◆✉☎]\s+|\s{2,}|\s+[|]\s*|\s*[|]\s+|\t/)
+    .flatMap(part => {
+      if (!contactRow) return [part];
+      return part.split(/\s+[-–—]\s+/).flatMap(chunk => {
+        const tokens = chunk.trim().split(/\s+/);
+        const result: string[] = [];
+        let start = 0;
+        for (const [index, token] of tokens.entries()) {
+          if (!URL_RE.test(token) && !EMAIL_RE.test(token)) continue;
+          if (index > start) result.push(tokens.slice(start, index).join(" "));
+          result.push(token);
+          start = index + 1;
+        }
+        if (start < tokens.length) result.push(tokens.slice(start).join(" "));
+        return result;
+      });
+    })
     .map((t) => t.trim())
     .filter(Boolean);
+};
 
 function looksLikeLocation(s: string): boolean {
   const t = s.trim();
@@ -498,7 +518,7 @@ function splitEntries(lines: string[], opts: { descriptions: boolean; stackLine?
         // Ligne courte juste avant « Employeur · période » : intitulé du poste suivant.
         (nextShortDated && !isBullet(lines[i])) ||
         nextIsDate ||
-        (!!after && !isBullet(after.line) && !!afterNext && isDateOnly(afterNext.line) && line.length <= 90) ||
+        (!!after && !isBullet(after.line) && !!afterNext && isDateOnly(afterNext.line) && line.length <= 90 && !endsSentence(line) && !splitPair(after.line)) ||
         (!!after && isBullet(after.line) && line.length <= 100 && !endsSentence(line) && (endsSentence(lastBody) || wasBlank || !!splitPair(line))) ||
         (wasBlank && line.length <= 100 && !endsSentence(line));
       if (continuation || !headerLike) {

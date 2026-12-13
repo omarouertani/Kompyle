@@ -98,10 +98,11 @@ async function main() {
     const bytes = await pdf(["Jane Doe", "jane.doe@example.com", "BTS SIO — Lycée Exemple", "SQL, Python"]);
     assert.equal(await extractCode(extractCvText(file(bytes, "cv.pdf", "application/pdf"))), "ok");
   });
-  await test("pdf: an image-only PDF → scanned; corrupt → read_failed; .odt → unsupported; > 10 MB → too_large", async () => {
+  await test("pdf: an image-only PDF → scanned; corrupt → read_failed; corrupt ODT → read_failed; .doc → unsupported; > 10 MB → too_large", async () => {
     assert.equal(await extractCode(extractCvText(file(await pdf([]), "scan.pdf", "application/pdf"))), "scanned");
     assert.equal(await extractCode(extractCvText(file("%PDF-1.4 not really a pdf", "broken.pdf", "application/pdf"))), "read_failed");
-    assert.equal(await extractCode(extractCvText(file("x", "cv.odt", "application/vnd.oasis.opendocument.text"))), "unsupported");
+    assert.equal(await extractCode(extractCvText(file("x", "cv.odt", "application/vnd.oasis.opendocument.text"))), "read_failed");
+    assert.equal(await extractCode(extractCvText(file("x", "cv.doc", "application/msword"))), "unsupported");
     assert.equal(await extractCode(extractCvText(file(new Uint8Array(MAX_IMPORT_FILE_BYTES + 1), "big.txt", "text/plain"))), "too_large");
   });
 
@@ -159,6 +160,17 @@ async function main() {
     assert.ok(unrelated.rejected || isEmptyImport(unrelated.cv));
     assert.ok(placeholder.rejected || isEmptyImport(placeholder.cv));
     assert.deepEqual(prompts, []);
+  });
+
+  const { POST: correct } = await import("../src/app/api/correct-scan/route");
+  await test("OCR suggestions preserve contact details, dates and numbers", async () => {
+    const text = "Jane Doe\njane@example.com\nDevelopper\n2020 - 2025\nSkills";
+    const typo = { before: "Developper", after: "Developer" };
+    behaviour = () => JSON.stringify({ edits: [typo, { before: "jane", after: "janet" },
+      { before: "2020", after: "2019" }, { before: "Skills", after: "Skills 5" }, { before: "Unknown", after: "Someone" }] });
+    const result = await call(correct, "/api/correct-scan", { ...ai, text });
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.json.edits, [typo]);
   });
 
   // Review → apply → save → reopen (sample CV replaced, layout kept).

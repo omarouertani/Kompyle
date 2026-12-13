@@ -14,6 +14,7 @@
  *
  *   npx tsx scripts/check-cv-import.ts
  */
+import { checkAdvancedImport } from "./check-advanced-import";
 import assert from "node:assert/strict";
 import React from "react";
 import { Document, Link, Page, Text, View, renderToBuffer } from "@react-pdf/renderer";
@@ -250,6 +251,7 @@ async function main() {
   assert.ok(!shortMissing.missingLines.includes("LANGUES"), "les titres de section ne comptent pas");
   console.log("✓ lignes courtes oubliées détectées (titres ignorés)");
 
+  await checkAdvancedImport();
   await checkLocalImport();
 
   console.log("\nImport de CV : OK");
