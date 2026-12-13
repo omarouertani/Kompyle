@@ -34,6 +34,7 @@
     "crashedTitle": "Kompyle stopped responding",
     "crashedBody": "The window has to be reloaded. Your saved CVs are kept; edits that were not saved yet may be lost.",
     "reload": "Reload",
+    "openApp": "Open Kompyle",
     "quit": "Quit"
   },
   "setup": {

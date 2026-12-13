@@ -330,7 +330,10 @@ function ChatWorkspace(props: Props & { archive: Archive | null; failed: boolean
         <PromptInputToolbar>
           <ModelSelect compact model={model} onModelChange={onModelChange} disabled={busy} />
           {pending ? <IconButton size="sm" className="ml-auto rounded-full" variant="secondary" label={t("stop")} onClick={() => request.current?.abort()}><Square className="fill-current" /></IconButton>
-            : <IconButton size="sm" className="ml-auto rounded-full" variant="default" disabled={!canSend} label={t("send")} onClick={send}><ArrowUp /></IconButton>}
+            : <button type="button" disabled={!canSend} aria-label={t("send")} title={t("send")} onClick={send}
+                className="ml-auto grid size-7 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60">
+                <ArrowUp className="size-4" />
+              </button>}
         </PromptInputToolbar>
       </PromptInput>
       {!apiKey ? <button className="text-xs font-medium text-primary hover:underline" onClick={props.onOpenKeys}>{t("configure")}</button> :

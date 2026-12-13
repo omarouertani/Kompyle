@@ -123,7 +123,7 @@ Open the **ATS** view, paste the job posting and click **Run audit**.
 
 Paste an offer in **ATS** and click **Save application**, or use **New application** in the **Applications** tab. Enter the role, company and optional original link. Kompyle keeps a copy of the posting and can reopen the linked CV and letter or run an ATS audit with the saved text.
 
-**Kanban** groups your applications by stage. Drag the handle on a card, or use the stage menu with the keyboard or on a touch screen. Scroll horizontally or use the arrows to reach all seven stages. The plus button creates a new application in that stage. Moving a card changes its status and records the transition. It never sends an email or archives files.
+**Kanban** groups your applications by stage. Search by role or company. Quick filters apply only to List. Drag the handle on a card, or use the stage menu with the keyboard or on a touch screen. Scroll horizontally or use the arrows to reach all seven stages. The plus button creates a new application in that stage. Moving a card changes its status and records the transition. It never sends an email or archives files.
 
 ![Kanban board with fictional applications](screenshots/kanban-v0150.png)
 
@@ -131,7 +131,7 @@ Paste an offer in **ATS** and click **Save application**, or use **New applicati
 
 ![Calendar with a day agenda](screenshots/calendar-v0150.png)
 
-**Notifications** in the title bar shows overdue follow-ups and today’s appointments. Opening a reminder or marking it as read clears its unread badge. It leaves the scheduled date intact. Follow-ups repeat each day until rescheduled, cleared or closed. An interview also gets a reminder 15 minutes before it starts. Reminders run while Kompyle is open. Sleeping devices and suspended tabs can delay delivery. Optional **System notifications** require permission and can show the company name on your lock screen. Read state and notification preferences stay on this device.
+**Notifications** in the title bar shows overdue follow-ups and today’s appointments. Opening a reminder or marking it as read clears its unread badge. It leaves the scheduled date intact. Follow-ups repeat each day until rescheduled, cleared or closed. An interview also gets a reminder 15 minutes before it starts. On the web, keep Kompyle open. In the desktop app, enabling system notifications keeps Kompyle running when you close its window. Use the tray or menu bar icon to reopen Kompyle or quit. Quitting or signing out of your computer stops reminders until you launch Kompyle again. Sleeping devices and suspended tabs can delay delivery. Optional **System notifications** require permission and can show the company name on your lock screen. Read state and notification preferences stay on this device.
 
 **Statistics** groups applications by creation date, across the last 30 days, 90 days or all time. The stage bars show the current status. Select one to open the matching applications. The interview and offer totals use recorded stage history and count each application once per measure. An acceptance also counts as an offer. Scheduling an interview alone does not change the stage. Percentages use all applications created in the selected period.
 

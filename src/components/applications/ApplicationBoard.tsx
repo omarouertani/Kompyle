@@ -22,11 +22,9 @@ interface Actions {
   create: (stage: ApplicationStage) => void;
 }
 
-export function ApplicationBoard({ items, closedFirst, ...actions }: Actions & { items: Application[]; closedFirst: boolean }) {
+export function ApplicationBoard({ items, ...actions }: Actions & { items: Application[] }) {
   const [dragging, setDragging] = useState<Application | null>(null);
-  const stages = closedFirst
-    ? [...APPLICATION_STAGES].sort((a, b) => Number(isClosedApplication(b)) - Number(isClosedApplication(a)))
-    : APPLICATION_STAGES;
+  const stages = APPLICATION_STAGES;
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const t = useTranslations("Tracking");
   return (

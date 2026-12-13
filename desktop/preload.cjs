@@ -11,6 +11,20 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("kompyleDesktop", {
   platform: process.platform,
+  reminders: {
+    background: (enabled, language) => ipcRenderer.invoke("kompyle:background-reminders", !!enabled, language),
+    notify: (title, body) => ipcRenderer.send("kompyle:notify", title, body),
+    subscribe: (tick, open) => {
+      const onTick = () => tick();
+      const onOpen = () => open();
+      ipcRenderer.on("kompyle:reminder-tick", onTick);
+      ipcRenderer.on("kompyle:open-reminders", onOpen);
+      return () => {
+        ipcRenderer.removeListener("kompyle:reminder-tick", onTick);
+        ipcRenderer.removeListener("kompyle:open-reminders", onOpen);
+      };
+    },
+  },
   setDocumentTitle: (title, locale) => ipcRenderer.send("kompyle:document-title", title, locale),
   setWindowMaterials: (enabled) => ipcRenderer.invoke("kompyle:materials", !!enabled),
   onCommand: (callback) => {

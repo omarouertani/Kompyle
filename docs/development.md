@@ -58,7 +58,7 @@ Use npm for both the app and the desktop shell. Keep each package’s `package-l
 
 Home and the command palette share actions from the page and derive results from the existing profile metadata and application store. `src/lib/workspace.ts` holds the shared filters, agenda and document ordering. `useWorkspaceDocuments` tracks visits locally without persisting CV text. Keyboard commands use the same bindings as the Electron menu.
 
-The applications board, list, calendar and statistics share `useApplications`. Stage changes and calendar edits use the existing revision-checked PATCH route. The app derives appointments, reminder keys and stage counts in `src/lib/application-tracking.ts` from local calendar dates and recorded history. The title bar checks reminders every 30 seconds and on focus. Read and delivery keys stay in local storage. No background server or external calendar is required.
+The applications board, list, calendar and statistics share `useApplications`. Stage changes and calendar edits use the existing revision-checked PATCH route. The app derives appointments, reminder keys and stage counts in `src/lib/application-tracking.ts` from local calendar dates and recorded history. The title bar checks reminders every 30 seconds and on focus. Read and delivery keys stay in local storage. When desktop notifications are enabled, Electron keeps the window hidden on close, supplies the timer and wake events over the preload bridge and displays native notifications. Quitting stops the embedded server and reminders.
 
 ## Profile loading and translation
 

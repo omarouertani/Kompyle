@@ -4,8 +4,7 @@ import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Briefcase, CalendarDays, CircleCheck, Handshake } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { shiftDate, trackingStats } from "@/lib/application-tracking";
-import { localCalendarDate } from "@/lib/calendar-date";
+import { trackingStats } from "@/lib/application-tracking";
 import type { Application } from "@/lib/applications";
 import { cn } from "@/lib/utils";
 import { stageColor } from "./ApplicationBoard";
@@ -16,16 +15,18 @@ export function ApplicationStats({ items, today, open }: { items: Application[];
   const locale = useLocale();
   const [days, setDays] = useState(0);
   const [stageFilter, setStageFilter] = useState("");
-  const since = days ? shiftDate(today, 1 - days) : "";
-  const cohort = items.filter(item => localCalendarDate(new Date(item.createdAt)) >= since);
+  const stats = trackingStats(items, today, days);
+  const { cohort, since } = stats;
+  const date = (day: string) => new Date(day + "T12:00:00").toLocaleDateString(locale, { dateStyle: "medium" });
   const matches = cohort.filter(item => item.stage === stageFilter);
-  const stats = trackingStats(cohort, today);
   const peak = Math.max(1, ...stats.months.map(m => m.count));
-  const percent = (count: number) => new Intl.NumberFormat(locale, { style: "percent" }).format(cohort.length ? count / cohort.length : 0);
+  const percent = (count: number) => new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(cohort.length ? count / cohort.length : 0);
   return (
     <div className="min-h-0 flex-1 space-y-4 overflow-auto bg-workspace p-4 @3xl:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-medium">{t("created")}</h2>
+        <h2 className="text-sm font-medium">{t("created")}
+          {since && <span className="ml-2 text-xs text-muted-foreground">{date(since)} – {date(today)}</span>}
+        </h2>
         <div className="flex rounded-lg border border-divider bg-panel p-0.5">
           {[30, 90, 0].map(n => <Button key={n} size="sm" variant={days === n ? "secondary" : "ghost"}
             aria-pressed={days === n} onClick={() => { setDays(n); setStageFilter(""); }}>{n ? t("days", { count: n }) : t("allTime")}</Button>)}
@@ -49,24 +50,24 @@ export function ApplicationStats({ items, today, open }: { items: Application[];
         <section className="rounded-xl border border-divider bg-elevated p-5">
           <h3 className="mb-5 text-sm font-semibold">{t("distribution")}</h3>
           <div className="space-y-3">
-            {stats.stages.map(({ stage, count }) => <button key={stage} type="button" disabled={!count} aria-pressed={stageFilter === stage} onClick={() => setStageFilter(old => old === stage ? "" : stage)} className="grid w-full grid-cols-[7rem_1fr_2rem] items-center gap-2 rounded-md text-left text-xs enabled:hover:text-primary aria-pressed:font-bold aria-pressed:text-primary">
+            {stats.stages.map(({ stage, count }) => <button key={stage} type="button" disabled={!count} aria-pressed={stageFilter === stage} onClick={() => setStageFilter(old => old === stage ? "" : stage)} className="grid w-full grid-cols-[7rem_1fr_4.75rem] items-center gap-2 rounded-md text-left text-xs enabled:hover:text-primary aria-pressed:font-bold aria-pressed:text-primary">
               <span>{ta(`stage_${stage}`)}</span>
               <div className="h-2 overflow-hidden rounded-full bg-muted"><div className={cn("h-full rounded-full motion-safe:transition-all", stageColor[stage])}
                 style={{ width: (count / Math.max(1, cohort.length)) * 100 + "%" }} /></div>
-              <strong className="text-right tabular-nums">{count}</strong>
+              <strong className="text-right tabular-nums">{count} <span className="font-normal text-muted-foreground">{percent(count)}</span></strong>
             </button>)}
           </div>
         </section>
         <section className="flex flex-col rounded-xl border border-divider bg-elevated p-5">
           <h3 className="text-sm font-semibold">{t(days ? "periodTrend" : "trend")}</h3>
-          <div className="mt-5 flex min-h-48 flex-1 gap-2">
-            {stats.months.filter(({ start }) => start.slice(0, 7) >= since.slice(0, 7)).map(({ start, count }) =>
+          <div className="mt-5 flex min-h-48 flex-1 gap-2 overflow-x-auto">
+            {stats.months.map(({ start, count }) =>
               <div key={start} className="flex flex-1 flex-col items-center gap-2 text-xs">
                 <div className="flex w-full max-w-16 flex-1 flex-col items-center justify-end gap-2 border-b border-divider">
                   <strong className="tabular-nums">{count}</strong>
                   <div className="w-full rounded-t-md bg-gradient-to-t from-primary/60 to-primary motion-safe:transition-all" style={{ height: (count / peak) * 80 + "%" }} />
                 </div>
-                <span className="text-muted-foreground">{new Date(start + "T12:00:00").toLocaleDateString(locale, { month: "short" })}</span>
+                <span className="text-muted-foreground">{new Date(start + "T12:00:00").toLocaleDateString(locale, { month: "short", year: "2-digit" })}</span>
               </div>)}
           </div>
         </section>

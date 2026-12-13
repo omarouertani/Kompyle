@@ -6,7 +6,7 @@
 // 2. Shows the animated launch screen (splash.html), then the app window,
 //    once it is fully loaded. External links open in the default browser.
 
-const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, net: electronNet, powerMonitor, screen, shell } = require("electron");
+const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, nativeTheme, net: electronNet, powerMonitor, screen, shell } = require("electron");
 const { createUpdateService, canWrite } = require("./updater.cjs");
 const { global: shortcuts, canvas: canvasShortcuts } = require("./shortcuts.json");
 const { spawn } = require("child_process");
@@ -60,6 +60,66 @@ function firstUrl(origin, argv) {
 
 let serverProcess = null;
 let mainWindow = null;
+let reminderTray = null;
+let quitting = false;
+
+if (process.platform === "win32") {
+  app.setAppUserModelId(app.getName() === "Kompyle Update Test" ? "app.kompyle.desktop.test" : "app.kompyle.desktop");
+}
+
+function showMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function reminderTick() {
+  if (reminderTray && mainWindow && !mainWindow.webContents.isCrashed()) {
+    mainWindow.webContents.send("kompyle:reminder-tick");
+  }
+}
+
+ipcMain.handle("kompyle:background-reminders", (event, enabled, language) => {
+  if (!fromAppPage(event)) return false;
+  if (!enabled || !Notification.isSupported()) {
+    const wasRunning = !!reminderTray;
+    reminderTray?.destroy();
+    reminderTray = null;
+    if (wasRunning && !mainWindow.isVisible() && !mainWindow.isMinimized()) showMainWindow();
+    return false;
+  }
+  try {
+    if (!reminderTray) {
+      const icon = nativeImage.createFromPath(path.join(__dirname, "build", "icon.png"));
+      reminderTray = new Tray(icon.resize({ width: process.platform === "darwin" ? 18 : 24 }));
+      reminderTray.setToolTip(app.getName());
+      reminderTray.on("click", showMainWindow);
+    }
+    const t = shellText(language);
+    reminderTray.setContextMenu(Menu.buildFromTemplate([
+      { label: t.openApp, click: showMainWindow },
+      { label: t.quit, click: () => app.quit() },
+    ]));
+    return true;
+  } catch (error) {
+    reminderTray?.destroy();
+    reminderTray = null;
+    console.error(error);
+    return false;
+  }
+});
+
+ipcMain.on("kompyle:notify", (event, title, body) => {
+  if (!fromAppPage(event) || !Notification.isSupported() || typeof title !== "string" || typeof body !== "string") return;
+  const notification = new Notification({ title: title.slice(0, 150), body: body.slice(0, 500) });
+  notification.on("click", () => {
+    showMainWindow();
+    mainWindow?.webContents.send("kompyle:open-reminders");
+  });
+  notification.on("failed", (_event, error) => console.error(error));
+  notification.show();
+});
 /** Origin of the local server ("http://127.0.0.1:<port>"): the only page allowed to drive updates. */
 let appOrigin = null;
 let updates = null;
@@ -67,11 +127,8 @@ let updates = null;
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
-    if (!mainWindow) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.focus();
-  });
+  app.on("second-instance", showMainWindow);
+  app.on("activate", showMainWindow);
   app.whenReady().then(start);
 }
 
@@ -290,7 +347,13 @@ function createMainWindow() {
   };
   win.on("close", (event) => {
     rememberBounds(win);
-    if (forceClose || !unsaved || win.webContents.isCrashed()) return;
+    if (forceClose || win.webContents.isCrashed()) return;
+    if (reminderTray && !quitting && !unsaved) {
+      event.preventDefault();
+      win.hide();
+      return;
+    }
+    if (!unsaved) return;
     event.preventDefault();
     if (closing) return;
     closing = true;
@@ -312,7 +375,12 @@ function createMainWindow() {
         close = response === 1;
       }
       closing = false;
-      if (close && !win.isDestroyed()) {
+      if (!close) {
+        quitting = false;
+        showMainWindow();
+      } else if (saved && reminderTray && !quitting) {
+        win.hide();
+      } else if (!win.isDestroyed()) {
         forceClose = true;
         win.close();
       }
@@ -678,7 +746,11 @@ async function start() {
   updates.subscribe((state) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("kompyle:update-changed", state);
   });
-  powerMonitor.on("resume", () => updates.onResume());
+  powerMonitor.on("resume", () => {
+    updates.onResume();
+    reminderTick();
+  });
+  setInterval(reminderTick, 30_000).unref();
   const logFile = path.join(logsDir(), "server.log");
   serverProcess = startServer(port, logFile);
 
@@ -745,5 +817,6 @@ function stopServerAndWait(timeoutMs = 5000) {
 }
 
 app.on("window-all-closed", () => app.quit());
-app.on("before-quit", stopServer);
+app.on("before-quit", () => { quitting = true; });
+app.on("will-quit", stopServer);
 process.on("exit", stopServer);

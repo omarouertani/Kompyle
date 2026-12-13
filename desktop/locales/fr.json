@@ -34,6 +34,7 @@
     "crashedTitle": "Kompyle ne répond plus",
     "crashedBody": "La fenêtre doit être rechargée. Vos CV enregistrés sont conservés ; les modifications pas encore enregistrées peuvent être perdues.",
     "reload": "Recharger",
+    "openApp": "Ouvrir Kompyle",
     "quit": "Quitter"
   },
   "setup": {
