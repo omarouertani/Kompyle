@@ -20,15 +20,17 @@ How to build, tailor and export a CV with Kompyle. To install the app, see [Inst
 
 ## The workspace
 
-The title bar holds the active CV, its save state and the **Home · CV · Cover letter · ATS check · Applications** tabs. It also gives access to the **Assistant**, the language, help and **Settings**. The document command row and format bar sit above the page.
+Use the left sidebar to switch between Home, CV, Cover letter, ATS check, the CV library and Applications. Settings, profiles, import, ATS, CV sections, the application list and the calendar agenda open below the shortcuts in that same sidebar. Hover over an icon to see its name.
 
-**Home** opens at launch. Select a count to see the matching applications. **Agenda** shows the first five follow-ups and interviews in date order, including overdue follow-ups. Select an event to see its application. Closed applications are excluded from the agenda.
+When no panel is open, use the button beside Settings to collapse the sidebar to icons. In compact mode, the button sits below Settings. Editing has its own compact setting. On smaller screens, navigation moves into the title bar and panels appear within the page.
 
-![Home with fictional applications, upcoming interviews and recent CVs](screenshots/home-v0120.png)
+**Home** opens at launch. **To do** shows the first five follow-ups and interviews in date order, including overdue follow-ups. Select an event to see its application. Closed applications are excluded from the agenda.
+
+![Home with fictional applications, upcoming interviews and recent CVs](screenshots/home.png)
 
 **Recent documents** shows up to five CVs and letters, with documents opened on this device first, then recently updated documents. Opening one restores its language and version. Archived profiles stay in the library. Kompyle stores up to 30 recent document IDs, types and opening times locally.
 
-Open the [command palette](screenshots/commands-v0120.png) with the magnifying glass or **Ctrl+K** (**⌘+K** on macOS) to search for commands, documents and applications. Type part of a name, role or company, then use the arrow keys and Enter. Escape closes the palette. Close any open dialog or return from Settings, Import or the library before opening the palette.
+Open the [command palette](screenshots/commands.png) with the magnifying glass or **Ctrl+K** (**⌘+K** on macOS) to search for commands, documents and applications. Type part of a name, role or company, then use the arrow keys and Enter. Escape closes the palette. Close any open dialog or return from Settings, Import or the library before opening the palette.
 
 The first time you open Kompyle, a four-step tour shows the essentials. You can skip it, and replay it anytime with **?**.
 
@@ -56,9 +58,11 @@ On Home, select **Explore the sample CV** to try the editor with fictional data 
 
 ## Edit the page
 
+On wide screens the Inspector opens beside the page. Select an experience to edit its role, employer and dates, or select a photo to choose and crop a replacement. Open Layers to reorder sections. Close the Inspector to move formatting controls back above the page.
+
 The page you edit is the PDF you export.
 
-- **Click any text** to type. The format bar sets bold, semibold, italic, lists, links, alignment, fonts, sizes and spacing. The label at its left says what the formatting will change: the selected **text**, the selected **blocks** or the **whole CV** (theme). Commands with nothing to change are greyed out. Sizes accept `10.5` or `10,5`.
+- **Click any text** to type. The formatting controls set bold, semibold, italic, lists, links, alignment, fonts, sizes and spacing. The scope label says what the formatting will change: the selected **text**, the selected **blocks** or the **whole CV** (theme). Commands with nothing to change are greyed out. Sizes accept `10.5` or `10,5`.
 - **Drag, resize and align** blocks; guides help them snap. Select several with a lasso or <kbd>Shift</kbd>-click. Zoom and pan freely.
 - **Right-click** an item to add a new one, duplicate it, move it up or down, delete it or hide its section. The page re-arranges itself: no overlaps, no gaps.
 - **Delete** removes every selected element in one step (one Undo brings them back). Locked elements and section titles are kept; to remove whole sections, use **Hide section**.
@@ -67,20 +71,20 @@ The page you edit is the PDF you export.
 - **Sections** shows, hides and renames sections, or adds a free one. **Layers** reorders them.
 - **Insert** adds text boxes, lines, shapes, images, icons or a profile photo.
 - **Inspector** sets palettes, colors, fonts, sizes, spacing, the skill style (text, tags or 1–5 bars) and an optional separator between experiences.
-- **Inspector › Type › Styles** gives each kind of text (section headings, job titles, dates, body text) one style for the whole CV: weight, italic, capitals, size and colour. Formatting applied to a selection still wins. **Reset style** returns to the template's look; **Remove inline formatting** clears formatting applied by hand to that kind of text. The PDF follows every setting; Word keeps colour, weight, italic and capitals.
+- [**Inspector › Type › Styles**](screenshots/cv-styles.png) gives each kind of text (section headings, job titles, dates, body text) one style for the whole CV: weight, italic, capitals, size and colour. Formatting applied to a selection still wins. **Reset style** returns to the template's look; **Remove inline formatting** clears formatting applied by hand to that kind of text. The PDF follows every setting; Word keeps colour, weight, italic and capitals.
 - Choose **Prisme** to highlight skills, **Cap** to start with experience or **Plume** to feature projects. **Sillage**, **Aurore** and **Atlas** remain available. All six templates use one column. Check the final PDF in the ATS view, especially after moving blocks by hand.
-- Under **Inspector › Colors**, choose a palette or pick the accent, text and page colours separately. Click the colour chip beside a hex value for [60 one-click shades](screenshots/color-picker-v0140.png). Use the arrow keys to browse, Enter to pick or Escape to cancel. For a custom shade adjust hue, saturation and lightness, compare the original and preview, then choose **Apply**. Paste a three- or six-digit hex value and press Enter. A warning flags low contrast. The toolbar swatches apply to the selection or, when nothing is selected, to the whole CV.
+- Under **Inspector › Colors**, choose a palette or pick the accent, text and page colours separately. Click the colour chip beside a hex value for [60 one-click shades](screenshots/color-picker.png). Use the arrow keys to browse, Enter to pick or Escape to cancel. For a custom shade adjust hue, saturation and lightness, compare the original and preview, then choose **Apply**. Paste a three- or six-digit hex value and press Enter. A warning flags low contrast. The formatting swatches apply to the selection or, when nothing is selected, to the whole CV.
 - **Inspector › Layout** groups sizes and spacing with controls for visible content. Add a photo to enable its shape and border. Separators appear when you have multiple jobs.
 - **Inspector › Layout › Realign all** tries spacing adjustments before reducing body text in half-point steps down to 9 pt. It respects manual page breaks and keeps longer CVs on several pages.
 - **Undo / redo** with <kbd>Ctrl</kbd>+<kbd>Z</kbd> (<kbd>⌘</kbd>+<kbd>Z</kbd> on macOS) / <kbd>Ctrl</kbd>+<kbd>Y</kbd> on Windows, <kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> on macOS or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> on Linux. Each document (profile, version and CV language) has its own history: switching never undoes another document's edits. Changing the template or deleting a page keeps every block's settings and is one Undo step.
 
 <p align="center">
-  <img src="screenshots/editor-v0140.png" alt="Prisme with the colour inspector next to the sample document" width="760">
+  <img src="screenshots/editor.png" alt="Prisme with the colour inspector next to the sample document" width="760">
 </p>
 
 ## The Assistant
 
-Open it from **Assistant** in the title bar (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> (<kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> on macOS)). Use the expand icon for a larger workspace. Escape returns to the sidebar.
+Open the **Assistant** bubble in the bottom-right corner of the workspace (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> (<kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> on macOS)). The bubble hides while the panel is open. Close the panel with **×** to bring it back. Use the expand icon for a larger workspace. Escape returns to the sidebar.
 
 ### Chat
 
@@ -121,21 +125,21 @@ Open the **ATS** view, paste the job posting and click **Run audit**.
 
 ## Track your applications
 
-Paste an offer in **ATS** and click **Save application**, or use **New application** in the **Applications** tab. Enter the role, company and optional original link. Kompyle keeps a copy of the posting and can reopen the linked CV and letter or run an ATS audit with the saved text.
+Paste an offer in **ATS** and click **Save application**, or use **New application** in the **Applications** view. Enter the role, company and optional original link. Kompyle keeps a copy of the posting and can reopen the linked CV and letter or run an ATS audit with the saved text.
 
-**Kanban** groups your applications by stage. Search by role or company. Quick filters apply only to List. Drag the handle on a card, or use the stage menu with the keyboard or on a touch screen. Scroll horizontally or use the arrows to reach all seven stages. The plus button creates a new application in that stage. Moving a card changes its status and records the transition. It never sends an email or archives files.
+**Kanban** groups your applications by stage. Search by role or company. Quick filters apply only to List. Drag the handle on a card, or use the Move menu with the keyboard or on a touch screen. Scroll horizontally or use the arrows to reach all seven stages. The plus button creates a new application in that stage. Moving a card changes its status and records the transition. It never sends an email or archives files.
 
-![Kanban board with fictional applications](screenshots/kanban-v0150.png)
+![Kanban board with fictional applications](screenshots/kanban.png)
 
 **Calendar** shows follow-ups and interviews for open applications in local time. Select a date with the mouse or arrow keys. Choose **Follow-up** or **Interview** and an existing application to schedule or reschedule its date. Review the tracking form before saving. Each application holds one date of each kind. **Create with a follow-up** starts a new application. Change or remove a date in **Edit tracking**.
 
-![Calendar with a day agenda](screenshots/calendar-v0150.png)
+![Calendar with a day agenda](screenshots/calendar.png)
 
 **Notifications** in the title bar shows overdue follow-ups and today’s appointments. Opening a reminder or marking it as read clears its unread badge. It leaves the scheduled date intact. Follow-ups repeat each day until rescheduled, cleared or closed. An interview also gets a reminder 15 minutes before it starts. On the web, keep Kompyle open. In the desktop app, enabling system notifications keeps Kompyle running when you close its window. Use the tray or menu bar icon to reopen Kompyle or quit. Quitting or signing out of your computer stops reminders until you launch Kompyle again. Sleeping devices and suspended tabs can delay delivery. Optional **System notifications** require permission and can show the company name on your lock screen. Read state and notification preferences stay on this device.
 
 **Statistics** groups applications by creation date, across the last 30 days, 90 days or all time. The stage bars show the current status. Select one to open the matching applications. The interview and offer totals use recorded stage history and count each application once per measure. An acceptance also counts as an offer. Scheduling an interview alone does not change the stage. Percentages use all applications created in the selected period.
 
-**List** keeps the detailed view with documents, audit and submission history. Open the command palette to jump directly to Kanban, Calendar or Statistics.
+Select an application in any view to open its details. Switch between Overview, Documents, the posting, Interview and history. Close the details to return to your board, calendar, statistics or list. Under Interview, choose **Prepare for interview** to open a new conversation with the linked CV (or the active CV if none is linked) and posting. Review the included context before sending. Open the command palette to jump directly to Kanban, Calendar or Statistics.
 
 - Use the search and filters to find applications to prepare, follow up on, interview for or close. Open a card and select **Edit tracking** under **Application tracking** to change the stage, add a contact or notes, or schedule a follow-up or interview.
 - Open a CV or letter from the application to make its new exports available in the send form for the current session. After sending, use **Mark as sent** or **Add a submission**, confirm the date and select the exact files from recent exports or your device. Each submission keeps its own downloadable copies, even when the working document changes.
@@ -144,11 +148,11 @@ Paste an offer in **ATS** and click **Save application**, or use **New applicati
 Tracking, follow-ups and file archives work without an AI key. Applications and file copies are stored in the same database as your CVs, on your computer in the desktop app or in your own PostgreSQL instance when self-hosted.
 
 <p align="center">
-  <img src="screenshots/applications-v090.png" alt="The v0.9.0 Applications workspace with search, status filters and a fictional candidature showing its follow-up, interview, ATS audit and sent file" width="900">
+  <img src="screenshots/applications.png" alt="The Applications workspace with search, status filters and a fictional application with follow-up and interview dates, an ATS audit and a sent file" width="900">
 </p>
 
 <p align="center">
-  <img src="screenshots/application-tracking-v090.png" alt="The v0.9.0 Edit tracking form with stage, recruiter, follow-up date, interview time and notes" width="760">
+  <img src="screenshots/application-tracking.png" alt="The Edit tracking form with stage, recruiter, follow-up date, interview time and notes" width="760">
 </p>
 
 ## Cover letters
@@ -176,11 +180,11 @@ Hidden content (hidden blocks, layers or sections) is left out of every format.
 Letters export to PDF, DOCX (signature included) and TXT. In the desktop app, **Show in folder** opens the saved file.
 
 <p align="center">
-  <img src="screenshots/export-menu.png" alt="The Export menu with PDF, DOCX, TXT and the Word and text preview" width="282">
+  <img src="screenshots/export-menu.png" alt="The Export menu with PDF, DOCX, TXT, preview and ATS text check" width="282">
 </p>
 
 <p align="center">
-  <img src="screenshots/export-preview-v080.png" alt="The v0.8.0 Word and text export preview showing the CV text before download" width="760">
+  <img src="screenshots/export-preview.png" alt="The Word and text export preview showing the CV text before download" width="760">
 </p>
 
 ## Profiles and versions
@@ -196,7 +200,7 @@ Changes save automatically. <kbd>Ctrl</kbd>+<kbd>S</kbd> (<kbd>⌘</kbd>+<kbd>S<
 **Revisions** (button above the page) saves the current CV under a name so you can **restore** it later. Each profile, version and language keeps its own revisions (up to 50; automatic ones are removed first). Revisions are not versions: they never appear in the version list. Restoring first saves the current state as an automatic revision, and **Undo** also brings it back.
 
 <p align="center">
-  <img src="screenshots/named-revisions-v080.png" alt="The v0.8.0 Revisions menu showing a saved revision named CV before tailoring" width="760">
+  <img src="screenshots/named-revisions.png" alt="The Revisions menu showing a saved revision named CV before tailoring" width="760">
 </p>
 
 ## Languages
@@ -235,7 +239,7 @@ Open **Settings › Backups**, or press **Ctrl+K** (**⌘+K** on macOS) and sear
 3. On the destination, finish any edits and close other Kompyle tabs. Select **Choose a .kompyle file** and unlock it if needed. Only open backups you trust. Review the date, version and counts. Cancelling leaves the workspace intact.
 4. **Replace and restore** replaces the entire workspace for this instance. The app reloads. To undo, use **Recover previous workspace** in Backups. One recovery copy is kept in the same database until the next restore. It is independent of the file password and does not protect against device loss.
 
-![Preview of the workspace before and after restoration](screenshots/backup-v0130.png)
+![Preview of the workspace before and after restoration](screenshots/backup.png)
 
 The archive includes active and archived profiles, favorites, CVs and tailored versions, layouts, photos, letters, signatures, revisions, applications, saved ATS reviews, history, submissions and attached files. It carries this browser’s theme, panel preferences, recent documents, checked versions and model choice when local storage is available. It excludes API keys, provider fallback consent, unsaved forms, chat sessions, logs and device settings. Re-enter your API keys after reloading.
 

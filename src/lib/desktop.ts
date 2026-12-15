@@ -85,6 +85,12 @@ export interface DesktopUpdatesBridge {
 
 export interface DesktopBridge {
   platform: string;
+  caption?: {
+    minimize(): void;
+    toggle(): void;
+    close(): void;
+    subscribe(callback: (maximized: boolean) => void): () => void;
+  };
   reminders?: {
     background(enabled: boolean, language: string): Promise<boolean>;
     notify(title: string, body: string): void;

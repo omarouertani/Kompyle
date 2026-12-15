@@ -84,6 +84,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 interface ThemePanelProps {
+  children?: React.ReactNode;
+  selection?: string;
+  photoSelected?: boolean;
   theme: CVTheme;
   /** `reflow: true` quand le changement affecte les dimensions → réaligner. */
   onThemeChange: (updates: Partial<CVTheme>, opts?: { reflow?: boolean }) => void;
@@ -96,10 +99,10 @@ interface ThemePanelProps {
 
 /** Bouton "Thème" de la toolbar canvas + popover de personnalisation
  *  (presets, couleurs, police, compétences, tailles, espacements). */
-export function ThemePanel({ theme, onThemeChange, data, onDataChange, onRealign, onClose }: ThemePanelProps) {
+export function ThemePanel({ children, selection, photoSelected, theme, onThemeChange, data, onDataChange, onRealign, onClose }: ThemePanelProps) {
   const t = useTranslations("Theme");
   const tools = useTranslations("Canvas");
-  const [tab, setTab] = useState<"colors" | "type_tab" | "layout_tab">("colors");
+  const [tab, setTab] = useState<"colors" | "type_tab" | "layout_tab">(photoSelected ? "layout_tab" : "colors");
   const accent = theme.primaryColor ?? "#1a1a1a";
   const text = theme.textColor ?? "#27272a";
   const page = theme.pageBg ?? "#ffffff";
@@ -114,7 +117,7 @@ export function ThemePanel({ theme, onThemeChange, data, onDataChange, onRealign
   const activeSkillMode = theme.skillMode ?? "text";
 
   return (
-    <aside id="canvas-theme-inspector" aria-label={t("heading")} className="w-[min(300px,46%)] max-[760px]:absolute max-[760px]:inset-y-0 max-[760px]:right-0 max-[760px]:z-30 max-[760px]:w-[min(300px,100%)] shrink-0 overflow-y-auto border-l border-divider bg-panel p-4 scrollbar-thin"
+    <aside data-canvas-toolbar id="canvas-theme-inspector" aria-label={t("heading")} className="w-[min(300px,46%)] max-[760px]:absolute max-[760px]:inset-y-0 max-[760px]:right-0 max-[760px]:z-30 max-[760px]:w-[min(300px,100%)] shrink-0 overflow-y-auto border-l border-divider bg-panel p-4 scrollbar-thin"
       onKeyDown={(event) => {
         if (event.key === "Escape" && !event.defaultPrevented) {
           event.preventDefault();
@@ -124,14 +127,16 @@ export function ThemePanel({ theme, onThemeChange, data, onDataChange, onRealign
       <div className="flex flex-col gap-4">
           {/* En-tête */}
           <div className="flex items-center gap-2 -mb-1">
-            <span className="flex size-6 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <span className="flex items-center text-muted-foreground">
               <Palette size={13} />
             </span>
-            <h2 tabIndex={-1} className="min-w-0 flex-1 text-sm font-semibold text-foreground outline-none">{t("heading")}</h2>
+            <h2 tabIndex={-1} className="min-w-0 flex-1 text-sm font-semibold text-foreground outline-none">{selection || t("heading")}</h2>
             <button type="button" aria-label={t("close_inspector")} title={t("close_inspector")} onClick={onClose}
               className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-focus"><X size={15} /></button>
           </div>
 
+          {children}
+          {selection && <h3 className="border-t border-divider pt-4 text-sm font-semibold">{t("heading")}</h3>}
           <div role="group" aria-label={t("heading")} className="grid grid-cols-3 rounded-lg border border-divider bg-muted/40 p-0.5">
             {(["colors", "type_tab", "layout_tab"] as const).map(id =>
               <button type="button" key={id} aria-pressed={tab === id} onClick={() => setTab(id)}
@@ -204,6 +209,59 @@ export function ThemePanel({ theme, onThemeChange, data, onDataChange, onRealign
               </Button>
               <p className="text-xs leading-relaxed text-muted-foreground">{tools("realign_tooltip")}</p>
             </div>
+          {data?.personalInfo.photo && <Section title={t("photo")}>
+            <div className="flex flex-col gap-3">
+              <div className="grid grid-cols-3 gap-2">
+                {PHOTO_SHAPE_OPTIONS.map(({ value, label, radius }) => {
+                  const active = (theme.photoShape ?? "circle") === value;
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onThemeChange({ photoShape: value })}
+                      className={cn(
+                        "flex flex-col items-center gap-1.5 px-1 py-2.5 rounded-xl border transition-all",
+                        active ? "border-primary bg-primary/5 text-foreground shadow-sm" : "border-border/60 bg-card hover:border-border hover:bg-muted/40 text-muted-foreground"
+                      )}
+                      title={t(label)}
+                    >
+                      <span className={cn("size-6 border-2", active ? "border-primary bg-primary/10" : "border-muted-foreground/50 bg-muted/60")} style={{ borderRadius: radius }} />
+                      <span className="text-[9px] font-medium">{t(label)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">{t("border")}</span>
+                <div className="flex gap-1">
+                  {PHOTO_BORDER_WIDTHS.map((w) => {
+                    const active = (theme.photoBorderWidth ?? DEFAULT_PHOTO_BORDER_WIDTH) === w;
+                    return (
+                      <button
+                        key={w}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onThemeChange({ photoBorderWidth: w })}
+                        className={cn(
+                          "h-7 flex-1 rounded-md border text-[10px] font-mono transition-colors",
+                          active ? "border-primary bg-primary/10 text-foreground" : "border-border/60 hover:bg-muted/60 text-muted-foreground"
+                        )}
+                      >
+                        {w === 0 ? t("border_none") : `${w} pt`}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              {(theme.photoBorderWidth ?? DEFAULT_PHOTO_BORDER_WIDTH) > 0 && <ColorField
+                label={t("border_color")}
+                value={theme.photoBorderColor || theme.primaryColor || "#1a1a1a"}
+                colors={inks}
+                onChange={pick("photoBorderColor")}
+              />}
+            </div>
+          </Section>}
           <Section title={t("dimensions")}>
             <div className="flex flex-col gap-4">
               <SliderField
@@ -277,59 +335,7 @@ export function ThemePanel({ theme, onThemeChange, data, onDataChange, onRealign
             </div>
           </Section>}
 
-          {data?.personalInfo.photo && <Section title={t("photo")}>
-            <div className="flex flex-col gap-3">
-              <div className="grid grid-cols-3 gap-2">
-                {PHOTO_SHAPE_OPTIONS.map(({ value, label, radius }) => {
-                  const active = (theme.photoShape ?? "circle") === value;
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => onThemeChange({ photoShape: value })}
-                      className={cn(
-                        "flex flex-col items-center gap-1.5 px-1 py-2.5 rounded-xl border transition-all",
-                        active ? "border-primary bg-primary/5 text-foreground shadow-sm" : "border-border/60 bg-card hover:border-border hover:bg-muted/40 text-muted-foreground"
-                      )}
-                      title={t(label)}
-                    >
-                      <span className={cn("size-6 border-2", active ? "border-primary bg-primary/10" : "border-muted-foreground/50 bg-muted/60")} style={{ borderRadius: radius }} />
-                      <span className="text-[9px] font-medium">{t(label)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">{t("border")}</span>
-                <div className="flex gap-1">
-                  {PHOTO_BORDER_WIDTHS.map((w) => {
-                    const active = (theme.photoBorderWidth ?? DEFAULT_PHOTO_BORDER_WIDTH) === w;
-                    return (
-                      <button
-                        key={w}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => onThemeChange({ photoBorderWidth: w })}
-                        className={cn(
-                          "h-7 flex-1 rounded-md border text-[10px] font-mono transition-colors",
-                          active ? "border-primary bg-primary/10 text-foreground" : "border-border/60 hover:bg-muted/60 text-muted-foreground"
-                        )}
-                      >
-                        {w === 0 ? t("border_none") : `${w} pt`}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              {(theme.photoBorderWidth ?? DEFAULT_PHOTO_BORDER_WIDTH) > 0 && <ColorField
-                label={t("border_color")}
-                value={theme.photoBorderColor || theme.primaryColor || "#1a1a1a"}
-                colors={inks}
-                onChange={pick("photoBorderColor")}
-              />}
-            </div>
-          </Section>}
+
 
           {/* Séparateur entre expériences (optionnel, purement graphique) */}
           {hasEntries && <Section title={t("separator")}>

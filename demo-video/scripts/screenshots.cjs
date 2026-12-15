@@ -10,7 +10,7 @@ const { BASE_URL, newAppContext, polish } = require('./lib/app.cjs');
 const DEST = path.join(__dirname, '..', '..', 'docs', 'screenshots');
 const OFFER = fs.readFileSync(path.join(__dirname, '..', 'data', 'job-offer.txt'), 'utf8');
 const VIEWPORT = { width: 1440, height: 900 };
-const EDITOR_BASE_URL = process.env.EDITOR_BASE_URL || BASE_URL;
+const nav = (page, name) => page.locator('#workspace-nav').getByRole('button', { name, exact: true }).click();
 
 async function workspace(browser, url, { tour = false, scheme = 'light' } = {}) {
   const ctx = await newAppContext(browser, { ...VIEWPORT, scheme });
@@ -18,8 +18,9 @@ async function workspace(browser, url, { tour = false, scheme = 'light' } = {}) 
   const page = await ctx.newPage();
   await page.goto(new URL('/en', url).href, { waitUntil: 'domcontentloaded', timeout: 180_000 });
   await polish(page);
-  await page.getByRole('tab', { name: 'CV', exact: true }).waitFor();
-  await page.locator('[data-tour=cv-page]').first().waitFor({ timeout: 120_000 });
+  page.setDefaultTimeout(8000);
+  if (!tour) await nav(page, 'CV');
+  if (!tour) await page.locator('[data-tour=cv-page]').first().waitFor({ timeout: 30_000 });
   await page.evaluate(() => document.fonts.ready);
   return { ctx, page };
 }
@@ -27,12 +28,15 @@ async function workspace(browser, url, { tour = false, scheme = 'light' } = {}) 
 async function capture(page, name, locator) {
   const target = locator ?? page;
   await page.mouse.move(VIEWPORT.width - 2, VIEWPORT.height - 2);
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(450); // Let the canvas reflow and transient UI settle.
+  await page.locator('[data-sonner-toast]').first().waitFor({ state: 'hidden', timeout: 20_000 });
   await target.screenshot({ path: path.join(DEST, name), animations: 'disabled' });
   console.log(`Captured ${name}`);
 }
 
 async function runAudit(page) {
-  await page.getByRole('tab', { name: 'ATS check', exact: true }).click();
+  await nav(page, 'ATS check');
   await page.locator('#ats-posting').fill(OFFER);
   const audit = page.waitForResponse((response) =>
     response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/ats-check');
@@ -46,6 +50,12 @@ async function captureWorkspace(browser) {
   const { ctx, page } = await workspace(browser, BASE_URL);
   try {
     await capture(page, 'editor-overview.png');
+    const dark = await workspace(browser, BASE_URL, { scheme: 'dark' });
+    try {
+      await capture(dark.page, 'editor-overview-dark.png');
+    } finally {
+      await dark.ctx.close();
+    }
     await page.locator('[data-tour=import-cv]').first().click();
     await page.getByText('Paste text', { exact: true }).waitFor();
     await capture(page, 'import-view.png');
@@ -55,7 +65,7 @@ async function captureWorkspace(browser) {
     await capture(page, 'export-menu.png', page.getByRole('menu', { name: 'Export' }));
     await page.keyboard.press('Escape');
 
-    await page.getByRole('tab', { name: 'Cover letter', exact: true }).click();
+    await nav(page, 'Cover letter');
     await page.locator('[data-tour=letter-export]').waitFor();
     await capture(page, 'cover-letter.png');
 
@@ -76,11 +86,20 @@ async function captureWorkspace(browser) {
 }
 
 async function captureEditor(browser) {
-  const { ctx, page } = await workspace(browser, EDITOR_BASE_URL);
+  const { ctx, page } = await workspace(browser, BASE_URL, { scheme: 'dark' });
   try {
-    await page.getByRole('button', { name: 'Theme', exact: true }).click();
+    const inspector = page.locator('#canvas-theme-inspector');
+    await page.getByRole('combobox', { name: 'Template' }).click();
+    await page.getByRole('option', { name: /Prisme/ }).click();
+    await page.getByText('Jane Doe', { exact: true }).first().waitFor();
+    await capture(page, 'editor.png');
+    await inspector.getByRole('button', { name: /^Accent ·/ }).click();
+    await page.getByLabel('Close colour picker').waitFor();
+    await capture(page, 'color-picker.png');
+    await page.keyboard.press('Escape');
+    await inspector.getByText('Type', { exact: true }).first().click();
     await page.getByText('Styles', { exact: true }).scrollIntoViewIfNeeded();
-    await capture(page, 'cv-styles-v080.png');
+    await capture(page, 'cv-styles.png');
     await page.keyboard.press('Escape');
 
     await page.getByRole('button', { name: 'Revisions', exact: true }).click();
@@ -92,14 +111,14 @@ async function captureEditor(browser) {
       await panel.getByRole('button', { name: 'Save', exact: true }).click();
     }
     await panel.getByText('CV before tailoring', { exact: true }).first().waitFor();
-    await capture(page, 'named-revisions-v080.png');
+    await capture(page, 'named-revisions.png');
     await page.keyboard.press('Escape');
 
     await page.locator('[data-tour=export] button').click();
     await page.getByRole('menuitem', { name: /Preview Word and TXT/ }).click();
     const preview = page.getByRole('alertdialog');
-    await preview.getByRole('tab', { name: 'Word (DOCX)', exact: true }).waitFor();
-    await capture(page, 'export-preview-v080.png', preview);
+    await preview.getByRole('region', { name: 'Word (DOCX)', exact: true }).waitFor();
+    await capture(page, 'export-preview.png', preview);
   } finally {
     await ctx.close();
   }
@@ -108,13 +127,22 @@ async function captureEditor(browser) {
 async function captureApplications(browser) {
   const { ctx, page } = await workspace(browser, BASE_URL, { scheme: 'dark' });
   try {
+    const day = offset => {
+      const date = new Date();
+      date.setDate(date.getDate() + offset);
+      return [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
+    };
     const demo = (title, company, stage) => ({
       id: randomUUID(), title, company, stage, url: '', posting: OFFER, contact: '', notes: '',
       followUp: '', interview: '', documentId: null,
     });
     for (const data of [
       demo('Frontend Engineer', 'Atelier Nova', 'preparing'),
-      demo('Product Engineer', 'Juniper Studio', 'sent'),
+      { ...demo('Product Engineer', 'Juniper Studio', 'sent'), followUp: day(0) },
+      { ...demo('Platform Engineer', 'Cedar Labs', 'sent'), followUp: day(3) },
+      { ...demo('Web Developer', 'Studio Lumen', 'preparing'), followUp: day(2) },
+      { ...demo('Backend Engineer', 'Orchid Cloud', 'interview'), interview: day(1) + 'T10:00' },
+      demo('Software Engineer', 'Pine Works', 'offer'),
     ]) {
       const response = await page.request.post(new URL('/api/applications', BASE_URL).href, { data });
       assert.equal(response.status(), 201);
@@ -134,26 +162,56 @@ async function captureApplications(browser) {
     const applicationUrl = new URL(`/api/applications/${application.id}`, BASE_URL).href;
     const submission = await page.request.post(`${applicationUrl}/submissions`, { multipart: {
       id: randomUUID(),
-      sentOn: '2026-12-03',
+      sentOn: day(-5),
       files: { name: 'Jane-Doe-CV.txt', mimeType: 'text/plain', buffer: Buffer.from('Jane Doe\nFull-Stack Engineer\nFictional demo document.\n') },
     } });
     assert.equal(submission.status(), 201);
     const followUp = await page.request.patch(applicationUrl, { data: {
       action: 'edit', revision: application.revision + 1,
-      data: { ...application, stage: 'interview', contact: 'Alex Morgan · Recruiting', followUp: '2026-12-09',
-        interview: '2026-12-10T14:30', notes: 'Prepare a walkthrough of the payment integration project.' },
+      data: { ...application, stage: 'interview', contact: 'Alex Morgan · Recruiting', followUp: day(0),
+        interview: day(2) + 'T14:30', notes: 'Prepare a walkthrough of the payment integration project.' },
     } });
     assert.equal(followUp.status(), 200);
 
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await polish(page);
-    await page.getByRole('tab', { name: 'Applications', exact: true }).click();
-    await page.getByRole('button', { name: /Full-Stack Engineer Northwind Pay Interview/ }).last().click();
-    await page.getByRole('link', { name: 'Jane-Doe-CV.txt' }).waitFor();
-    await capture(page, 'applications-v090.png');
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function captureTracking(browser) {
+  const { ctx, page } = await workspace(browser, BASE_URL, { scheme: 'dark' });
+  try {
+    await nav(page, 'Home');
+    await page.getByText('Northwind Pay', { exact: false }).first().waitFor();
+    await capture(page, 'home.png');
+    await page.keyboard.press('Control+k');
+    await page.getByRole('listbox').waitFor();
+    await capture(page, 'commands.png');
+    await page.keyboard.press('Escape');
+    await nav(page, 'Kanban');
+    await page.locator('#tracking-board').waitFor();
+    await capture(page, 'kanban.png');
+    await nav(page, 'Calendar');
+    await page.locator('[id^=tracking-][aria-pressed=true]').first().waitFor();
+    await capture(page, 'calendar.png');
+    await nav(page, 'List');
+    await page.locator('#applications-list').getByText('Northwind Pay', { exact: false }).first().click();
+    await page.getByRole('button', { name: 'Edit tracking' }).waitFor();
+    await capture(page, 'applications.png');
     await page.getByRole('button', { name: 'Edit tracking' }).click();
     await page.getByRole('alertdialog', { name: 'Edit tracking' }).waitFor();
-    await capture(page, 'application-tracking-v090.png');
+    await capture(page, 'application-tracking.png');
+    await page.keyboard.press('Escape');
+    await nav(page, 'Settings');
+    await page.getByText('Backups', { exact: true }).first().click();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download backup' }).click();
+    const file = await download;
+    await page.locator('input[accept=".kompyle"]').setInputFiles({
+      name: 'Jane-Doe.kompyle', mimeType: 'application/octet-stream', buffer: fs.readFileSync(await file.path()),
+    });
+    await page.getByRole('alertdialog', { name: 'Review restore' }).waitFor();
+    await capture(page, 'backup.png');
   } finally {
     await ctx.close();
   }
@@ -166,9 +224,10 @@ async function main() {
   const browser = await chromium.launch({ channel: process.env.SCREENSHOT_BROWSER || undefined });
   try {
     const scene = process.env.SCREENSHOT_SCENE;
-    if (!scene || scene === 'editor') await captureEditor(browser);
     if (!scene || scene === 'workspace') await captureWorkspace(browser);
+    if (!scene || scene === 'editor') await captureEditor(browser);
     if (!scene || scene === 'applications') await captureApplications(browser);
+    if (!scene || scene === 'tracking') await captureTracking(browser);
   } finally {
     await browser.close();
   }

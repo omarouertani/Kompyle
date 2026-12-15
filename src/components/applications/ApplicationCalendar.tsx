@@ -1,5 +1,7 @@
 "use client";
 
+import { SidebarPanel, useSidebarHost } from "@/components/workspace/Sidebar";
+
 import { useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus } from "@/components/icons";
@@ -14,6 +16,7 @@ export function ApplicationCalendar({ items, today, open, create, schedule }: {
   items: Application[]; today: string; open: (id: string) => void; create: (day: string) => void;
 }) {
   const t = useTranslations("Tracking");
+  const sidebar = useSidebarHost("applications");
   const ta = useTranslations("Applications");
   const locale = useLocale();
   const [selected, setSelected] = useState(today);
@@ -41,7 +44,7 @@ export function ApplicationCalendar({ items, today, open, create, schedule }: {
     requestAnimationFrame(() => document.getElementById("tracking-" + date)?.focus());
   };
   return (
-    <div className="grid min-h-0 flex-1 overflow-auto @4xl:grid-cols-[1fr_290px]">
+    <div className={cn("grid min-h-0 min-w-0 flex-1 overflow-auto", !sidebar && "@4xl:grid-cols-[290px_minmax(0,1fr)]")}>
       <section className="flex min-w-0 flex-col p-3 @2xl:p-5">
         <header className="mb-4 flex flex-wrap items-center gap-1">
           <h2 aria-live="polite" className="mr-auto font-semibold capitalize">{format(month, { month: "long", year: "numeric" })}</h2>
@@ -54,7 +57,7 @@ export function ApplicationCalendar({ items, today, open, create, schedule }: {
         <div className="grid grid-cols-7 text-center text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
           {days.slice(0, 7).map(day => <span key={day} className="pb-2">{format(day, { weekday: "short" })}</span>)}
         </div>
-        <div className="grid flex-1 grid-cols-7 grid-rows-6 gap-px overflow-hidden rounded-xl border border-divider bg-divider">
+        <div className="grid flex-1 grid-cols-7 grid-rows-6 gap-px overflow-hidden rounded-md border border-divider bg-divider">
           {days.map(day => {
             const entries = byDay.get(day) ?? [];
             const inMonth = day.slice(0, 7) === month.slice(0, 7);
@@ -83,7 +86,8 @@ export function ApplicationCalendar({ items, today, open, create, schedule }: {
           {(["followUp", "interview"] as const).map(kind => <span key={kind} className="flex items-center gap-1.5"><span className={cn("size-2 rounded-full", kind === "followUp" ? "bg-primary" : "bg-chart-2")} />{ta(kind)}</span>)}
         </div>
       </section>
-      <aside className="space-y-4 border-divider bg-panel p-4 @4xl:overflow-auto @4xl:border-l">
+      <SidebarPanel host={sidebar} width={310} title={t("calendar")}>
+      <aside className="space-y-4 border-divider bg-chrome p-4 @4xl:order-first @4xl:overflow-auto @4xl:border-r">
         <h3 className="font-semibold capitalize">{format(selected, { weekday: "long", day: "numeric", month: "long" })}</h3>
         {active.length > 0 && <div className="grid grid-cols-2 gap-1.5">
           {(["followUp", "interview"] as const).map(kind => (
@@ -118,6 +122,7 @@ export function ApplicationCalendar({ items, today, open, create, schedule }: {
           </div>
         ))}
       </aside>
+      </SidebarPanel>
     </div>
   );
 }

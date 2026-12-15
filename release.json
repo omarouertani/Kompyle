@@ -33,6 +33,89 @@
   },
   "releases": [
     {
+      "version": "0.18.0",
+      "date": "2026-12-15",
+      "type": "feature",
+      "summary": {
+        "fr": "Retrouvez vos échéances, modifiez votre CV et préparez vos entretiens depuis un espace de travail réorganisé.",
+        "en": "Find upcoming tasks, edit your CV and prepare for interviews in a redesigned workspace."
+      },
+      "features": [
+        {
+          "id": "application-workspace",
+          "target": "applications",
+          "title": {
+            "fr": "Un dossier par candidature",
+            "en": "An application workspace"
+          },
+          "body": {
+            "fr": "Ouvrez une candidature pour consulter l’offre, les documents et l’historique sans quitter le tableau.",
+            "en": "Open an application to review the posting, documents and history without leaving the board."
+          }
+        },
+        {
+          "id": "selection-inspector",
+          "target": "canvas-toolbar",
+          "title": {
+            "fr": "Inspecteur contextuel",
+            "en": "Contextual inspector"
+          },
+          "body": {
+            "fr": "Sélectionnez une expérience, un texte ou une photo pour retrouver ses réglages dans l’inspecteur.",
+            "en": "Select a job, text or photo to see its controls in the inspector."
+          }
+        },
+        {
+          "id": "task-home",
+          "target": "home",
+          "title": {
+            "fr": "Les échéances en premier",
+            "en": "Upcoming tasks first"
+          },
+          "body": {
+            "fr": "Retrouvez les relances et entretiens avant vos documents récents. Cliquez sur une échéance pour ouvrir la fiche.",
+            "en": "See follow-ups and interviews above recent documents. Select an event to open its application."
+          }
+        },
+        {
+          "id": "workspace-rail",
+          "target": "doc-tabs",
+          "title": {
+            "fr": "Une seule barre latérale",
+            "en": "One sidebar for every workspace"
+          },
+          "body": {
+            "fr": "Sur grand écran, les raccourcis restent à gauche et les outils de chaque page apparaissent juste en dessous. Quand aucun panneau n’est ouvert, le bouton du bas réduit la barre aux icônes. Sous Windows, les commandes de la fenêtre reprennent le thème et le curseur de Kompyle.",
+            "en": "On wide screens, shortcuts stay on the left with each page’s tools directly below. When no panel is open, use the bottom button to collapse the sidebar to icons. On Windows, window controls follow the Kompyle theme and cursor."
+          }
+        },
+        {
+          "id": "assistant-bubble",
+          "target": "assistant-toggle",
+          "title": {
+            "fr": "Bulle de l’Assistant",
+            "en": "Assistant bubble"
+          },
+          "body": {
+            "fr": "Cliquez sur la bulle en bas à droite pour ouvrir l’Assistant. Elle réapparaît à la fermeture du panneau.",
+            "en": "Click the bubble in the bottom-right corner to open the Assistant. It returns when you close the panel."
+          }
+        },
+        {
+          "id": "application-interview",
+          "target": "applications",
+          "title": {
+            "fr": "Préparation à partir d’une offre",
+            "en": "Interview practice from a posting"
+          },
+          "body": {
+            "fr": "Dans la fiche, ouvrez Entretien puis Préparer l’entretien. Vérifiez le contexte avant l’envoi.",
+            "en": "In an application, open Interview and select Prepare for interview. Check the context before sending."
+          }
+        }
+      ]
+    },
+    {
       "version": "0.17.1",
       "date": "2026-12-13",
       "type": "fix",

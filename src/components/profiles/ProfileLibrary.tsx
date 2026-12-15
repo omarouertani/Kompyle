@@ -1,5 +1,7 @@
 "use client";
 
+import { SidebarPanel, useSidebarHost } from "@/components/workspace/Sidebar";
+
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -58,6 +60,7 @@ export function ProfileLibrary({ createOnOpen, manager, applications, refreshApp
   const title = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const detailTitle = useRef<HTMLHeadingElement>(null);
+  const sidebar = useSidebarHost("library");
   const listPane = usePaneSize("kompyle_library_list_width", 310, 253, 460);
   const groups = useMemo(() => groupLibrary(manager.libraryRows), [manager.libraryRows]);
   const [filter, setFilter] = useState<Filter>("active");
@@ -185,14 +188,14 @@ export function ProfileLibrary({ createOnOpen, manager, applications, refreshApp
   };
 
   return (
-    <section aria-labelledby="profile-library-title" className="absolute inset-0 z-40 flex min-h-0 justify-center bg-workspace p-3 sm:p-6"
+    <section aria-labelledby="profile-library-title" className="absolute inset-0 z-40 flex min-h-0 bg-panel"
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented || deletion) return;
         event.preventDefault();
         if (form || linkTarget) { setForm(null); setLinkTarget(null); setError(""); }
         else onClose();
       }}>
-      <div className="@container flex min-h-0 w-full max-w-[1120px] flex-col overflow-hidden rounded-lg border border-divider bg-elevated">
+      <div className="@container flex min-h-0 w-full flex-col overflow-hidden bg-elevated">
         <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-divider bg-chrome px-2 py-1.5 sm:px-3">
           <div className="flex min-w-0 items-center gap-2">
             <Button variant="ghost" size="sm" onClick={onClose}><ArrowLeft data-icon="inline-start" />{t("back")}</Button>
@@ -241,8 +244,9 @@ export function ProfileLibrary({ createOnOpen, manager, applications, refreshApp
             <Button variant="outline" size="sm" onClick={manager.retryLibrary}>{t("retry")}</Button>
           </div>
         )}
-        <div className="workspace-list-split grid min-h-0 flex-1" style={{ "--list-width": `${listPane.size}px` } as React.CSSProperties}>
-          <aside id="profile-library-list" aria-label={t("profile_list")} className={cn("min-h-0 min-w-0 flex-col bg-panel @3xl:flex", mobileDetail && detail ? "hidden" : "flex")}>
+        <div data-docked={!!sidebar || undefined} className="workspace-list-split grid min-h-0 flex-1" style={{ "--list-width": `${listPane.size}px` } as React.CSSProperties}>
+          <SidebarPanel host={sidebar} width={listPane.size} title={t("profile_list")}>
+          <aside id="profile-library-list" aria-label={t("profile_list")} className={cn("min-h-0 min-w-0 flex-col bg-chrome @3xl:flex", !sidebar && mobileDetail && detail ? "hidden" : "flex")}>
             <div className="flex flex-col gap-2 border-b border-divider p-3">
               <div className="relative">
                 <Search size={15} className="pointer-events-none absolute left-3 top-3 text-muted-foreground" aria-hidden />
@@ -271,7 +275,7 @@ export function ProfileLibrary({ createOnOpen, manager, applications, refreshApp
                   <li key={root.slug}>
                     <button type="button" data-list-row tabIndex={root.slug === detail?.root.slug ? 0 : -1} aria-current={root.slug === detail?.root.slug || undefined}
                       onClick={(event) => {
-                        const narrow = (event.currentTarget.closest(".workspace-list-split")?.clientWidth ?? 0) < 768;
+                        const narrow = !sidebar && (event.currentTarget.closest(".workspace-list-split")?.clientWidth ?? 0) < 768;
                         setSelected(root.slug);
                         setMobileDetail(true);
                         if (narrow) requestAnimationFrame(() => detailTitle.current?.focus());
@@ -293,9 +297,10 @@ export function ProfileLibrary({ createOnOpen, manager, applications, refreshApp
               </ul>
             )}
           </aside>
-          <PaneDivider pane={listPane} label={tw("resize_list")} controls="profile-library-list" fraction={0.5} className="hidden @3xl:flex" />
+          </SidebarPanel>
+          <PaneDivider pane={listPane} label={tw("resize_list")} controls="profile-library-list" fraction={0.5} className="hidden @3xl:flex lg:flex" />
 
-          {detail && <div className={cn("scrollbar-thin min-w-0 overflow-y-auto p-4 sm:p-6", mobileDetail ? "block" : "hidden @3xl:block")}
+          {detail && <div className={cn("scrollbar-thin min-w-0 overflow-y-auto p-4 sm:p-6", sidebar || mobileDetail ? "block" : "hidden @3xl:block")}
             onKeyDown={(event) => {
               if (event.key === "Escape" && !event.defaultPrevented && mobileDetail && !form && !linkTarget && !deletion &&
                 (event.currentTarget.parentElement?.clientWidth ?? 768) < 768) {
@@ -303,7 +308,7 @@ export function ProfileLibrary({ createOnOpen, manager, applications, refreshApp
                 returnToList();
               }
             }}>
-            <Button variant="ghost" size="sm" className="mb-2 @3xl:hidden" onClick={returnToList}><ArrowLeft data-icon="inline-start" />{t("profile_list")}</Button>
+            <Button variant="ghost" size="sm" className="mb-2 @3xl:hidden lg:hidden" onClick={returnToList}><ArrowLeft data-icon="inline-start" />{t("profile_list")}</Button>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 ref={detailTitle} tabIndex={-1} className="break-words text-xl font-semibold outline-none">{detail.root.name}</h2>
@@ -352,7 +357,7 @@ export function ProfileLibrary({ createOnOpen, manager, applications, refreshApp
             </section>
           </div>}
           {!detail && !manager.initialLoading && (
-            <div className="hidden flex-col items-center justify-center gap-2 p-6 text-center text-muted-foreground @3xl:flex">
+            <div className="hidden flex-col items-center justify-center gap-2 p-6 text-center text-muted-foreground @3xl:flex lg:flex">
               <UsersRound size={23} aria-hidden />
               <p className="text-sm">{t("select_profile")}</p>
             </div>

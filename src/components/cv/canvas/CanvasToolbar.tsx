@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import React, { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useDismiss } from "@/hooks/use-dismiss";
@@ -64,6 +65,7 @@ interface CanvasToolbarProps {
   /** Blocs actuellement sélectionnés sur le canvas (sélection au niveau bloc). */
   selectedIds?: string[];
   /** Faux quand la sélection ne contient que des formes (rien à mettre en forme comme du texte). */
+  formatHost?: HTMLElement | null;
   textTools?: boolean;
   /** Applique une commande d'édition (bold/italic/underline/strikeThrough/foreColor)
    *  à TOUT le texte des blocs sélectionnés — vrai comportement bascule. Renvoie
@@ -118,7 +120,7 @@ export function CanvasToolbar({
   onReflow,
   onThemeChange,
   selectedIds = [],
-  textTools = true,
+  formatHost, textTools = true,
   onBlockCommand,
   onBlockStyles,
   onBlockAlign,
@@ -265,7 +267,7 @@ export function CanvasToolbar({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const compact = rowWidth < VIEW_INLINE_PX;
+  const compact = rowWidth < (formatHost ? 900 : VIEW_INLINE_PX);
   const advancedInMore = rowWidth < ADVANCED_INLINE_PX;
 
   // Advanced formatting (alignment, lists, extras, headings): inline on a wide
@@ -273,7 +275,7 @@ export function CanvasToolbar({
   const advancedGroups = (
     <>
           <Divider />
-          <ToolGroup>
+          <ToolGroup wrap={!!formatHost}>
             <ToolButton
               title={t("format_align_left")}
               disabled={noTarget}
@@ -371,53 +373,8 @@ export function CanvasToolbar({
     </>
   );
 
-  return (
+  const formatControls = (
     <>
-      {/* Format bar: always visible, one line, flat. Commands keep the
-          TipTap selection (buttons never take focus on mousedown). */}
-      <div
-        data-canvas-toolbar
-        data-tour="canvas-toolbar"
-        role="toolbar"
-        aria-label={t("toolbar_label")}
-        className="relative z-30 w-full shrink-0 border-b border-divider bg-chrome"
-      >
-        <div ref={rowRef} data-narrow={rowWidth < LABELS_PX || undefined} className="flex min-h-10 min-w-0 flex-wrap items-center gap-1 px-3 py-1">
-          <ToolGroup>
-            <ToolButton title={t("undo", { shortcut: keys("undo") })} disabled={!canUndo} onClick={() => onUndo?.()}>
-              <Undo2 size={13} strokeWidth={2.25} />
-            </ToolButton>
-            <ToolButton title={t("redo", { shortcut: keys("redo") })} disabled={!canRedo} onClick={() => onRedo?.()}>
-              <Redo2 size={13} strokeWidth={2.25} />
-            </ToolButton>
-          </ToolGroup>
-
-          <button type="button" data-toggle-inspector aria-pressed={inspectorOpen} aria-controls={inspectorOpen ? "canvas-theme-inspector" : undefined}
-            onClick={onToggleInspector} className={toolbarPill(inspectorOpen)} title={t("inspector")}>
-            <LayoutPanelLeft size={12} />
-            <span className="toolbar-pill-label">{t("inspector")}</span>
-          </button>
-
-          {data && onDataChange && <SectionsMenu data={data} onChange={onDataChange} />}
-
-          {onInsert && <InsertMenu onInsert={onInsert} onPhoto={data && onDataChange ? url => onDataChange(withProfilePhoto(data, url)) : undefined} />}
-
-          {onToggleLayers && (
-            <button
-              type="button"
-              onClick={onToggleLayers}
-              data-layers-toggle
-              className={toolbarPill(layersOpen)}
-              title={t("layers")}
-              aria-pressed={layersOpen}
-            >
-              <Layers size={10} />
-              <span className="toolbar-pill-label">{t("layers")}</span>
-            </button>
-          )}
-
-          {/* ── Format group : font · size · A · B I U S · align · lists · H1 H2 ── */}
-          {textTools && (<>
           <span
             data-format-scope={scope}
             role="status"
@@ -486,6 +443,7 @@ export function CanvasToolbar({
               </ToolButton>)}
           </ToolGroup>
 
+          {(!formatHost || !noTarget) && <>
           <ToolGroup>
             <ToolButton
               title={t("format_bold", { shortcut: keys("bold") })}
@@ -534,8 +492,61 @@ export function CanvasToolbar({
             </ToolButton>
           </ToolGroup>
 
-          {!advancedInMore && advancedGroups}
-          </>)}
+          {(formatHost || !advancedInMore) && advancedGroups}
+          </>}
+    </>
+
+  );
+
+  return (
+    <>
+      {/* Format bar: always visible, one line, flat. Commands keep the
+          TipTap selection (buttons never take focus on mousedown). */}
+      <div
+        data-canvas-toolbar
+        data-tour="canvas-toolbar"
+        role="toolbar"
+        aria-label={t("toolbar_label")}
+        className="relative z-30 w-full shrink-0 border-b border-divider bg-chrome"
+      >
+        <div ref={rowRef} data-narrow={rowWidth < LABELS_PX || undefined} className="flex min-h-10 min-w-0 flex-wrap items-center gap-1 px-3 py-1">
+          <ToolGroup>
+            <ToolButton title={t("undo", { shortcut: keys("undo") })} disabled={!canUndo} onClick={() => onUndo?.()}>
+              <Undo2 size={13} strokeWidth={2.25} />
+            </ToolButton>
+            <ToolButton title={t("redo", { shortcut: keys("redo") })} disabled={!canRedo} onClick={() => onRedo?.()}>
+              <Redo2 size={13} strokeWidth={2.25} />
+            </ToolButton>
+          </ToolGroup>
+
+          <button type="button" data-toggle-inspector aria-pressed={inspectorOpen} aria-controls={inspectorOpen ? "canvas-theme-inspector" : undefined}
+            onClick={onToggleInspector} className={toolbarPill(inspectorOpen)} title={t("inspector")}>
+            <LayoutPanelLeft size={12} />
+            <span className="toolbar-pill-label">{t("inspector")}</span>
+          </button>
+
+          {data && onDataChange && <SectionsMenu data={data} onChange={onDataChange} />}
+
+          {onInsert && <InsertMenu onInsert={onInsert} onPhoto={data && onDataChange ? url => onDataChange(withProfilePhoto(data, url)) : undefined} />}
+
+          {onToggleLayers && (
+            <button
+              type="button"
+              onClick={onToggleLayers}
+              data-layers-toggle
+              className={toolbarPill(layersOpen)}
+              title={t("layers")}
+              aria-pressed={layersOpen}
+            >
+              <Layers size={10} />
+              <span className="toolbar-pill-label">{t("layers")}</span>
+            </button>
+          )}
+
+          {/* ── Format group : font · size · A · B I U S · align · lists · H1 H2 ── */}
+          {textTools && (formatHost
+            ? createPortal(<div className="flex flex-wrap items-center gap-2 [&_[data-tool-group]]:border-0 [&_[data-tool-group]]:pl-0">{formatControls}</div>, formatHost)
+            : formatControls)}
 
           {/* Push the layout controls to the right edge */}
           {/* Sur une barre étroite, les commandes de vue (pages, fond, aide)
@@ -545,7 +556,7 @@ export function CanvasToolbar({
           <div className="ml-auto flex shrink-0 items-center gap-1">
             {compact ? (
               <MoreMenu title={t("toolbar_more")}>
-                {textTools && advancedInMore && advancedGroups}
+                {textTools && !formatHost && advancedInMore && advancedGroups}
                 {viewGroups}
               </MoreMenu>
             ) : (

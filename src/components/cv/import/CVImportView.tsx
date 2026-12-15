@@ -1,5 +1,7 @@
 "use client";
 
+import { SidebarPanel, useSidebarHost } from "@/components/workspace/Sidebar";
+
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowLeft, Check, ChevronRight, ClipboardPaste, FileText, FileUp, RotateCcw, ScanText, ShieldCheck } from "@/components/icons";
@@ -45,6 +47,7 @@ function formatOf(fileName: string | undefined): string | null {
 
 /** Lit et structure le CV sur cet appareil avant de le présenter à la vérification. */
 export function CVImportView({ backLabel, onClose, initialFile, ai, onSettings, canCreateProfile, onApply }: CVImportViewProps) {
+  const sidebar = useSidebarHost("import");
   const t = useTranslations("CVImport");
   const tw = useTranslations("Workspace");
   const tOp = useTranslations("Operation");
@@ -135,7 +138,7 @@ export function CVImportView({ backLabel, onClose, initialFile, ai, onSettings, 
   return (
     <section
       aria-labelledby="import-title"
-      className="absolute inset-0 z-40 flex min-h-0 justify-center overflow-y-auto bg-workspace p-3 sm:p-6"
+      className="absolute inset-0 z-40 flex min-h-0 overflow-y-auto bg-panel"
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.defaultPrevented && !applying && imp.phase !== "analyzing") {
           e.preventDefault();
@@ -148,9 +151,9 @@ export function CVImportView({ backLabel, onClose, initialFile, ai, onSettings, 
       }}
       onDrop={onDrop}
     >
-      {/* One centred composition: shared header, source on the left, preview
+      {/* Full-width workspace: shared header, source on the left, preview
           and review on the right (stacked on a narrow window). */}
-      <div className="@container flex w-full max-w-[1160px] flex-col rounded-lg border border-divider bg-elevated min-h-0 overflow-y-auto">
+      <div className="@container flex w-full flex-col bg-elevated min-h-0 overflow-y-auto">
         <header className="flex h-12 shrink-0 items-center gap-2 border-b border-divider bg-chrome px-2">
           <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground" onClick={onClose} disabled={applying}>
             <ArrowLeft size={14} />
@@ -180,9 +183,10 @@ export function CVImportView({ backLabel, onClose, initialFile, ai, onSettings, 
           </ol>
         </header>
 
-        <div className="grid grid-cols-1 shrink-0 @3xl:min-h-0 @3xl:flex-1 @3xl:shrink @3xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+        <div className={cn("grid grid-cols-1 shrink-0 @3xl:min-h-0 @3xl:flex-1 @3xl:shrink", !sidebar && "@3xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]")}>
+          <SidebarPanel host={sidebar} width={384} title={t("title")}>
           {/* ── Source: method, file or text, disclosure, explicit Analyze ── */}
-          <div className="flex min-h-0 flex-col gap-4 border-b border-divider p-4 @3xl:overflow-y-auto @3xl:border-r @3xl:border-b-0 @3xl:p-5">
+          <div className="flex min-h-0 flex-col gap-4 border-b border-divider bg-chrome p-4 @3xl:overflow-y-auto @3xl:border-r @3xl:border-b-0 @3xl:p-5">
             <p className="text-sm leading-relaxed text-muted-foreground text-pretty">{imp.phase === "review" ? t("review_subtitle") : t("subtitle")}</p>
 
             {choosing && (
@@ -303,6 +307,7 @@ export function CVImportView({ backLabel, onClose, initialFile, ai, onSettings, 
             )}
           </div>
 
+          </SidebarPanel>
           {/* ── Preview: silhouette → local excerpt → extracted information ── */}
           <div className="min-h-0 bg-panel p-4 @3xl:overflow-y-auto @3xl:p-5">
             {choosing && (

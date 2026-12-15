@@ -52,7 +52,7 @@ function fresh(id: number, mode: Mode, locale: string, letter: boolean): Session
   return { id, mode, option, draft: "", turns: [], tone: "professional", attachCV: mode !== "translate", attachJob: false, includeHistory: true };
 }
 
-type Props = ChatProps & { letterView: boolean; onDocument: () => void; storageKey: string };
+type Props = ChatProps & { prepareInterview: boolean; onInterviewReady: () => void; letterView: boolean; onDocument: () => void; storageKey: string };
 
 export function CareerChat(props: Props) {
   const [initialKey] = useState(props.storageKey);
@@ -125,11 +125,21 @@ function ChatWorkspace(props: Props & { archive: Archive | null; failed: boolean
     setError("");
     focus();
   };
-  const start = (kind: Mode) => {
+  const start = (kind: Mode, withJob = false) => {
     const next = fresh(++key.current, kind, locale, props.letterView && !!letter);
+    next.attachJob = withJob && !!jobDescription.trim();
     setSessions(list => [next, ...list.filter(s => s.turns.length || s.draft.trim())].slice(0, 12));
     open(next.id);
   };
+  useEffect(() => {
+    if (!props.prepareInterview || busy) return;
+    const timer = window.setTimeout(() => {
+      start("interview", true);
+      showPreview(true);
+      props.onInterviewReady();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  });
   const changeMode = (kind: Mode) => {
     if (kind === mode) return;
     const other = sessions.find(s => s.mode === kind);

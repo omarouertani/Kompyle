@@ -1,5 +1,7 @@
 "use client";
 
+import { SidebarPanel, useSidebarHost } from "@/components/workspace/Sidebar";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Briefcase, ChevronDown, FileText, ScanText } from "@/components/icons";
@@ -204,15 +206,16 @@ export function ATSChecker({
             ? { phase: "success", label: t("done_title") }
             : null;
 
+  const sidebar = useSidebarHost("ats");
   const reportFirst = !!hybrid;
 
   return (
-    <div className="@container flex h-full min-h-0 w-full flex-1 justify-center overflow-y-auto bg-workspace p-3 @3xl:overflow-hidden @3xl:p-6">
+    <div className="@container flex h-full min-h-0 w-full flex-1 justify-center overflow-y-auto bg-panel @3xl:overflow-hidden">
       {/* One centred composition: shared header, then the posting editor and
           the report side by side (stacked on a narrow window). */}
-      <div className="flex w-full max-w-[1180px] flex-col rounded-lg border border-divider bg-elevated @3xl:min-h-0 @3xl:overflow-hidden">
-        <header className="flex h-12 shrink-0 items-center gap-3 border-b border-divider bg-chrome px-4">
-          <h2 id="ats-input-title" className="shrink-0 text-sm font-semibold text-foreground">{t("header_title")}</h2>
+      <div className="flex w-full flex-col bg-elevated @3xl:min-h-0 @3xl:overflow-hidden">
+        <header className="flex h-12 shrink-0 items-center gap-3 border-b border-divider bg-panel px-4">
+          <h2 id="ats-input-title" className="shrink-0 text-base font-semibold text-foreground">{t("header_title")}</h2>
           <span className="h-4 w-px shrink-0 bg-divider" aria-hidden />
           <span className="min-w-0 truncate text-xs text-muted-foreground" title={cvDisplayName}>
             {t("header_subtitle", { name: cvDisplayName })}
@@ -222,13 +225,14 @@ export function ATSChecker({
         <div
           className={cn(
             "grid grid-cols-1 @3xl:min-h-0 @3xl:flex-1",
-            reportFirst ? "@3xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : "@3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]",
+            !sidebar && (reportFirst ? "@3xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : "@3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"),
           )}
         >
+          <SidebarPanel host={sidebar} width={390} title={t("header_title")}>
           {/* Editor: posting, Run audit, analysis mode, AI options, status */}
           <section
             aria-labelledby="ats-input-title"
-            className="flex min-h-0 flex-col gap-3 border-b border-divider p-4 @3xl:overflow-y-auto @3xl:border-r @3xl:border-b-0 @3xl:p-5"
+            className="flex min-h-0 flex-col gap-3 border-b border-divider bg-chrome p-4 @3xl:overflow-y-auto @3xl:border-r @3xl:border-b-0 @3xl:p-5"
           >
             <div className="flex items-center justify-between gap-2">
               <label htmlFor="ats-posting" className="text-xs font-medium text-foreground">{t("dialog_input_label")}</label>
@@ -324,6 +328,7 @@ export function ATSChecker({
             </div>
             <PdfAtsCheckDialog open={pdfCheckOpen} onOpenChange={setPdfCheckOpen} data={cvData} template={template} />
           </section>
+          </SidebarPanel>
 
           {/* Report */}
           <section aria-label={t("report_title")} className="min-h-0 bg-panel @3xl:overflow-y-auto">
