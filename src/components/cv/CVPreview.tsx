@@ -43,6 +43,7 @@ interface CVVersion {
 }
 
 interface CVPreviewProps {
+  onReplaceAssistant?: () => void;
   data: CVData;
   /** Changement du canvas ; `docKey` = document dans lequel il a été fait. */
   onChange?: (newData: CVData, docKey?: string) => void;
@@ -161,6 +162,7 @@ export default function CVPreview({
   currentProfileId = null,
   onVersionChange,
   onDeleteVersion,
+  onReplaceAssistant,
   onOpenATS,
   atsButtonShine = false,
   onImportSample,
@@ -171,6 +173,7 @@ export default function CVPreview({
 }: CVPreviewProps) {
   const t = useTranslations("CVPreview");
   const ti = useTranslations("CVImport");
+  const [commandHost, setCommandHost] = useState<HTMLDivElement | null>(null);
   const [sideBySide, setSideBySide] = useState(false);
   const [mode, setMode] = useState<"canvas" | "pdf">("canvas");
   const [pendingPdf, setPendingPdf] = useState<{ blob: Blob; filename: string; pages: number; onExport?: (file: File) => void } | null>(null);
@@ -307,7 +310,7 @@ export default function CVPreview({
       {/* Document command row: one stable line (never wraps), grouped by
           purpose. Narrow widths shorten labels instead of wrapping. */}
       <DocumentCommandBar label={t("mode_label")}>
-          <div data-tour="cv-controls" className="flex min-w-0 items-center gap-1.5 overflow-x-auto scrollbar-thin p-0.5">
+          <div data-tour="cv-controls" className="@container flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto scrollbar-thin p-0.5">
             {/* Editing on the canvas, or the final PDF */}
             <DocumentModeControl value={mode} onChange={setMode} label={t("mode_label")}
               editor={{ value: "canvas", label: t("mode_canvas") }} preview={{ value: "pdf", label: t("mode_pdf") }} />
@@ -427,6 +430,7 @@ export default function CVPreview({
             )}
           </div>
 
+          <div data-canvas-commands ref={setCommandHost} className="empty:hidden" />
           {mounted && (
             <div className="ml-auto flex shrink-0 items-center gap-2">
               {/* Sample CV: a quiet link that opens the import */}
@@ -439,7 +443,7 @@ export default function CVPreview({
                   className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <Info size={13} className="shrink-0" />
-                  <span className="@max-6xl:hidden">{ti("sample_chip_label")} ·</span>
+                  <span className="@max-[1400px]:hidden">{ti("sample_chip_label")} ·</span>
                   <span className="font-semibold text-primary @max-3xl:sr-only">{ti("sample_chip_cta")}</span>
                 </button>
               )}
@@ -499,6 +503,8 @@ export default function CVPreview({
                     </div>
                     <div className="flex-1 overflow-hidden min-h-0 flex flex-col">
                       <CVInteractiveCanvas
+                        commandHost={commandHost}
+                        onReplaceAssistant={onReplaceAssistant}
                         data={data}
                         onChange={handleCanvasChange}
                         documentKey={documentKey}
@@ -512,6 +518,8 @@ export default function CVPreview({
               ) : (
                 <div className="flex-1 overflow-hidden min-h-0 flex flex-col">
                   <CVInteractiveCanvas
+                    commandHost={commandHost}
+                    onReplaceAssistant={onReplaceAssistant}
                     data={data}
                     onChange={handleCanvasChange}
                     documentKey={documentKey}
@@ -532,6 +540,8 @@ export default function CVPreview({
           {mounted && mode === "pdf" && needsLayout && (
             <div aria-hidden className="pointer-events-none invisible absolute inset-0 -z-10 overflow-hidden">
               <CVInteractiveCanvas
+                commandHost={commandHost}
+                onReplaceAssistant={onReplaceAssistant}
                 data={data}
                 onChange={handleCanvasChange}
                 documentKey={documentKey}

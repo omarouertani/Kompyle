@@ -1,5 +1,9 @@
 <div align="center">
-  <img src="public/logo.svg" alt="Kompyle" height="56">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="desktop/build/logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="public/logo.svg">
+    <img src="public/logo.svg" alt="Kompyle" height="56">
+  </picture>
 
   <p><b>Edit your CV, tailor it to each job offer, and track your applications. Free, open source, and your data stays with you.</b></p>
 
@@ -21,7 +25,11 @@
 </div>
 
 <p align="center">
-  <img src="docs/screenshots/editor-overview.png" alt="Kompyle showing Jane Doe’s fictional CV and the CV, Cover letter, ATS check and Applications tabs" width="900">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/editor-overview-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/editor-overview.png">
+    <img src="docs/screenshots/editor-overview.png" alt="Jane Doe’s sample CV in Kompyle with the navigation sidebar, theme inspector and Assistant bubble" width="900">
+  </picture>
 </p>
 
 Start with the fictional Jane Doe CV, or import your own PDF, Word or text file directly on your device. Edit on the page, check your CV against a job posting, and export your CV and cover letter as PDF, Word or text. Keep each posting, follow-up and exact copy of the files you sent together in [Applications](docs/user-guide.md#track-your-applications).

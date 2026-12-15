@@ -17,6 +17,7 @@ export interface LayerItem {
 }
 
 interface LayersPanelProps {
+  docked: boolean;
   /** Sections de la colonne latérale, de haut en bas (vide = modèle à une colonne). */
   sidebar: LayerItem[];
   /** Sections de la colonne principale, de haut en bas. */
@@ -60,7 +61,7 @@ export function LayersPanel({
   onMoveFree,
   onToggleHidden,
   onToggleLocked,
-  onClose,
+  docked, onClose,
 }: LayersPanelProps) {
   const tu = useTranslations("UI");
   const t = useTranslations("Canvas");
@@ -71,7 +72,7 @@ export function LayersPanel({
     () => ({ get current() { return document.querySelector<HTMLElement>("[data-layers-toggle]"); } }),
     []
   );
-  useDismiss(true, onClose, panelRef, toggleRef);
+  useDismiss(!docked, onClose, panelRef, toggleRef);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -131,7 +132,9 @@ export function LayersPanel({
     <div
       ref={panelRef}
       data-canvas-toolbar
-      className="absolute right-2 top-14 z-[60] w-60 max-h-[70%] flex flex-col popover-surface"
+      data-canvas-layers
+      className={docked ? "flex w-[218px] shrink-0 flex-col border-r border-divider bg-chrome" : "absolute left-2 top-2 z-[60] w-60 max-h-[90%] flex flex-col popover-surface"}
+      onKeyDown={event => { if (docked && event.key === "Escape" && !event.defaultPrevented) onClose(); }}
       onMouseDown={(e) => e.stopPropagation()}
     >
       <div className="flex items-center justify-between px-2.5 py-1.5 border-b border-border/60">

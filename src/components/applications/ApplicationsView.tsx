@@ -1,5 +1,7 @@
 "use client";
 
+import { SidebarPanel, useSidebarHost } from "@/components/workspace/Sidebar";
+
 import { useEffect, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { v4 as uuidv4 } from "uuid";
@@ -7,7 +9,7 @@ import { ApplicationBoard } from "./ApplicationBoard";
 import { ApplicationCalendar } from "./ApplicationCalendar";
 import { ApplicationStats } from "./ApplicationStats";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, ChartNoAxesColumn, Columns3, List, Briefcase, CalendarDays, Download, FileText, Mail, Plus, ScanText } from "@/components/icons";
+import { ChevronLeft, ChevronRight, ChartNoAxesColumn, Columns3, List, CalendarDays, Download, FileText, Mail, Plus, ScanText } from "@/components/icons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -39,9 +41,10 @@ export interface NewApplicationDraft {
   id: string;
 }
 
-type DocumentTarget = "cv" | "letter" | "ats";
+type DocumentTarget = "cv" | "letter" | "ats" | "interview";
 
 interface Props {
+  onViewChange: (view: ApplicationView) => void;
   initialView?: ApplicationView;
   initialFilter?: ApplicationFilter;
   active: boolean;
@@ -59,7 +62,7 @@ interface Props {
 }
 
 export function ApplicationsView({
-  active, initialView, initialFilter = "all", store, selectedId, onSelect, draft, onDraft, onCreated, currentDocumentId, currentDocumentName,
+  active, onViewChange, initialView, initialFilter = "all", store, selectedId, onSelect, draft, onDraft, onCreated, currentDocumentId, currentDocumentName,
   documentRevisions, onOpenDocument, recentExports,
 }: Props) {
   const t = useTranslations("Applications");
@@ -70,6 +73,7 @@ export function ApplicationsView({
   const dialog = useRef<HTMLDivElement>(null);
   const [schedule, setSchedule] = useState<{ item: Application; fields: ApplicationFields } | null>(null);
   const details = useRef<HTMLDivElement>(null);
+  const sidebar = useSidebarHost("applications");
   const listPane = usePaneSize("kompyle_applications_list_width", 332, 253, 460);
   const describe = useErrorText();
   const format = useFormatter();
@@ -80,7 +84,7 @@ export function ApplicationsView({
   const [error, setError] = useState("");
 
   const selected = store.items.find((item) => item.id === selectedId);
-  const current = selected ? "list" : view;
+  useEffect(() => { if (active) onViewChange(view); }, [active, view, onViewChange]);
   const [today, setToday] = useState(() => localCalendarDate());
   useEffect(() => {
     if (!active) return;
@@ -113,7 +117,7 @@ export function ApplicationsView({
       setBusy(false);
     }
   };
-  const visible = store.items.filter((item) => (current !== "list" || matchesFilter(item, filter)) &&
+  const visible = store.items.filter((item) => (view !== "list" || matchesFilter(item, filter)) &&
     matchesQuery(`${item.title} ${item.company}`, query)).sort((a, b) => {
     const next = (item: Application) => isClosedApplication(item.stage) ? "" :
       [item.followUp, item.interview.slice(0, 10)].filter(Boolean).sort()[0] ?? "";
@@ -154,22 +158,31 @@ export function ApplicationsView({
 
   const focusableRow = visible.find((row) => row.id === selectedId)?.id ?? visible[0]?.id;
   const returnToList = () => {
-    setView("list");
     onSelect(null);
+    if (view !== "list") {
+      requestAnimationFrame(() => document.getElementById("application-card-" + selectedId)?.querySelector("button")?.focus());
+      return;
+    }
     requestAnimationFrame(() => {
       const rows = list.current?.querySelectorAll<HTMLButtonElement>("[data-list-row]");
       ([...(rows ?? [])].find((row) => row.dataset.listRow === selectedId) ?? rows?.[0])?.focus();
     });
   };
 
+  const detail = selected && (
+            <ApplicationDetail key={selected.id} item={selected} store={store} currentDocumentId={currentDocumentId}
+              currentDocumentName={currentDocumentName} documentRevision={selected.documentId ? documentRevisions[selected.documentId] : undefined}
+              recentExports={recentExports.filter((entry) => entry.applicationId === selected.id)}
+              onBack={returnToList} onOpenDocument={onOpenDocument} />
+  );
   return (
-    <div className="@container flex min-h-0 flex-1 justify-center overflow-y-auto bg-workspace p-3 @3xl:p-6">
-      <div className="flex min-h-0 w-full max-w-[1600px] flex-col overflow-hidden rounded-lg border border-divider bg-elevated">
-        <header className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-divider bg-chrome px-4 py-2">
-          <h1 className="flex items-center gap-2 text-sm font-semibold"><Briefcase size={16} />{t("title_view")}</h1>
-          <div role="group" aria-label={tr("views")} className="order-last flex w-full gap-1 rounded-lg border border-divider bg-panel p-0.5 @4xl:order-none @4xl:w-auto">
+    <div className="@container flex min-h-0 flex-1 justify-center overflow-y-auto bg-panel">
+      <div className="relative flex min-h-0 w-full flex-col overflow-hidden bg-elevated">
+        <header className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-divider bg-panel px-4 py-2">
+          <h1 className="flex items-center gap-2 text-lg font-semibold tracking-tight">{t("title_view")}</h1>
+          <div data-application-views role="group" aria-label={tr("views")} className="order-last flex w-full gap-1 @4xl:order-none @4xl:w-auto">
             {views.map(([id, Icon]) => <Button key={id} size="sm" variant="ghost" title={tr(id)} aria-label={tr(id)}
-              aria-pressed={current === id} disabled={busy} className={cn("flex-1 text-muted-foreground @4xl:flex-none", current === id && "bg-selected text-foreground shadow-sm")}
+              aria-pressed={view === id} disabled={busy} className={cn("flex-1 text-muted-foreground @4xl:flex-none", view === id && "bg-muted text-foreground")}
               onClick={() => { setView(id); onSelect(null); setError(""); }}>
               <Icon size={14} /><span className="@max-lg:sr-only">{tr(id)}</span>
             </Button>)}
@@ -179,15 +192,15 @@ export function ApplicationsView({
           </Button>
         </header>
         {error && !draft && !schedule && <Alert variant="destructive" className="m-3 w-auto"><AlertDescription>{error}</AlertDescription></Alert>}
-        {current !== "stats" && (
+        {view !== "stats" && (
           <div className="flex flex-wrap items-center gap-2 border-b border-divider bg-panel px-4 py-2">
             <Input type="search" className="w-full @2xl:max-w-80" aria-label={t("search")} placeholder={t("search")} value={query}
               onChange={event => setQuery(event.target.value)} />
-            {current === "list" && <div role="group" aria-label={t("filters")} className="flex flex-wrap gap-1">
+            {view === "list" && <div role="group" aria-label={t("filters")} className="flex flex-wrap gap-1">
               {FILTERS.map(option => <Button key={option} size="sm" variant={filter === option ? "secondary" : "ghost"}
                 aria-pressed={filter === option} onClick={() => setFilter(option)}>{t(`filter_${option}`)}</Button>)}
             </div>}
-            {current === "board" && <div className="ml-auto flex items-center gap-1">
+            {view === "board" && <div className="ml-auto flex items-center gap-1">
               {[-1, 1].map(step => <Button key={step} variant="outline" size="icon" className="size-7"
                 aria-label={tr(step < 0 ? "left" : "right")} aria-controls="tracking-board"
                 onClick={() => {
@@ -198,12 +211,13 @@ export function ApplicationsView({
             </div>}
           </div>
         )}
-        {current !== "list" && load !== "ready" && <div className="flex items-center gap-2 p-4 text-sm" role="status">
+        {view !== "list" && load !== "ready" && <div className="flex items-center gap-2 p-4 text-sm" role="status">
           {load === "loading" ? <><Spinner size={14} />{t("loading")}</> : <>{t("load_failed")}<Button variant="outline" onClick={store.reload}>{t("retry")}</Button></>}
         </div>}
-        {load === "ready" && current === "board" && !visible.length && <p role="status" className="border-b border-divider px-4 py-3 text-sm text-muted-foreground">{t(store.items.length ? "no_results" : "empty")}</p>}
-        {load === "ready" && current === "board" && <ApplicationBoard items={visible} open={showDetails} busy={busy} create={start} today={today} move={move} />}
-        {load === "ready" && view === "calendar" && <div className={cn("min-h-0 flex-1", selected ? "hidden" : "flex")}>
+        {load === "ready" && view === "board" && !visible.length && <p role="status" className="border-b border-divider px-4 py-3 text-sm text-muted-foreground">{t(store.items.length ? "no_results" : "empty")}</p>}
+        <div className="relative flex min-h-0 flex-1">
+        {load === "ready" && view === "board" && <ApplicationBoard items={visible} open={showDetails} busy={busy} create={start} today={today} move={move} />}
+        {load === "ready" && view === "calendar" && <div className="@container flex min-h-0 min-w-0 flex-1">
           <ApplicationCalendar today={today} items={visible} open={showDetails} create={day => start("preparing", day)}
             schedule={(item, day, kind) => {
               setError("");
@@ -211,11 +225,12 @@ export function ApplicationsView({
               setSchedule({ item, fields: { ...item, [kind]: value } });
             }} />
         </div>}
-        {load === "ready" && current === "stats" && <ApplicationStats open={showDetails} items={store.items} today={today} />}
-        {current === "list" && <div className="workspace-list-split grid min-h-0 min-w-0 flex-1" style={{ "--list-width": `${listPane.size}px` } as React.CSSProperties}>
+        {load === "ready" && view === "stats" && <ApplicationStats open={showDetails} items={store.items} today={today} />}
+        {view === "list" && <div data-docked={!!sidebar || undefined} className="workspace-list-split grid min-h-0 min-w-0 flex-1" style={{ "--list-width": `${listPane.size}px` } as React.CSSProperties}>
+          <SidebarPanel host={sidebar} width={listPane.size} title={tr("list")}>
           <section id="applications-list" aria-label={t("title_view")} className={cn(
-            "min-h-0 min-w-0 overflow-y-auto bg-panel",
-            selected && "@max-3xl:hidden",
+            "min-h-0 min-w-0 overflow-y-auto bg-chrome",
+            !sidebar && selected && "@max-3xl:hidden",
           )}>
             {load === "loading" && <div role="status" className="flex items-center gap-2 p-4 text-sm"><Spinner size={14} />{t("loading")}</div>}
             {load === "error" && <div className="flex flex-col items-start gap-2 p-4 text-sm" role="alert">
@@ -230,7 +245,7 @@ export function ApplicationsView({
                   <button type="button" data-list-row={item.id} aria-current={item.id === selectedId || undefined}
                     tabIndex={item.id === focusableRow ? 0 : -1}
                     onClick={(event) => {
-                      const narrow = (event.currentTarget.closest(".workspace-list-split")?.clientWidth ?? 0) < 768;
+                      const narrow = !sidebar && (event.currentTarget.closest(".workspace-list-split")?.clientWidth ?? 0) < 768;
                       onSelect(item.id);
                       if (narrow) requestAnimationFrame(() => details.current?.focus());
                     }}
@@ -250,22 +265,29 @@ export function ApplicationsView({
               ))}
             </ul>
           </section>
-          <PaneDivider pane={listPane} label={tw("resize_list")} controls="applications-list" fraction={0.5} className="hidden @3xl:flex" />
+          </SidebarPanel>
+          <PaneDivider pane={listPane} label={tw("resize_list")} controls="applications-list" fraction={0.5} className="hidden @3xl:flex lg:flex" />
           {selected ? (
-            <div ref={details} tabIndex={-1} className="min-h-0 min-w-0 overflow-y-auto outline-none" onKeyDown={(event) => {
+            <div key={selected.id} ref={details} tabIndex={-1} className="min-h-0 min-w-0 overflow-y-auto outline-none" onKeyDown={(event) => {
               if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector('[role="alertdialog"]') &&
                 (event.currentTarget.parentElement?.clientWidth ?? 768) < 768) {
                 event.preventDefault();
                 returnToList();
               }
             }}>
-            <ApplicationDetail key={selected.id} item={selected} store={store} currentDocumentId={currentDocumentId}
-              currentDocumentName={currentDocumentName} documentRevision={selected.documentId ? documentRevisions[selected.documentId] : undefined}
-              recentExports={recentExports.filter((entry) => entry.applicationId === selected.id)}
-              onBack={returnToList} onOpenDocument={onOpenDocument} />
+            {detail}
             </div>
-          ) : <p className="hidden p-6 text-sm text-muted-foreground @3xl:block">{t("select_application")}</p>}
+          ) : <p className="hidden p-6 text-sm text-muted-foreground @3xl:block lg:block">{t("select_application")}</p>}
         </div>}
+        {selected && view !== "list" && (
+          <div key={selected.id} ref={details} tabIndex={-1} className="absolute inset-y-0 right-0 z-20 w-full overflow-y-auto border-l border-divider bg-elevated outline-none @3xl:relative @3xl:w-[min(48%,620px)] @3xl:shrink-0"
+            onKeyDown={event => {
+              if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector('[role="alertdialog"]')) returnToList();
+            }}>
+            {detail}
+          </div>
+        )}
+        </div>
       </div>
       <AlertDialog open={!!(draft || schedule) && active} onOpenChange={open => {
         if (!open && !busy) { onDraft(null); setSchedule(null); setError(""); }
@@ -300,6 +322,8 @@ function ApplicationDetail({ item, store, currentDocumentId, currentDocumentName
   onBack: () => void;
   onOpenDocument: Props["onOpenDocument"];
 }) {
+  const home = useTranslations("Home");
+  const [section, setSection] = useState("overview");
   const t = useTranslations("Applications");
   const format = useFormatter();
   const describe = useErrorText();
@@ -355,10 +379,10 @@ function ApplicationDetail({ item, store, currentDocumentId, currentDocumentName
   const followUpDue = !!item.followUp && item.followUp <= localCalendarDate() && !isClosedApplication(item.stage);
 
   return (
-    <section className="flex min-w-0 flex-col gap-5 p-4 sm:p-6" aria-label={item.title}>
+    <section className="flex min-w-0 flex-col gap-4 p-4" aria-label={item.title}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col items-start gap-1">
-          <Button size="sm" variant="ghost" className="-ml-2 @3xl:hidden" onClick={onBack}>{t("back_to_list")}</Button>
+          <Button size="sm" variant="ghost" className="-ml-2" onClick={onBack}>{home("closeDetails")}</Button>
           <h2 className="break-words text-xl font-semibold">{item.title}</h2>
           <p className="break-words text-sm text-muted-foreground">{item.company}</p>
           <Badge variant="secondary" className="mt-1">{t(`stage_${item.stage}`)}</Badge>
@@ -371,7 +395,13 @@ function ApplicationDetail({ item, store, currentDocumentId, currentDocumentName
         </div>
       </div>
       {error && !mode && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-      <section aria-label={t("tracking")} className="flex flex-col gap-3 rounded-md border border-divider bg-panel p-3">
+      <div role="group" aria-label={item.company} className="flex gap-0.5 overflow-x-auto border-b border-divider pb-2 scrollbar-thin">
+        {([["overview",home("overview")],["documents",home("documents")],["posting",t("posting")],["interview",t("interview")],["history",t("history")]] as const).map(([id,label]) =>
+          <Button key={id} size="xs" variant={section === id ? "secondary" : "ghost"} aria-pressed={section === id} onClick={() => setSection(id)}>{label}</Button>)}
+      </div>
+      {(section === "overview" || section === "interview") &&
+      <section aria-label={t("tracking")} className="flex flex-col gap-3">
+        {section === "interview" && <Button className="self-start" size="sm" onClick={() => onOpenDocument(item, "interview")}>{home("prepare")}</Button>}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 text-sm font-semibold"><CalendarDays size={16} />{t("tracking")}</h3>
           <Button size="sm" variant="outline" onClick={() => editApplication("tracking")} disabled={busy}>{t("edit_tracking")}</Button>
@@ -391,7 +421,8 @@ function ApplicationDetail({ item, store, currentDocumentId, currentDocumentName
         </dl>
         {item.contact && <p className="break-words text-sm"><strong>{t("contact")}</strong> · {item.contact}</p>}
         {item.notes && <p className="whitespace-pre-wrap break-words text-sm"><strong>{t("notes")}</strong> · {item.notes}</p>}
-      </section>
+      </section>}
+      {(section === "overview" || section === "documents") && <>
       <div className="flex flex-col gap-2 border-t border-divider pt-4">
         <h3 className="text-sm font-semibold">{t("working_documents")}</h3>
         <div className="flex flex-wrap gap-2">
@@ -437,15 +468,16 @@ function ApplicationDetail({ item, store, currentDocumentId, currentDocumentName
           ))}
         </div>)}
       </div>
-      <div className="flex flex-col items-start gap-2 border-t border-divider pt-4">
+      </>}
+      {section === "posting" && <div className="flex flex-col items-start gap-2">
         <h3 className="text-sm font-semibold">{t("posting")}</h3>
         {item.url && <a className="text-sm text-primary underline underline-offset-4" href={item.url} target="_blank" rel="noreferrer">{t("source")}</a>}
-        <details className="w-full rounded-md border border-divider p-3 text-sm">
+        <details open className="w-full text-sm">
           <summary className="cursor-pointer font-medium">{t("read_posting")}</summary>
           <p className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap break-words">{item.posting}</p>
         </details>
-      </div>
-      <details className="border-t border-divider pt-4 text-sm">
+      </div>}
+      {section === "history" && <details open className="text-sm">
         <summary className="cursor-pointer font-semibold">{t("history")}</summary>
         <ol className="mt-2 flex flex-col gap-1 text-muted-foreground">
           {[
@@ -454,7 +486,7 @@ function ApplicationDetail({ item, store, currentDocumentId, currentDocumentName
           ].sort((a, b) => b.at.localeCompare(a.at)).map((event, i) =>
             <li key={i}>{event.at.length === 10 ? dateOnly(event.at) : dateTime(event.at)} · {event.label}</li>)}
         </ol>
-      </details>
+      </details>}
       <Button variant="ghost" size="sm" className="self-end text-destructive" disabled={busy}
         onClick={() => { setError(""); setMode("delete"); }}>{t("delete")}</Button>
       <AlertDialog open={mode === "edit" || mode === "tracking" || mode === "send"} onOpenChange={(open) => { if (!open && !busy) setMode(null); }}>

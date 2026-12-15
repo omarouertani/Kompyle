@@ -50,7 +50,7 @@ export function PaneDivider({ pane, label, controls, orientation = "vertical", e
     Math.min(pane.max, Math.floor(available * fraction), Math.floor(available - (vertical ? 330 : 160))));
   useEffect(() => {
     const target = document.getElementById(controls);
-    const parent = divider.current?.parentElement;
+    const parent = divider.current?.closest<HTMLElement>("[data-docked]")?.closest<HTMLElement>("[data-desktop-workspace]") ?? divider.current?.parentElement;
     if (!target || !parent) return;
     const observer = new ResizeObserver(() => {
       const size = Math.round(vertical ? target.getBoundingClientRect().width : target.getBoundingClientRect().height);
@@ -69,7 +69,8 @@ export function PaneDivider({ pane, label, controls, orientation = "vertical", e
     return (vertical ? rect?.width : rect?.height) || pane.size;
   };
   const limit = (element: HTMLElement, size: number) => {
-    const rect = element.parentElement?.getBoundingClientRect();
+    const container = element.closest("[data-docked]")?.closest("[data-desktop-workspace]") ?? element.parentElement;
+    const rect = container?.getBoundingClientRect();
     const available = vertical ? rect?.width : rect?.height;
     return Math.max(pane.min, Math.min(size, maxFor(available ?? Infinity)));
   };

@@ -101,6 +101,8 @@ export function scopeFromCanvasSelection(ids: string[], cv: CVData): CVScope | n
 
 interface AssistantPanelProps extends Pick<ChatProps, "provider" | "apiKey" | "onEditCV" | "onEditLetter" | "onTranslate"> {
   chatKey: string;
+  prepareInterview: boolean;
+  onInterviewReady: () => void;
   storageKey: string;
   expanded: boolean;
   onExpand: () => void;
@@ -150,6 +152,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
   const coach = useTranslations("Coach");
   const [view, setView] = useState<"chat" | "document">(doc === "cv" ? "chat" : "document");
   const [lastDoc, setLastDoc] = useState(doc);
+  if (props.prepareInterview && view !== "chat") setView("chat");
   const [seenTurn, setSeenTurn] = useState(thread.at(-1)?.id);
   if (doc !== lastDoc || thread.at(-1)?.id !== seenTurn) {
     setLastDoc(doc);

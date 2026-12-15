@@ -1,5 +1,7 @@
 "use client";
 
+import { SidebarPanel, useSidebarHost } from "@/components/workspace/Sidebar";
+
 import React, { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
@@ -68,6 +70,7 @@ interface SettingsViewProps {
  * returns to the document as it was left (it stays mounted underneath).
  */
 export function SettingsView(props: SettingsViewProps) {
+  const sidebar = useSidebarHost("settings");
   const { onClose, backLabel, section, onSectionChange } = props;
   const t = useTranslations("Settings");
   const desktop = useDesktop();
@@ -83,7 +86,7 @@ export function SettingsView(props: SettingsViewProps) {
   return (
     <section
       aria-labelledby="settings-title"
-      className="absolute inset-0 z-40 flex min-h-0 justify-center bg-workspace p-3 sm:p-6"
+      className="absolute inset-0 z-40 flex min-h-0 bg-elevated"
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector('[role="alertdialog"]')) {
           e.preventDefault();
@@ -91,10 +94,7 @@ export function SettingsView(props: SettingsViewProps) {
         }
       }}
     >
-      {/* One centred composition: shared header, then navigation and detail
-          side by side. Same width for every category; long sections scroll
-          inside the detail pane. */}
-      <div className="@container flex min-h-0 w-full max-w-[1120px] flex-col overflow-hidden rounded-lg border border-divider bg-elevated">
+      <div className="@container flex min-h-0 w-full flex-col overflow-hidden">
         <header className="flex h-12 shrink-0 items-center gap-2 border-b border-divider bg-chrome px-2">
           <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground" onClick={onClose}>
             <ArrowLeft size={14} />
@@ -108,9 +108,10 @@ export function SettingsView(props: SettingsViewProps) {
         </header>
 
         <div className="flex min-h-0 flex-1">
+          <SidebarPanel host={sidebar} width={266} title={t("title")}>
           <nav
             aria-label={t("title")}
-            className="scrollbar-thin flex w-14 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-divider bg-panel p-2 @2xl:w-[232px]"
+            className="scrollbar-thin flex w-14 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-divider bg-chrome p-2 @2xl:w-[232px] lg:w-full lg:border-0"
           >
             {sections.map((s) => {
               const Icon = SECTION_ICONS[s];
@@ -124,21 +125,22 @@ export function SettingsView(props: SettingsViewProps) {
                   aria-current={selected ? "page" : undefined}
                   title={t(`nav_${s}`)}
                   className={cn(
-                    "flex h-8 items-center justify-center gap-2.5 rounded-md px-2.5 text-left text-sm transition-colors @2xl:justify-start",
+                    "flex h-8 items-center justify-center gap-2.5 rounded-md px-2.5 text-left text-sm transition-colors @2xl:justify-start lg:justify-start",
                     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
                     selected ? "bg-selected font-medium text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
                   )}
                 >
                   <Icon size={16} className={cn("shrink-0", selected && "text-primary")} />
-                  <span className="sr-only truncate @2xl:not-sr-only">{t(`nav_${s}`)}</span>
+                  <span className="sr-only truncate @2xl:not-sr-only lg:not-sr-only">{t(`nav_${s}`)}</span>
                 </button>
               );
             })}
           </nav>
+          </SidebarPanel>
 
           <div className="scrollbar-thin min-h-0 min-w-0 flex-1 overflow-y-auto">
-            <div className="max-w-[720px] px-5 py-6 @2xl:px-8">
-              <h3 className="text-base font-semibold text-foreground text-balance">{t(`nav_${current}`)}</h3>
+            <div key={current} className="mx-auto max-w-[900px] px-5 py-6 @2xl:px-8 @3xl:py-10">
+              <h3 className="text-xl font-semibold tracking-tight text-foreground text-balance">{t(`nav_${current}`)}</h3>
               <p className="mt-1 text-sm text-muted-foreground text-pretty">{t(`${current}_intro`)}</p>
               <div className="mt-5">
                 {current === "general" && <GeneralSection onSwitchLanguage={props.onSwitchLanguage} />}

@@ -36,6 +36,8 @@ Both run the same schema ([`scripts/init.sql`](../scripts/init.sql)) and the sam
 
 The Electron shell lives in [`desktop/`](../desktop/) (its own `package.json`). It starts the Next.js standalone server with Electron's Node runtime and opens a window on it.
 
+On Windows, the header renders the window controls using the app theme and cursor. The preload bridge exposes minimize, maximize/restore and close to the main window. Closing still uses the normal save and background reminder handlers. Linux keeps its native overlay and macOS keeps its traffic lights.
+
 ```bash
 npm run build && (cd desktop && npm install)
 npm run desktop:dev         # run the desktop app on the current build
@@ -55,6 +57,8 @@ npm run desktop:dist        # build + installer for the current OS in desktop/di
 Use npm for both the app and the desktop shell. Keep each package’s `package-lock.json` in sync with its dependencies.
 
 ## Workspace navigation
+
+`SidebarProvider` tracks the active view or overlay. At 64rem and above, `SidebarPanel` renders the active view’s controls in the header’s `SidebarSlot` through a React portal. The view owns its state and sets the sidebar width. Narrow windows render those controls inline.
 
 Home and the command palette share actions from the page and derive results from the existing profile metadata and application store. `src/lib/workspace.ts` holds the shared filters, agenda and document ordering. `useWorkspaceDocuments` tracks visits locally without persisting CV text. Keyboard commands use the same bindings as the Electron menu.
 
@@ -132,7 +136,7 @@ src/
 │  ├─ WhatsNewNotice.tsx   What's new summary card
 │  ├─ UpdateNotice.tsx     "Update available" badge of self-hosted instances
 │  ├─ DesktopUpdateBanner.tsx  Desktop update notice under the title bar
-│  ├─ Header.tsx           Title bar
+│  ├─ Header.tsx           Title bar and responsive navigation
 │  ├─ settings/            Settings view
 │  └─ ui/                  shadcn/ui primitives
 ├─ lib/                    Layout engine, AI providers and orchestration, CV import, CV language,
@@ -151,6 +155,7 @@ release.json               Versions, release notes and What's new highlights
 
 ## Architecture notes
 
+- **Workspace layout.** The header owns navigation. The application detail panel keeps the originating view mounted. On wide canvases the editor renders its toolbar in the document command row and its formatting controls inside the inspector via React portals. Smaller canvases retain inline tools. Selection and undo history stay with the canvas.
 - **One layout for canvas and PDF.** CV data and its layout are stored separately (JSON in PostgreSQL), so the same content fits any template. The PDF is rendered on the server with `@react-pdf/renderer` from the layout the canvas shows. Letters share one layout too ([`src/lib/letter-layout.ts`](../src/lib/letter-layout.ts)).
 - **AI routes** call providers through `callWithFallback` (timeouts, fallback to another model), validate with `extractAndValidate` (fills sections a model omitted), re-impose locked fields, and enforce experience years from dated roles ([`src/lib/experience-evidence.ts`](../src/lib/experience-evidence.ts)).
 - **ATS weights** live in one file ([`src/lib/ats/config.ts`](../src/lib/ats/config.ts)).

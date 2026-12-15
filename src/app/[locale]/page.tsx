@@ -10,6 +10,7 @@ import { Dashboard, type WorkspaceActions } from "@/components/workspace/Dashboa
 import { CommandPalette } from "@/components/workspace/CommandPalette";
 import { useWorkspaceDocuments } from "@/hooks/use-workspace-documents";
 import type { ApplicationFilter } from "@/lib/workspace";
+import { SidebarProvider } from "@/components/workspace/Sidebar";
 import Header, { type DocumentView } from "@/components/Header";
 import { PaneDivider, usePaneSize } from "@/components/ui/pane-divider";
 import {
@@ -18,6 +19,7 @@ import {
   Mail,
   RotateCcw,
   ShieldCheck,
+  BotMessageSquare,
   FileUp,
 } from "@/components/icons";
 import { ATSChecker } from "@/components/cv/ats/ATSChecker";
@@ -41,8 +43,8 @@ import { OnboardingTour, requestTour } from "@/components/OnboardingTour";
 import { ProfileLibrary } from "@/components/profiles/ProfileLibrary";
 import { SettingsView, type SettingsSection } from "@/components/settings/SettingsDialog";
 import { takeLaunchIntent } from "@/lib/launch-intent";
-import { getShortcutPlatform, OPEN_EXPORT_EVENT, useShortcuts } from "@/lib/shortcuts";
-import { shortcutKeys } from "@/lib/shortcut-bindings";
+import { getShortcutPlatform, OPEN_EXPORT_EVENT, useShortcutPlatform, useShortcuts } from "@/lib/shortcuts";
+import { shortcutAria, shortcutKeys } from "@/lib/shortcut-bindings";
 import { getDesktop } from "@/lib/desktop";
 import { DesktopUpdateBanner } from "@/components/DesktopUpdateBanner";
 import { desktopUpdates } from "@/hooks/use-desktop-update";
@@ -174,6 +176,7 @@ export default function AdaptPage() {
   const [commandsOpen, setCommandsOpen] = useState(false);
   const [createOnOpen, setCreateOnOpen] = useState(false);
   const [tourActive, setTourActive] = useState(false);
+  const [applicationView, setApplicationView] = useState<ApplicationView>("board");
   const [applicationList, setApplicationList] = useState<{ filter: ApplicationFilter; view?: ApplicationView; key: number }>({ filter: "all", key: 0 });
   const onHome = activeRightTab === "home";
   const documentView = !onHome && activeRightTab !== "applications";
@@ -194,10 +197,12 @@ export default function AdaptPage() {
   /** Fil de la conversation avec l'IA (demandes figées et réponses liées). */
   const [thread, setThread] = useState<ChatItem[]>([]);
   /** Assistant dock (trailing). Closed until the stored preference is read. */
+  const [prepareInterview, setPrepareInterview] = useState(false);
   const [assistantOpen, setAssistantOpenState] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const assistantWidth = usePaneSize("kompyle_assistant_width", 396, 300, 580);
   const assistantHeight = usePaneSize("kompyle_assistant_height", 380, 250, 540);
+  const platform = useShortcutPlatform();
   const assistantButtonRef = useRef<HTMLButtonElement>(null);
   const dockRef = useRef<HTMLElement>(null);
   const documentRef = useRef<HTMLElement>(null);
@@ -302,7 +307,8 @@ export default function AdaptPage() {
     const el = returnFocusRef.current;
     returnFocusRef.current = null;
     requestAnimationFrame(() => {
-      if (el && el.isConnected) el.focus();
+      if (el?.getClientRects().length) el.focus();
+      else documentRef.current?.focus();
     });
   };
 
@@ -586,7 +592,7 @@ export default function AdaptPage() {
     : auditId ? applicationCvRevision(profile.currentCV) : null;
   const documentRevisions = auditId && revision ? { [auditId]: revision } : {};
 
-  const openApplicationDocument = async (item: Application, target: "cv" | "letter" | "ats", run?: boolean) => {
+  const openApplicationDocument = async (item: Application, target: "cv" | "letter" | "ats" | "interview", run?: boolean) => {
     const slug = item.documentId ? await profile.openLinkedDocument(item.documentId) : profile.selectedProfile;
     if (slug === false) {
       toast.error(ta("document_missing"));
@@ -595,7 +601,11 @@ export default function AdaptPage() {
     setWorkingApplicationId(item.id);
     setJobByProfile((old) => ({ ...old, [slug]: item.posting }));
     setPostingKey((n) => n + 1);
-    goToRightTab(target);
+    goToRightTab(target === "interview" ? "cv" : target);
+    if (target === "interview") {
+      setPrepareInterview(true);
+      setAssistantOpen(true);
+    }
     if (run) setAtsRunKey((n) => n + 1);
     return true;
   };
@@ -782,6 +792,8 @@ export default function AdaptPage() {
       profile={profile.selectedProfile}
       versionId={currentCvVersionId}
       identity={aiIdentity}
+      prepareInterview={prepareInterview}
+      onInterviewReady={() => setPrepareInterview(false)}
       chatKey={chatKey}
       storageKey={profile.documentKey.startsWith("draft:") && !profile.isAdapted
         ? "sample:" + cvLanguage(profile.currentCV) : profile.documentKey}
@@ -911,11 +923,15 @@ export default function AdaptPage() {
   /** No document could be opened (library unreadable at startup). */
   const libraryBlocked = !profile.documentReady && !!profile.libraryError && !profile.initialLoading;
   const dockVisible = assistantOpen && !layerOpen && documentView;
+  const sidebarOwner = settingsOpen ? "settings" : libraryOpen ? "library" : importOpen ? "import" : activeRightTab;
 
   return (
     // A file dropped anywhere on the window opens the import (desktop-first).
+    <SidebarProvider owner={sidebarOwner}>
     <div data-desktop-workspace className="relative flex h-dvh flex-col overflow-hidden bg-chrome font-sans text-foreground" {...fileDropHandlers}>
       <Header
+        applicationView={applicationView}
+        onApplicationView={view => workspaceActions.applications("all", undefined, view)}
         onCommands={toggleCommands}
         alerts={<ApplicationAlerts items={applications.items} disabled={layerOpen || tourActive || commandsOpen || !!applicationDraft}
           onOpen={id => workspaceActions.applications("all", id)} />}
@@ -944,9 +960,6 @@ export default function AdaptPage() {
         view={activeRightTab}
         onViewChange={goToRightTab}
         viewCovered={layerOpen}
-        assistantOpen={dockVisible}
-        onToggleAssistant={handleAssistantCommand}
-        assistantButtonRef={assistantButtonRef}
         onOpenUpdates={() => openSettings("updates")}
       />
 
@@ -957,22 +970,23 @@ export default function AdaptPage() {
       {/* Guided tour: first launch, then the title bar's help button */}
       <OnboardingTour ready={!profile.initialLoading} prepare={prepareTour} />
 
-      <div className="@container/workspace relative isolate min-h-0 min-w-0 flex-1">
+      <div className="workspace-body @container/workspace relative isolate min-h-0 min-w-0 flex-1">
         <div className="editor-split flex h-full min-h-0 min-w-0"
           style={{ "--assistant-width": `${assistantWidth.size}px`, "--assistant-height": `${assistantHeight.size}px` } as React.CSSProperties}>
         {/* The document: inert while Import or Settings covers it (its scroll,
             selection and inputs are kept: nothing is unmounted). */}
         <main ref={documentRef} tabIndex={-1} className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-workspace focus-visible:outline-focus focus-visible:outline-offset-[-2px]" inert={layerOpen || (expanded && dockVisible) || undefined}>
-          <div id="workspace-panel-home" role="tabpanel" aria-labelledby="workspace-tab-home" className={onHome ? "min-h-0 flex-1 overflow-y-auto" : "hidden"}>
+          <div id="workspace-panel-home" role="region" aria-labelledby="workspace-tab-home" className={onHome ? "min-h-0 flex-1 overflow-y-auto" : "hidden"}>
             {onHome && <Dashboard documents={documents} store={applications} actions={workspaceActions} loading={profile.initialLoading}
               libraryError={libraryBlocked && profile.libraryError ? <LibraryLoadError error={profile.libraryError} onRetry={profile.retryLibrary} /> : null} />}
           </div>
           {documentView && libraryBlocked && profile.libraryError && <LibraryLoadError error={profile.libraryError} onRetry={profile.retryLibrary} />}
           {!libraryBlocked && activeRightTab === "cv" && profile.initialLoading && <LoadingSpinner type="cv" />}
-          <div id="workspace-panel-cv" role="tabpanel" aria-labelledby="workspace-tab-cv"
+          <div id="workspace-panel-cv" role="region" aria-labelledby="workspace-tab-cv"
             className={!libraryBlocked && activeRightTab === "cv" && !profile.initialLoading ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
           {!libraryBlocked && activeRightTab === "cv" && !profile.initialLoading && (
               <CVPreview
+                onReplaceAssistant={dockVisible ? () => setAssistantOpen(false) : undefined}
                 data={profile.currentCV}
                 onChange={(next, docKey) => void profile.updateCV(next, docKey)}
                 documentKey={profile.documentKey}
@@ -998,7 +1012,7 @@ export default function AdaptPage() {
           )}
           </div>
 
-          <div id="workspace-panel-letter" role="tabpanel" aria-labelledby="workspace-tab-letter"
+          <div id="workspace-panel-letter" role="region" aria-labelledby="workspace-tab-letter"
             className={!libraryBlocked && activeRightTab === "letter" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
           {!libraryBlocked && activeRightTab === "letter" && (
             <CoverLetterPreview
@@ -1013,7 +1027,7 @@ export default function AdaptPage() {
           )}
           </div>
 
-          <div id="workspace-panel-ats" role="tabpanel" aria-labelledby="workspace-tab-ats" className={activeRightTab === "ats" && !libraryBlocked ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+          <div id="workspace-panel-ats" role="region" aria-labelledby="workspace-tab-ats" className={activeRightTab === "ats" && !libraryBlocked ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
             <ATSChecker
               active={activeRightTab === "ats"}
               cvData={profile.currentCV}
@@ -1035,8 +1049,8 @@ export default function AdaptPage() {
               onOpenKeys={() => openSettings("ai")}
             />
           </div>
-          <div id="workspace-panel-applications" role="tabpanel" aria-labelledby="workspace-tab-applications" className={activeRightTab === "applications" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-            <ApplicationsView key={applicationList.key} initialFilter={applicationList.filter} initialView={applicationList.view}
+          <div id="workspace-panel-applications" role="region" aria-labelledby="workspace-tab-applications" className={activeRightTab === "applications" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+            <ApplicationsView onViewChange={setApplicationView} key={applicationList.key} initialFilter={applicationList.filter} initialView={applicationList.view}
               active={activeRightTab === "applications"}
               store={applications}
               selectedId={selectedApplicationId}
@@ -1078,6 +1092,22 @@ export default function AdaptPage() {
         </aside>
         </div>
 
+        <button
+          ref={assistantButtonRef}
+          type="button"
+          hidden={dockVisible || layerOpen || tourActive || commandsOpen || !!applicationDraft}
+          className="assistant-bubble absolute right-4 bottom-4 z-20 size-12 rounded-full bg-primary text-primary-foreground shadow-md ring-1 ring-black/10 hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-transform motion-safe:active:scale-95"
+          onClick={handleAssistantCommand}
+          aria-label={tw("assistant")}
+          aria-expanded={dockVisible}
+          aria-controls="assistant-dock"
+          aria-keyshortcuts={shortcutAria("togglePanel", platform)}
+          data-tour="assistant-toggle"
+          title={`${tw("assistant_show")} (${shortcutKeys("togglePanel", platform).join("+")})`}
+        >
+          <BotMessageSquare size={24} strokeWidth={1.8} />
+        </button>
+
         {/* Import: a temporary workspace view (stays mounted under Settings so
             the draft survives a detour to add an API key). */}
         {importOpen && (
@@ -1106,7 +1136,7 @@ export default function AdaptPage() {
                 }}
               />
             ) : <CVImportView
-              backLabel={onHome ? th("back") : tw("back_to_document")}
+              backLabel={onHome ? th("back") : activeRightTab === "applications" ? ta("back_to_list") : tw("back_to_document")}
               onClose={closeImport}
               initialFile={importFile}
               ai={{ provider: aiConfig.provider, model: aiConfig.model, apiKey: apiKeys.keys[aiConfig.provider] }}
@@ -1152,5 +1182,6 @@ export default function AdaptPage() {
         )}
       </div>
     </div>
+    </SidebarProvider>
   );
 }

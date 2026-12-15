@@ -243,17 +243,17 @@ function openExternal(url) {
 
 // ── Window chrome ────────────────────────────────────────────────────────────
 // Desktop-first: the native title bar is hidden and the app's own header IS the
-// title bar (draggable, see .app-titlebar in src/app/globals.css). Windows draws
-// its buttons (min, max, close) over the header's right side, in the app's
-// colors, which follow the app theme (light / dark) through preload.cjs.
+// title bar (draggable, see .app-titlebar in src/app/globals.css). Windows
+// uses in-page buttons so the cursor and translucent background stay continuous.
 
 const TITLEBAR_HEIGHT = 40; // = the title bar height (h-10) in src/components/Header.tsx
 // Window chrome colors = --chrome / --foreground in src/app/globals.css.
 const THEMES = {
-  light: { color: "#f6f2ec", symbolColor: "#2b2622" },
+  light: { color: "#f7f7f5", symbolColor: "#20201f" },
   dark: { color: "#262320", symbolColor: "#ece5dc" },
 };
 const IS_MAC = process.platform === "darwin";
+const IS_WINDOWS = process.platform === "win32";
 const SUPPORTS_MICA = process.platform === "win32" && Number(process.getSystemVersion().split(".")[2]) >= 22621;
 const SPLASH_MIN_MS = 1900; // the logo sequence plays in full
 
@@ -318,11 +318,10 @@ function createMainWindow() {
     backgroundColor: theme.color,
     titleBarStyle: "hidden",
     autoHideMenuBar: !IS_MAC,
-    // Windows / Linux: native caption buttons drawn over the app's title bar.
-    // macOS: traffic lights, vertically centred in the 40 px title bar.
+    // Keep the native traffic lights on macOS and caption overlay on Linux.
     ...(IS_MAC
       ? { trafficLightPosition: { x: 14, y: 13 } }
-      : { titleBarOverlay: { ...theme, height: TITLEBAR_HEIGHT } }),
+      : IS_WINDOWS ? {} : { titleBarOverlay: { ...theme, height: TITLEBAR_HEIGHT } }),
     webPreferences: {
       contextIsolation: true,
       sandbox: true,
@@ -331,6 +330,11 @@ function createMainWindow() {
     },
   });
   win.on("page-title-updated", (event) => event.preventDefault());
+  if (IS_WINDOWS) {
+    for (const name of ["maximize", "unmaximize", "enter-full-screen", "leave-full-screen"]) {
+      win.on(name, () => sendCaptionState(win));
+    }
+  }
   if (saved?.maximized) win.once("show", () => win.maximize());
   // Closing with edits that are not saved yet: the page is asked to save them
   // first. The window closes only once the save is CONFIRMED, or when the user
@@ -536,9 +540,30 @@ function syncWindowAppearance(win) {
   if (IS_MAC) win.setVibrancy(material ? "titlebar" : null);
   if (SUPPORTS_MICA) win.setBackgroundMaterial(material ? "mica" : "none");
   win.setBackgroundColor(material ? "#00000000" : theme.color);
-  if (!IS_MAC) win.setTitleBarOverlay({ ...theme, color: material ? `${theme.color}d9` : theme.color, height: TITLEBAR_HEIGHT });
+  if (!IS_MAC && !IS_WINDOWS) win.setTitleBarOverlay({ ...theme, color: material ? `${theme.color}d9` : theme.color, height: TITLEBAR_HEIGHT });
   return !!material;
 }
+
+function sendCaptionState(win) {
+  if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+    win.webContents.send("kompyle:caption-state", win.isMaximized() || win.isFullScreen());
+  }
+}
+
+ipcMain.on("kompyle:caption", (event, action) => {
+  if (!IS_WINDOWS || !fromAppPage(event) || event.senderFrame !== mainWindow.webContents.mainFrame) return;
+  const win = mainWindow;
+  switch (action) {
+    case "state": sendCaptionState(win); break;
+    case "minimize": win.minimize(); break;
+    case "toggle":
+      if (win.isFullScreen()) win.setFullScreen(false);
+      else if (win.isMaximized()) win.unmaximize();
+      else win.maximize();
+      break;
+    case "close": win.close(); break;
+  }
+});
 
 ipcMain.handle("kompyle:materials", (event, enabled) => {
   if (!fromAppPage(event)) return false;

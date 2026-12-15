@@ -3,10 +3,10 @@
 Scripts that regenerate the ~1.5 minute demo video of Kompyle (16:9, 1:1 and
 9:16) and screenshots, so both can be refreshed after the UI changes.
 
-The images in `docs/screenshots/` show the English workspace at 1440×900.
-The editor feature captures cover v0.8.0, and the application tracking captures
-cover v0.9.0. The screenshot script uses the built-in Jane Doe CV and fictional
-applications. ATS runs locally without an API key.
+The images in `docs/screenshots/` show the English workspace at 1440×900,
+with close-ups of the export menu and preview. The README switches between
+light and dark editor screenshots. The script uses the built-in Jane Doe CV
+and fictional applications. ATS runs locally without an API key.
 
 Everything runs against an **isolated Kompyle instance** with its own empty
 database (only the fictional *Jane Doe* sample), never against your real
@@ -42,13 +42,13 @@ Rebuild the image first (`docker compose up -d --build` at the repo root) if the
 app changed.
 
 For screenshots, use a disposable database. The script saves revisions,
-applications and a fictional sent file. `EDITOR_BASE_URL` optionally points to
-a separate isolated instance built from v0.8.0 for the three editor captures.
+applications and a fictional sent file. It downloads a backup and opens the
+restore preview without applying it. Run the full script once per fresh database.
 Use `SCREENSHOT_BROWSER=msedge` to capture with an installed Edge browser, or
 omit it to use Playwright Chromium.
 
 ```bash
-BASE_URL=http://localhost:3100 EDITOR_BASE_URL=http://localhost:3108 npm run screenshots
+BASE_URL=http://localhost:3100 npm run screenshots
 ```
 
 `node scripts/render.cjs 16x9 --preview` renders one format at

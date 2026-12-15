@@ -34,7 +34,7 @@ export function ApplicationBoard({ items, ...actions }: Actions & { items: Appli
         if (dragging && stage && stage !== dragging.stage) actions.move(dragging, stage);
         setDragging(null);
       }}>
-      <div id="tracking-board" className="flex min-h-0 flex-1 gap-3 overflow-x-auto bg-workspace p-3" aria-label={t("board")}>
+      <div id="tracking-board" className="flex min-h-0 flex-1 gap-3 overflow-x-auto bg-chrome px-3 pb-3" aria-label={t("board")}>
         {stages.map(stage => <Lane key={stage} stage={stage} items={items.filter(item => item.stage === stage)} {...actions} />)}
       </div>
       <DragOverlay dropAnimation={null}>
@@ -53,7 +53,7 @@ function Lane({ items, stage, ...actions }: Actions & { items: Application[]; st
   const label = t(`stage_${stage}`);
   return (
     <section ref={setNodeRef} aria-label={label} className={cn(
-      "flex w-[clamp(232px,calc(20%_-_10px),320px)] shrink-0 flex-col rounded-xl border border-divider bg-panel/65 transition-colors",
+      "flex w-[clamp(232px,calc(20%_-_10px),320px)] shrink-0 flex-col transition-colors",
       isOver && "border-primary bg-selected ring-1 ring-primary")}>
       <header className="flex items-center gap-2 px-3 py-2">
         <span className={cn("size-2 rounded-full", stageColor[stage])} />
@@ -64,7 +64,7 @@ function Lane({ items, stage, ...actions }: Actions & { items: Application[]; st
       </header>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-2 pb-3">
         {items.map(item => <Card key={item.id} item={item} {...actions} />)}
-        {!items.length && <div className="rounded-lg border border-dashed border-divider p-5 text-center text-xs text-muted-foreground">{tr("drop")}</div>}
+        {!items.length && <div className={cn("border-t border-divider p-4 text-center text-xs text-muted-foreground", !isOver && "hidden")}>{tr("drop")}</div>}
       </div>
     </section>
   );
@@ -77,29 +77,26 @@ function Card({ item, busy, today, move, open }: Actions & { item: Application }
   const { listeners, setNodeRef, isDragging } = useDraggable({ id: item.id, disabled: busy });
   const day = (value: string) => new Date(value.slice(0, 10) + "T12:00:00").toLocaleDateString(locale, { month: "short", day: "numeric" });
   const active = !isClosedApplication(item.stage);
-  const initials = item.company.split(/\s+/).filter(word => /[\p{L}\p{N}]/u.test(word)).slice(0, 2).map(word => Array.from(word)[0]).join("").toLocaleUpperCase(locale);
-  const tones = ["bg-primary/10 text-primary", "bg-success/10 text-success", "bg-chart-2/15 text-foreground", "bg-warning/15 text-foreground"];
-  const tone = tones[Array.from(item.company).reduce((sum, c) => sum + c.charCodeAt(0), 0) % tones.length];
+  const home = useTranslations("Home");
   return (
-    <article id={"application-card-" + item.id} ref={setNodeRef} className={cn("rounded-xl border border-divider bg-elevated shadow-sm transition-colors hover:border-primary/55", isDragging && "opacity-35")}>
+    <article id={"application-card-" + item.id} ref={setNodeRef} className={cn("group relative rounded-md border border-divider bg-elevated pb-3 transition-colors hover:border-primary/55", isDragging && "opacity-35")}>
       <div className="flex items-start gap-1 pl-3 pr-1 pt-3">
         <button type="button" onClick={() => open(item.id)} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left hover:text-primary focus-visible:outline-focus">
-          <span aria-hidden className={cn("grid size-9 shrink-0 place-items-center rounded-xl text-xs font-bold tracking-tight", tone)}>{initials}</span>
           <span className="min-w-0">
             <span className="block truncate text-xs text-muted-foreground">{item.company}</span>
             <span className="mt-0.5 line-clamp-2 break-words text-sm font-semibold leading-snug">{item.title}</span>
           </span>
         </button>
-        <span {...listeners} title={tr("drag")} className="flex h-9 w-7 touch-none cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-muted active:cursor-grabbing"><GripVertical size={16} /></span>
+        <span {...listeners} title={tr("drag")} className="flex h-9 w-7 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 touch-none cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-muted active:cursor-grabbing"><GripVertical size={16} /></span>
       </div>
       {active && (item.followUp || item.interview) && <div className="mt-3 flex flex-wrap gap-1 px-3 text-[11px]">
-        {item.followUp && <span title={t("followUp")} className={cn("inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-1", item.followUp <= today && "bg-primary/10 text-primary")}><Clock3 size={12} />{day(item.followUp)}</span>}
-        {item.interview && <span title={t("interview")} className="inline-flex items-center gap-1 rounded-md bg-chart-2/10 px-1.5 py-1"><CalendarDays size={12} />{day(item.interview)} · {item.interview.slice(11, 16)}</span>}
+        {item.followUp && <span title={t("followUp")} className={cn("inline-flex items-center gap-1 text-muted-foreground", item.followUp <= today && "bg-primary/10 text-primary")}><Clock3 size={12} />{day(item.followUp)}</span>}
+        {item.interview && <span title={t("interview")} className="inline-flex items-center gap-1 text-muted-foreground"><CalendarDays size={12} />{day(item.interview)} · {item.interview.slice(11, 16)}</span>}
       </div>}
-      <div className="mx-2 mt-3 flex items-center justify-between border-t border-divider py-1">
+      <div className="mx-2 mt-2 flex items-center justify-between">
         <Select value={item.stage} disabled={busy} onValueChange={stage => { if (stage && stage !== item.stage) move(item, stage); }}>
-          <SelectTrigger size="xs" aria-label={tr("move", { title: item.title, company: item.company })}>
-            <SelectValue><span className={cn("size-1.5 rounded-full", stageColor[item.stage])} />{t(`stage_${item.stage}`)}</SelectValue>
+          <SelectTrigger className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 data-[popup-open]:opacity-100" size="xs" aria-label={tr("move", { title: item.title, company: item.company })}>
+            <SelectValue>{home("move")}</SelectValue>
           </SelectTrigger>
           <SelectContent><SelectGroup>
             {APPLICATION_STAGES.map(stage => <SelectItem key={stage} value={stage}>

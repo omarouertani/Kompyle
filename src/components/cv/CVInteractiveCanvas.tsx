@@ -1,5 +1,10 @@
 "use client";
 
+import { SidebarPanel, useSidebarHost } from "@/components/workspace/Sidebar";
+
+import { Button } from "@/components/ui/button";
+import { SelectionFields } from "./canvas/SelectionFields";
+import { createPortal } from "react-dom";
 import React, { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { useTranslations } from "next-intl";
 import type { CVData, FreeElement, FreeElementKind } from "@/types/cv";
@@ -62,6 +67,8 @@ import { CanvasBlock } from "./canvas/CanvasBlock";
 import { FreeElementStyleBar } from "./canvas/FreeElementStyleBar";
 
 interface CVInteractiveCanvasProps {
+  commandHost?: HTMLElement | null;
+  onReplaceAssistant?: () => void;
   data: CVData;
   /** Reçoit la clé du document visé (refus côté parent si ce n'est plus lui). */
   onChange: (newData: CVData, docKey?: string) => void;
@@ -73,7 +80,7 @@ interface CVInteractiveCanvasProps {
   documentKey?: string;
 }
 
-export default function CVInteractiveCanvas({ data, onChange: onChangeProp, template, onOverflowChange, documentKey }: CVInteractiveCanvasProps) {
+export default function CVInteractiveCanvas({ onReplaceAssistant, commandHost, data, onChange: onChangeProp, template, onOverflowChange, documentKey }: CVInteractiveCanvasProps) {
   const t = useTranslations("Canvas");
 
   // ── Undo / Redo ───────────────────────────────────────────────────────────
@@ -337,11 +344,26 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
   // ── Calques (ordre de superposition, masquer, verrouiller) ─────────────────
   const headerBlockIds = useMemo(() => getHeaderBlockIds(data, template), [data, template]);
   const layers = useLayers({ data, layout, headerBlockIds, defaultPositions, onChange, homePageOf });
+  const home = useTranslations("Home");
+  const [formatHost, setFormatHost] = useState<HTMLDivElement | null>(null);
+  const sidebar = useSidebarHost("cv");
   const [layersOpen, setLayersOpen] = useState(false);
-  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [inspectorPreference, setInspectorOpen] = useState<boolean>();
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const root = canvasContainerRef.current;
+    if (!root) return;
+    const observer = new ResizeObserver(([entry]) => setWide(entry.contentRect.width >= 1080));
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, []);
+  const inspectorOpen = !onReplaceAssistant && (inspectorPreference ?? wide);
+  const [focusedBlock, setFocusedBlock] = useState<string>();
+  const selected = selectedIds.length === 1 ? selectedIds[0] : selectedIds.length ? undefined : focusedBlock;
   const toggleInspector = (open: boolean) => {
+    if (open) onReplaceAssistant?.();
     setInspectorOpen(open);
-    requestAnimationFrame(() => canvasContainerRef.current?.querySelector<HTMLElement>(open ? "#canvas-theme-inspector h2" : "[data-toggle-inspector]")?.focus());
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(open ? "#canvas-theme-inspector h2" : "[data-toggle-inspector]")?.focus());
   };
 
   // ── Panneau « Sections » : ordre des sections sur la page, par colonne ──────
@@ -581,14 +603,7 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
     if (container) startMarquee(e, container);
   };
 
-  return (
-    <PageDimsContext.Provider value={pageDims}>
-    <CanvasFormatProvider>
-    <div
-      ref={canvasContainerRef}
-      className="relative flex-1 flex flex-col bg-muted/60 select-none overflow-hidden w-full"
-      onMouseDown={handleBackgroundMouseDown}
-    >
+  const toolbar = (
       <CanvasToolbar
         pageCount={layout.pages.length}
         canUndo={canUndo}
@@ -603,7 +618,8 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
         onRealign={realign}
         onReflow={realignPreservingAfterRender}
         selectedIds={selectedIds}
-        textTools={selectedIds.length === 0 || selectedIds.some((id) => !isFreeElementId(id) || layout.freeElements?.find((f) => f.id === id)?.kind === "text")}
+        formatHost={inspectorOpen ? formatHost : null}
+        textTools={selectedIds.length === 0 || canFormatSelection}
         onBlockCommand={(cmd, val) => runBlockCommand(cmd, val)}
         onBlockStyles={(styles) => applyStyles(selectedIds, styles)}
         onBlockAlign={setBlocksTextAlign}
@@ -615,27 +631,25 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
         onDataChange={onChange}
         blockPage={homePageOf}
       />
+  );
 
-      {layersOpen && (
-        <LayersPanel
-          hasSidebar={hasSidebarColumn}
-          sidebar={layerColumns.sidebar}
-          main={layerColumns.main}
-          free={[...layers.stackOf(activePageIndex)].reverse().filter(isFreeElementId).map((id) => ({ id, label: blockLabel(id) }))}
-          selectedIds={selectedIds}
-          isHidden={(id) => blocksOfLayer(id).every((b) => layers.isFlagged(b, "hidden"))}
-          isLocked={(id) => blocksOfLayer(id).every((b) => layers.isFlagged(b, "locked"))}
-          onSelect={(id) => setSelectedIds(blocksOfLayer(id))}
-          onMoveSection={moveSection}
-          onMoveFree={(id, overId) => {
-            const stack = layers.stackOf(activePageIndex);
-            layers.moveTo(activePageIndex, id, stack.indexOf(overId));
-          }}
-          onToggleHidden={(id) => layers.toggleFlag(blocksOfLayer(id), "hidden")}
-          onToggleLocked={(id) => layers.toggleFlag(blocksOfLayer(id), "locked")}
-          onClose={() => setLayersOpen(false)}
-        />
-      )}
+  return (
+    <PageDimsContext.Provider value={pageDims}>
+    <CanvasFormatProvider>
+    <div
+      ref={canvasContainerRef}
+      className="relative flex-1 flex flex-col bg-muted/60 select-none overflow-hidden w-full"
+      onFocusCapture={event => {
+        const block = event.target.closest<HTMLElement>("[data-block-id]");
+        if (block) setFocusedBlock(block.dataset.blockId);
+      }}
+      onMouseDownCapture={event => {
+        const target = event.target as HTMLElement;
+        if (!target.closest("[data-canvas-toolbar]")) setFocusedBlock(target.closest<HTMLElement>("[data-block-id]")?.dataset.blockId);
+      }}
+      onMouseDown={handleBackgroundMouseDown}
+    >
+      {wide && inspectorOpen && commandHost ? createPortal(toolbar, commandHost) : toolbar}
 
       {isOverflowing && (
         <OverflowBanner
@@ -658,15 +672,34 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
         onScaleText={scaleSelectedText}
       />
 
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
+      {layersOpen && (
+        <SidebarPanel host={sidebar} width={266} title={home("structure")}>
+        <LayersPanel docked={!!sidebar || wide}
+          hasSidebar={hasSidebarColumn}
+          sidebar={layerColumns.sidebar}
+          main={layerColumns.main}
+          free={[...layers.stackOf(activePageIndex)].reverse().filter(isFreeElementId).map((id) => ({ id, label: blockLabel(id) }))}
+          selectedIds={selectedIds}
+          isHidden={(id) => blocksOfLayer(id).every((b) => layers.isFlagged(b, "hidden"))}
+          isLocked={(id) => blocksOfLayer(id).every((b) => layers.isFlagged(b, "locked"))}
+          onSelect={(id) => setSelectedIds(blocksOfLayer(id))}
+          onMoveSection={moveSection}
+          onMoveFree={(id, overId) => {
+            const stack = layers.stackOf(activePageIndex);
+            layers.moveTo(activePageIndex, id, stack.indexOf(overId));
+          }}
+          onToggleHidden={(id) => layers.toggleFlag(blocksOfLayer(id), "hidden")}
+          onToggleLocked={(id) => layers.toggleFlag(blocksOfLayer(id), "locked")}
+          onClose={() => setLayersOpen(false)}
+        />
+        </SidebarPanel>
+      )}
       <div
         ref={scrollContainerRef}
         data-gesture={resizeCursor || isDragging || marqueeRect || isSpaceHeld || isPanningActive ? true : undefined}
-        className="flex-1 overflow-auto px-4 py-6 sm:px-8 sm:py-8 flex flex-col gap-8 min-h-0 w-full scrollbar-thin bg-workspace"
+        className="min-w-0 flex-1 overflow-auto px-4 py-6 sm:px-8 sm:py-8 flex flex-col gap-8 min-h-0 w-full scrollbar-thin bg-workspace"
         style={{
-          // Squared background, always on (no setting).
-          backgroundImage: `linear-gradient(${selectionTint(10)} 1px, transparent 1px), linear-gradient(90deg, ${selectionTint(10)} 1px, transparent 1px)`,
-          backgroundSize: "24px 24px",
           cursor: resizeCursor ?? (isDragging ? "var(--cursor-move, move)"
             : isPanningActive ? "var(--cursor-grabbing, grabbing)"
             : isSpaceHeld ? "var(--cursor-grab, grab)"
@@ -704,8 +737,28 @@ export default function CVInteractiveCanvas({ data, onChange: onChangeProp, temp
         ))}
       </div>
 
-      {inspectorOpen && <ThemePanel onRealign={realign} theme={theme} onThemeChange={updateTheme} data={data} onDataChange={onChange}
-        onClose={() => toggleInspector(false)} />}
+      {inspectorOpen && <ThemePanel key={selected === "photo" ? "photo" : "document"} photoSelected={selected === "photo"}
+        selection={selected ? blockLabel(selected) : selectedIds.length ? home("format") : undefined}
+        onRealign={realign} theme={theme} onThemeChange={updateTheme} data={data} onDataChange={onChange}
+        onClose={() => toggleInspector(false)}>
+        <div ref={setFormatHost} className="empty:hidden" />
+        {selected && <SelectionFields key={selected} id={selected} data={data} onChange={onChange} />}
+        {selected && !isFreeElementId(selected) && selected !== "photo" &&
+          <div className="flex flex-wrap gap-1">
+            {([-1, 1] as const).map(dir => canMoveItem(selected, dir) && (
+              <Button key={dir} size="xs" variant="outline" onClick={() => {
+                moveItem(selected, dir);
+                setSelectedIds([selected.replace(/_(\d+)$/, (_, n) => "_" + (Number(n) + dir))]);
+              }}>{home(dir === -1 ? "up" : "down")}</Button>
+            ))}
+            {selected.startsWith("title_") && <Button variant="ghost" size="xs" onClick={() => {
+              hideSectionOf(selected);
+              setFocusedBlock(undefined);
+              clearSelection();
+            }}>{home("hideSection")}</Button>}
+            <Button variant="ghost" size="xs" onClick={() => setLayersOpen(true)}>{home("structure")}</Button>
+          </div>}
+      </ThemePanel>}
       </div>
       <CanvasStatusBar page={activePageIndex} pageCount={layout.pages.length} zoom={zoom} onZoom={setZoom} onFit={fitToScreen}
         onPage={(index) => {
