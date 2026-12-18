@@ -27,7 +27,7 @@ function templateLook(theme: CVTheme, role: CVTextStyleRole) {
 
 const segment = (active: boolean) =>
   cn(
-    "h-6 flex-1 rounded-md px-1.5 text-[10px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+    "h-6 flex-1 rounded-md px-1.5 text-xs font-semibold transition-colors",
     active ? "bg-selected text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
   );
 
@@ -66,7 +66,7 @@ export function TextStylesSection({ theme, onThemeChange, data, onDataChange }: 
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-[10px] leading-snug text-muted-foreground">{t("styles_hint")}</p>
+      <p className="text-xs leading-snug text-muted-foreground">{t("styles_hint")}</p>
 
       <div role="group" aria-label={t("style_role_label")} className="grid grid-cols-2 gap-1">
         {TEXT_STYLE_ROLES.map((r) => (
@@ -76,7 +76,7 @@ export function TextStylesSection({ theme, onThemeChange, data, onDataChange }: 
             aria-pressed={role === r}
             onClick={() => setRole(r)}
             className={cn(
-              "relative h-7 rounded-md border px-2 text-left text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "relative h-7 rounded-md border px-2 text-left text-xs font-medium transition-colors",
               role === r ? "border-primary/50 bg-primary/10 text-foreground" : "border-border/70 text-muted-foreground hover:text-foreground",
             )}
           >
@@ -90,7 +90,7 @@ export function TextStylesSection({ theme, onThemeChange, data, onDataChange }: 
 
       {/* Weight */}
       <div className="flex flex-col gap-1">
-        <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t("style_weight")}</span>
+        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("style_weight")}</span>
         <div role="group" aria-label={t("style_weight")} className="flex gap-0.5 rounded-lg border border-border/70 p-0.5">
           {weights.map((w) => (
             <button key={w.label} type="button" aria-pressed={style.weight === w.id} onClick={() => update({ weight: w.id })} className={segment(style.weight === w.id)}>
@@ -113,12 +113,12 @@ export function TextStylesSection({ theme, onThemeChange, data, onDataChange }: 
       {/* Size + colour */}
       <div className="flex items-end gap-3">
         <div className="flex flex-col gap-1">
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t("style_size")}</span>
+          <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("style_size")}</span>
           <div className="flex items-center gap-0.5 rounded-lg border border-border/70 p-0.5">
             <button type="button" aria-label={t("style_size_smaller")} title={t("style_size_smaller")} onClick={() => update({ size: Math.max(6, size - 0.5) })} className="flex size-6 items-center justify-center rounded hover:bg-muted">
               <Minus size={11} />
             </button>
-            <span aria-live="polite" className={cn("min-w-11 text-center text-[11px] font-semibold tabular-nums", style.size === undefined && "text-muted-foreground")}>
+            <span aria-live="polite" className={cn("min-w-11 text-center text-xs font-semibold tabular-nums", style.size === undefined && "text-muted-foreground")}>
               {size} pt
             </span>
             <button type="button" aria-label={t("style_size_larger")} title={t("style_size_larger")} onClick={() => update({ size: Math.min(30, size + 0.5) })} className="flex size-6 items-center justify-center rounded hover:bg-muted">
@@ -142,7 +142,7 @@ export function TextStylesSection({ theme, onThemeChange, data, onDataChange }: 
           type="button"
           disabled={!textStyleOf(theme, role)}
           onClick={() => update(null)}
-          className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border/70 px-2 text-[11px] font-medium hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border/70 px-2 text-xs font-medium hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
         >
           <RotateCcw size={11} />
           {t("style_reset")}
@@ -155,7 +155,7 @@ export function TextStylesSection({ theme, onThemeChange, data, onDataChange }: 
               onDataChange(clearInlineFormatting(data, role));
               onThemeChange({}, { reflow: true });
             }}
-            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border/70 px-2 text-[11px] font-medium hover:bg-muted"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border/70 px-2 text-xs font-medium hover:bg-muted"
           >
             <RemoveFormatting size={11} />
             {t("style_clear_inline")}

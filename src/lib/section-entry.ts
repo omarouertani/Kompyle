@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from "uuid";
 import type { CVData, CVLang, LayoutPage } from "@/types/cv";
-import { ALL_SECTION_IDS } from "@/lib/cv-layout";
+import { ALL_SECTION_IDS, dedupePages, defaultLayout, emptyLayoutPage } from "@/lib/cv-layout";
 import { cvDocText, cvLanguage } from "@/lib/cv-i18n";
 
 /** CEFR levels offered when adding a language (labels: CVDocument.language_levels). */
@@ -20,7 +20,25 @@ export const LIST_SECTIONS = {
   skills: "skills",
 } as const;
 export type ListSection = keyof typeof LIST_SECTIONS;
-export const isListSection = (id: string): id is ListSection => id in LIST_SECTIONS;
+export const isListSection = (id: string): id is ListSection => Object.hasOwn(LIST_SECTIONS, id);
+export const ADD_ENTRY_LABEL = {
+  experience: "add_experience", projects: "add_project", education: "add_education", skills: "add_skill",
+} as const satisfies Record<ListSection, string>;
+
+const SIDEBAR_SECTIONS = new Set(["contact", "skills", "languages", "education", "certifications", "interests"]);
+
+/** A hidden section should appear where the Sections panel would restore it. */
+export function revealSection(data: CVData, id: string): CVData {
+  const layout = data.layout ?? defaultLayout();
+  const pages = layout.pages.length ? layout.pages : [emptyLayoutPage()];
+  if (pages.some(page => page.main.includes(id) || page.sidebar.includes(id))) return data;
+  const sidebar = SIDEBAR_SECTIONS.has(id) && pages.some(page => page.sidebar.length);
+  return { ...data, layout: { ...layout, pages: dedupePages(insertSectionInOrder(pages, id, sidebar)) } };
+}
+
+export function addListEntry(data: CVData, id: ListSection) {
+  return revealSection(withFirstEntry(data, id), id);
+}
 
 /** Blank item of a list section: empty fields show hints on the canvas and stay out of the PDF. */
 export function blankSectionItem(data: CVData, section: ListSection) {

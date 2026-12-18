@@ -348,7 +348,7 @@ export default function CVInteractiveCanvas({ onReplaceAssistant, commandHost, d
   const [formatHost, setFormatHost] = useState<HTMLDivElement | null>(null);
   const sidebar = useSidebarHost("cv");
   const [layersOpen, setLayersOpen] = useState(false);
-  const [inspectorPreference, setInspectorOpen] = useState<boolean>();
+  const [inspectorPreference, setInspectorOpen] = useState(false);
   const [wide, setWide] = useState(false);
   useEffect(() => {
     const root = canvasContainerRef.current;
@@ -357,7 +357,20 @@ export default function CVInteractiveCanvas({ onReplaceAssistant, commandHost, d
     observer.observe(root);
     return () => observer.disconnect();
   }, []);
-  const inspectorOpen = !onReplaceAssistant && (inspectorPreference ?? wide);
+  const inspectorOpen = !onReplaceAssistant && inspectorPreference;
+  const paneVisible = !!onReplaceAssistant || inspectorOpen;
+  useEffect(() => {
+    if (!paneVisible) return;
+    const narrow = window.matchMedia("(width < 80rem)");
+    // The page wrapper already scales to its available width at zoom 1.
+    const fit = () => { if (narrow.matches) setZoom(1); };
+    const frame = requestAnimationFrame(fit);
+    narrow.addEventListener("change", fit);
+    return () => {
+      cancelAnimationFrame(frame);
+      narrow.removeEventListener("change", fit);
+    };
+  }, [paneVisible, setZoom]);
   const [focusedBlock, setFocusedBlock] = useState<string>();
   const selected = selectedIds.length === 1 ? selectedIds[0] : selectedIds.length ? undefined : focusedBlock;
   const toggleInspector = (open: boolean) => {
@@ -651,14 +664,6 @@ export default function CVInteractiveCanvas({ onReplaceAssistant, commandHost, d
     >
       {wide && inspectorOpen && commandHost ? createPortal(toolbar, commandHost) : toolbar}
 
-      {isOverflowing && (
-        <OverflowBanner
-          canTighten={canTighten}
-          onTighten={tightenSpacing}
-          onAddPage={paginate}
-        />
-      )}
-
       <MultiSelectToolbar
         count={isDragging || isResizing ? 0 : selectedIds.length}
         hasGroup={!!selectionHasGroup}
@@ -697,6 +702,7 @@ export default function CVInteractiveCanvas({ onReplaceAssistant, commandHost, d
       )}
       <div
         ref={scrollContainerRef}
+        data-canvas-scroll
         data-gesture={resizeCursor || isDragging || marqueeRect || isSpaceHeld || isPanningActive ? true : undefined}
         className="min-w-0 flex-1 overflow-auto px-4 py-6 sm:px-8 sm:py-8 flex flex-col gap-8 min-h-0 w-full scrollbar-thin bg-workspace"
         style={{
@@ -760,6 +766,13 @@ export default function CVInteractiveCanvas({ onReplaceAssistant, commandHost, d
           </div>}
       </ThemePanel>}
       </div>
+      {isOverflowing && (
+        <OverflowBanner
+          canTighten={canTighten}
+          onTighten={tightenSpacing}
+          onAddPage={paginate}
+        />
+      )}
       <CanvasStatusBar page={activePageIndex} pageCount={layout.pages.length} zoom={zoom} onZoom={setZoom} onFit={fitToScreen}
         onPage={(index) => {
           setActivePageIndex(index);
@@ -776,7 +789,7 @@ export default function CVInteractiveCanvas({ onReplaceAssistant, commandHost, d
         const h = pos.h ?? Math.round(measureHeightPt(id) ?? 0);
         const w = pos.w ?? 150;
         return (
-          <div className="absolute bottom-11 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2.5 px-2.5 py-1 rounded-md bg-background/95 border border-border/80 shadow-md text-[10px] font-mono text-muted-foreground pointer-events-none">
+          <div className="absolute bottom-11 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2.5 px-2.5 py-1 rounded-md bg-background/95 border border-border/80 shadow-md text-xs font-mono text-muted-foreground pointer-events-none">
             <span className="font-sans font-semibold text-foreground max-w-36 truncate">{blockLabel(id)}</span>
             {pos.locked && <Lock size={9} className="text-foreground" />}
             <span>X {Math.round(pos.x)}</span>

@@ -80,7 +80,7 @@ export function CanvasPage({
       <div
         id={`cv-page-${pageIndex}`}
         className={cn(
-          "cv-page-shadow w-full text-zinc-800 text-left box-border relative rounded-[2px]",
+          "cv-page-shadow w-full text-paper-ink text-left box-border relative rounded-[2px]",
           activePageIndex === pageIndex && layout.pages.length > 1 && "ring-2 ring-primary/30 ring-offset-2 rounded-sm"
         )}
         style={{
@@ -106,7 +106,7 @@ export function CanvasPage({
 
         {hasSidebar && (
           <div
-            className="absolute hover:bg-primary/40 hover:opacity-100 bg-transparent opacity-0 cursor-col-resize h-full transition-all duration-100 z-[500]"
+            className="absolute hover:bg-primary/40 hover:opacity-100 bg-transparent opacity-0 cursor-col-resize h-full transition-[background-color,opacity] z-[500]"
             style={{ left: ptsToPx(sidebarWidth), width: "6px" }}
             title={tu("sidebar_resize")}
             onMouseDown={(e) => {

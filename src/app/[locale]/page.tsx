@@ -10,7 +10,7 @@ import { Dashboard, type WorkspaceActions } from "@/components/workspace/Dashboa
 import { CommandPalette } from "@/components/workspace/CommandPalette";
 import { useWorkspaceDocuments } from "@/hooks/use-workspace-documents";
 import type { ApplicationFilter } from "@/lib/workspace";
-import { SidebarProvider } from "@/components/workspace/Sidebar";
+import { SidebarProvider, SidebarSlot } from "@/components/workspace/Sidebar";
 import Header, { type DocumentView } from "@/components/Header";
 import { PaneDivider, usePaneSize } from "@/components/ui/pane-divider";
 import {
@@ -39,6 +39,7 @@ import { identityOf, useAISubmission, type AIReply } from "@/hooks/use-ai-submis
 import { toast } from "sonner";
 import { TranslationOffer } from "@/components/cv/import/TranslationOffer";
 import { CVImportView, type ImportTarget } from "@/components/cv/import/CVImportView";
+import { ShortcutsDialog } from "@/components/settings/ShortcutsSection";
 import { OnboardingTour, requestTour } from "@/components/OnboardingTour";
 import { ProfileLibrary } from "@/components/profiles/ProfileLibrary";
 import { SettingsView, type SettingsSection } from "@/components/settings/SettingsDialog";
@@ -53,6 +54,7 @@ import type { ImportedCV } from "@/lib/cv-import/schema";
 import { sameDocument } from "@/lib/document-history";
 import { markUndoableChange } from "@/lib/undoable-change";
 import { DEFAULT_TEMPLATE, isCollectionTemplate } from "@/lib/cv-templates";
+import { addListEntry } from "@/lib/section-entry";
 import { emptyCV } from "@/lib/cv-layout";
 import { cvForAiPrompt } from "@/lib/cv-payload";
 import { useErrorText } from "@/hooks/use-error-text";
@@ -173,10 +175,10 @@ export default function AdaptPage() {
   const locale = useLocale();
 
   const [activeRightTab, setActiveRightTab] = useState<RightTab>("home");
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [commandsOpen, setCommandsOpen] = useState(false);
   const [createOnOpen, setCreateOnOpen] = useState(false);
   const [tourActive, setTourActive] = useState(false);
-  const [applicationView, setApplicationView] = useState<ApplicationView>("board");
   const [applicationList, setApplicationList] = useState<{ filter: ApplicationFilter; view?: ApplicationView; key: number }>({ filter: "all", key: 0 });
   const onHome = activeRightTab === "home";
   const documentView = !onHome && activeRightTab !== "applications";
@@ -201,7 +203,6 @@ export default function AdaptPage() {
   const [assistantOpen, setAssistantOpenState] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const assistantWidth = usePaneSize("kompyle_assistant_width", 396, 300, 580);
-  const assistantHeight = usePaneSize("kompyle_assistant_height", 380, 250, 540);
   const platform = useShortcutPlatform();
   const assistantButtonRef = useRef<HTMLButtonElement>(null);
   const dockRef = useRef<HTMLElement>(null);
@@ -292,7 +293,7 @@ export default function AdaptPage() {
   const goToRightTab = (tab: RightTab) => {
     setCommandsOpen(false);
     setActiveRightTab(tab);
-    if (tab === "applications" && assistantOpen) setAssistantOpen(false, false);
+    if ((tab === "applications" || tab === "ats") && assistantOpen) setAssistantOpen(false, false);
     if (importOpen) closeImport();
     if (settingsOpen) closeSettings();
     if (libraryOpen) closeLibrary();
@@ -366,6 +367,15 @@ export default function AdaptPage() {
     setImportFile(file);
     setImportOpen(true);
   };
+  const openTranslation = () => {
+    rememberFocus();
+    setImportedSource({
+      assistantSourceKey: profile.documentKey,
+      slug: profile.selectedProfile,
+      cv: { ...profile.currentCV, language: cvLanguage(profile.currentCV) },
+    });
+    setImportOpen(true);
+  };
   const closeImport = () => {
     setImportedSource(null);
     setImportOpen(false);
@@ -407,7 +417,7 @@ export default function AdaptPage() {
   useEffect(() => {
     if (!profile.libraryError || !profile.documentReady) return;
     toast.error(tErrors("library_refresh_failed"), {
-      id: "library-refresh",
+      id: "library-refresh", duration: Infinity,
       description: describeError(profile.libraryError).message,
       action: { label: tErrors("library_retry"), onClick: profile.retryLibrary },
     });
@@ -429,7 +439,7 @@ export default function AdaptPage() {
   const switchLanguageSafely = async (lang: string) => {
     if (!(await profile.saveNow())) {
       toast.error(tErrors("language_blocked"), {
-        id: "language-blocked",
+        id: "language-blocked", duration: Infinity,
         description: profile.saveError ? describeError(profile.saveError).message : undefined,
         action: { label: tp("retry_save"), onClick: profile.handleSave },
       });
@@ -453,7 +463,7 @@ export default function AdaptPage() {
       const created = await profile.createProfile(name, { template: newTemplate, cv: data, language });
       if ("error" in created) return ti("apply_new_error") + " " + describeError(created.error).message;
       setActiveRightTab("cv");
-      setImportedSource({ cv: { ...imported, language }, slug: created.slug, pageCount });
+      closeImport();
       toast.success(ti("toast_new_success", { name }));
       return true;
     }
@@ -467,7 +477,7 @@ export default function AdaptPage() {
         return ti("apply_replace_error") + " " + describeError(toApiError(error)).message;
       }
       setActiveRightTab("cv");
-      setImportedSource({ cv: { ...imported, language }, slug: profile.selectedProfile, pageCount });
+      closeImport();
       toast.success(ti("toast_applied"));
       return true;
     }
@@ -480,7 +490,7 @@ export default function AdaptPage() {
     // La lettre reprend le modèle vierge : elle utilise le nom et le contact importés.
     profile.setCoverLetterData(null);
     setActiveRightTab("cv");
-    setImportedSource({ cv: { ...imported, language }, slug: profile.selectedProfile, pageCount });
+    closeImport();
     toast.success(ti("toast_applied"), {
       description: ti("toast_applied_hint", { shortcut: shortcutKeys("undo", getShortcutPlatform()).join("+") }),
       duration: 10_000,
@@ -489,7 +499,6 @@ export default function AdaptPage() {
         onClick: () => {
           if (profile.updateCV(previousCV, documentKey)) {
             profile.setCoverLetterData(previousLetter);
-            closeImport();
           }
         },
       },
@@ -557,12 +566,22 @@ export default function AdaptPage() {
         documentRef.current?.focus();
       }
     },
+    shortcuts: () => { if (!tourActive) setShortcutsOpen(true); },
     tour: requestTour,
     library: openLibrary,
     viewCV: () => goToRightTab("cv"),
     viewLetter: () => goToRightTab("letter"),
     viewATS: () => goToRightTab("ats"),
     viewApplications: () => goToRightTab("applications"),
+    applicationsView: (view) => {
+      setApplicationList((old) => ({ filter: "all", view, key: old.key + 1 }));
+      setSelectedApplicationId(null);
+      goToRightTab("applications");
+    },
+    // N: new application, only from the Applications view (as its "New" button).
+    newApplication: activeRightTab === "applications" && !libraryOpen && !importOpen && !settingsOpen && !applicationDraft
+      ? () => setApplicationDraft({ id: uuidv4(), fields: newApplication("", profile.currentProfileId), audit: null })
+      : undefined,
   }, () => setCommandsOpen(false));
 
   const aiConfig = useAIProviderConfig();
@@ -808,15 +827,7 @@ export default function AdaptPage() {
       onExpand={() => setExpanded(v => !v)}
       onEditCV={next => profile.setCurrentCV(markUndoableChange(next))}
       onEditLetter={next => profile.setCoverLetterData(next)}
-      onTranslate={() => {
-        rememberFocus();
-        setImportedSource({
-          assistantSourceKey: profile.documentKey,
-          slug: profile.selectedProfile,
-          cv: { ...profile.currentCV, language: cvLanguage(profile.currentCV) },
-        });
-        setImportOpen(true);
-      }}
+      onTranslate={openTranslation}
       keyMissing={!apiKeys.keys[aiConfig.provider]}
       onOpenKeys={() => openSettings("ai")}
       busy={isLoading}
@@ -854,7 +865,7 @@ export default function AdaptPage() {
       state={opState}
       // A strip under the command row while there is something to say; the
       // live region stays mounted (empty, zero height) the rest of the time.
-      className={opState ? "min-h-9 border-b border-divider bg-panel px-3 py-1" : "h-0 overflow-hidden"}
+      className={opState ? "min-h-9 border-b border-border-subtle bg-chrome px-3 py-1" : "h-0 overflow-hidden"}
       onCancel={aiCancel}
       cancelLabel={t("btn_cancel")}
       onDismiss={dismissStatus}
@@ -929,9 +940,12 @@ export default function AdaptPage() {
     // A file dropped anywhere on the window opens the import (desktop-first).
     <SidebarProvider owner={sidebarOwner}>
     <div data-desktop-workspace className="relative flex h-dvh flex-col overflow-hidden bg-chrome font-sans text-foreground" {...fileDropHandlers}>
+      {!layerOpen && !(expanded && dockVisible) && (
+        <a href="#workspace-main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[110] focus:rounded-md focus:bg-panel focus:p-3">
+          {tw("skip_content")}
+        </a>
+      )}
       <Header
-        applicationView={applicationView}
-        onApplicationView={view => workspaceActions.applications("all", undefined, view)}
         onCommands={toggleCommands}
         alerts={<ApplicationAlerts items={applications.items} disabled={layerOpen || tourActive || commandsOpen || !!applicationDraft}
           onOpen={id => workspaceActions.applications("all", id)} />}
@@ -947,6 +961,7 @@ export default function AdaptPage() {
         currentDocumentLanguage={cvLanguage(profile.currentCV)}
         onDocumentLanguageChange={(language) => { profile.openProfileLanguage(profile.selectedProfile, language); goToRightTab("cv"); }}
         onImport={() => openImport()}
+        onShortcuts={() => setShortcutsOpen(true)}
         onOpenSettings={() => (settingsOpen ? closeSettings() : openSettings())}
         saveStatus={profile.saveStatus}
         hasUnsavedChanges={profile.hasUnsavedChanges}
@@ -964,25 +979,36 @@ export default function AdaptPage() {
       />
 
       {/* Desktop update notice: its own row under the title bar, never over the document */}
-      {commandsOpen && <CommandPalette actions={workspaceActions} documents={documents} store={applications} onClose={() => setCommandsOpen(false)} />}
+      {commandsOpen && (
+        <CommandPalette actions={workspaceActions} documents={documents} store={applications}
+          onClose={() => setCommandsOpen(false)} onSettings={openSettings} onTranslate={openTranslation}
+          documentReady={profile.documentReady && !profile.initialLoading && !libraryBlocked}
+          onAddEntry={section => {
+            profile.updateCV(markUndoableChange(addListEntry(profile.currentCV, section)), profile.documentKey);
+            goToRightTab("cv");
+          }}
+        />
+      )}
       <DesktopUpdateBanner onOpenUpdates={() => openSettings("updates")} onInstall={installUpdate} />
 
       {/* Guided tour: first launch, then the title bar's help button */}
+      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       <OnboardingTour ready={!profile.initialLoading} prepare={prepareTour} />
 
+      <SidebarSlot />
       <div className="workspace-body @container/workspace relative isolate min-h-0 min-w-0 flex-1">
         <div className="editor-split flex h-full min-h-0 min-w-0"
-          style={{ "--assistant-width": `${assistantWidth.size}px`, "--assistant-height": `${assistantHeight.size}px` } as React.CSSProperties}>
+          style={{ "--assistant-width": `${assistantWidth.size}px` } as React.CSSProperties}>
         {/* The document: inert while Import or Settings covers it (its scroll,
             selection and inputs are kept: nothing is unmounted). */}
-        <main ref={documentRef} tabIndex={-1} className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-workspace focus-visible:outline-focus focus-visible:outline-offset-[-2px]" inert={layerOpen || (expanded && dockVisible) || undefined}>
-          <div id="workspace-panel-home" role="region" aria-labelledby="workspace-tab-home" className={onHome ? "min-h-0 flex-1 overflow-y-auto" : "hidden"}>
+        <main id="workspace-main" ref={documentRef} tabIndex={-1} className="workspace-frame relative flex min-h-0 min-w-0 flex-1 flex-col bg-workspace" inert={layerOpen || (expanded && dockVisible) || undefined}>
+          <div id="workspace-panel-home" inert={activeRightTab !== "home"} role="region" aria-labelledby="workspace-tab-home" className={onHome ? "min-h-0 flex-1 overflow-y-auto" : "hidden"}>
             {onHome && <Dashboard documents={documents} store={applications} actions={workspaceActions} loading={profile.initialLoading}
               libraryError={libraryBlocked && profile.libraryError ? <LibraryLoadError error={profile.libraryError} onRetry={profile.retryLibrary} /> : null} />}
           </div>
           {documentView && libraryBlocked && profile.libraryError && <LibraryLoadError error={profile.libraryError} onRetry={profile.retryLibrary} />}
           {!libraryBlocked && activeRightTab === "cv" && profile.initialLoading && <LoadingSpinner type="cv" />}
-          <div id="workspace-panel-cv" role="region" aria-labelledby="workspace-tab-cv"
+          <div id="workspace-panel-cv" inert={activeRightTab !== "cv"} role="region" aria-labelledby="workspace-tab-cv"
             className={!libraryBlocked && activeRightTab === "cv" && !profile.initialLoading ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
           {!libraryBlocked && activeRightTab === "cv" && !profile.initialLoading && (
               <CVPreview
@@ -1005,6 +1031,7 @@ export default function AdaptPage() {
                   setAtsTriggerKey((k) => k + 1);
                 }}
                 atsButtonShine={!atsChecked.isChecked(currentCvVersionId)}
+                onTranslate={profile.currentCV.origin === "import" ? openTranslation : undefined}
                 onImportSample={isSampleCV(profile.currentCV) ? () => openImport() : undefined}
                 statusSlot={operationStatus}
                 revisions={{ savedDocumentId: profile.savedDocumentId, onRestore: profile.restoreRevision }}
@@ -1012,7 +1039,7 @@ export default function AdaptPage() {
           )}
           </div>
 
-          <div id="workspace-panel-letter" role="region" aria-labelledby="workspace-tab-letter"
+          <div id="workspace-panel-letter" inert={activeRightTab !== "letter"} role="region" aria-labelledby="workspace-tab-letter"
             className={!libraryBlocked && activeRightTab === "letter" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
           {!libraryBlocked && activeRightTab === "letter" && (
             <CoverLetterPreview
@@ -1027,7 +1054,7 @@ export default function AdaptPage() {
           )}
           </div>
 
-          <div id="workspace-panel-ats" role="region" aria-labelledby="workspace-tab-ats" className={activeRightTab === "ats" && !libraryBlocked ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+          <div id="workspace-panel-ats" inert={activeRightTab !== "ats"} role="region" aria-labelledby="workspace-tab-ats" className={activeRightTab === "ats" && !libraryBlocked ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
             <ATSChecker
               active={activeRightTab === "ats"}
               cvData={profile.currentCV}
@@ -1038,19 +1065,22 @@ export default function AdaptPage() {
               triggerKey={atsTriggerKey}
               runKey={atsRunKey}
               postingKey={postingKey}
+              onWriteLetter={posting => { setJobDescription(posting); goToRightTab("letter"); }}
               onSaveApplication={saveApplicationFromAts}
               onApplicationAudit={recordApplicationAudit}
               onChecked={atsChecked.markChecked}
-              onApplyRefinedCV={(cv) => {
-                // The adaptation from the ATS replaces the current CV and shows it.
-                profile.setCurrentCV(markUndoableChange(cv));
+              onApplyRefinedCV={(cv, destination) => {
+                // Default: a new adapted version, the original is kept (same as the
+                // Assistant). "replace" is the user's explicit choice: undoable edit.
+                if (destination === "replace") profile.setCurrentCV(markUndoableChange(cv));
+                else void profile.applyAdaptation(cv, workingApplication?.posting === jobDescription ? `${workingApplication.title} · ${workingApplication.company}` : undefined);
                 setActiveRightTab("cv");
               }}
               onOpenKeys={() => openSettings("ai")}
             />
           </div>
-          <div id="workspace-panel-applications" role="region" aria-labelledby="workspace-tab-applications" className={activeRightTab === "applications" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-            <ApplicationsView onViewChange={setApplicationView} key={applicationList.key} initialFilter={applicationList.filter} initialView={applicationList.view}
+          <div id="workspace-panel-applications" inert={activeRightTab !== "applications"} role="region" aria-labelledby="workspace-tab-applications" className={activeRightTab === "applications" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+            <ApplicationsView onOpenATS={() => goToRightTab("ats")} key={applicationList.key} initialFilter={applicationList.filter} initialView={applicationList.view}
               active={activeRightTab === "applications"}
               store={applications}
               selectedId={selectedApplicationId}
@@ -1069,7 +1099,6 @@ export default function AdaptPage() {
 
         {dockVisible && !expanded && <>
           <PaneDivider pane={assistantWidth} label={tw("resize_assistant")} controls="assistant-dock" edge="end" fraction={0.45} className="editor-divider-inline" />
-          <PaneDivider pane={assistantHeight} label={tw("resize_assistant")} controls="assistant-dock" edge="end" orientation="horizontal" className="editor-divider-stacked" />
         </>}
         {/* Assistant: hidden, never unmounted, so the
             conversation and the draft in the composer are kept. */}
@@ -1078,7 +1107,8 @@ export default function AdaptPage() {
           ref={dockRef}
           aria-label={tw("assistant")}
           hidden={!dockVisible}
-          className="editor-assistant min-w-0 overflow-hidden bg-panel"
+          data-expanded={expanded || undefined}
+          className="editor-assistant min-w-0 overflow-hidden bg-chrome"
           style={expanded ? { position: "absolute", inset: 0, zIndex: 30, width: "100%", height: "100%" } : undefined}
           onKeyDown={(event) => {
             if (event.key === "Escape" && !event.defaultPrevented) {
@@ -1096,7 +1126,7 @@ export default function AdaptPage() {
           ref={assistantButtonRef}
           type="button"
           hidden={dockVisible || layerOpen || tourActive || commandsOpen || !!applicationDraft}
-          className="assistant-bubble absolute right-4 bottom-4 z-20 size-12 rounded-full bg-primary text-primary-foreground shadow-md ring-1 ring-black/10 hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-transform motion-safe:active:scale-95"
+          className="assistant-bubble absolute right-4 bottom-4 z-20 size-12 rounded-full bg-primary text-primary-foreground shadow-md hover:bg-primary-hover active:bg-primary-active motion-safe:transition-transform motion-safe:active:scale-95"
           onClick={handleAssistantCommand}
           aria-label={tw("assistant")}
           aria-expanded={dockVisible}
@@ -1111,7 +1141,7 @@ export default function AdaptPage() {
         {/* Import: a temporary workspace view (stays mounted under Settings so
             the draft survives a detour to add an API key). */}
         {importOpen && (
-          <div className="absolute inset-0 z-40" inert={settingsOpen || libraryOpen || undefined}>
+          <div className="workspace-frame absolute inset-0 z-40" inert={settingsOpen || libraryOpen || undefined}>
             {importedSource ? (
               <TranslationOffer fromAssistant={!!importedSource.assistantSourceKey} source={importedSource.cv} provider={aiConfig.provider} model={aiConfig.model}
                 apiKey={apiKeys.keys[aiConfig.provider]} onSettings={() => openSettings("ai")} onClose={closeImport}

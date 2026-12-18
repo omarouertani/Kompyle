@@ -52,8 +52,7 @@ export function SkillLevelBar({ fill, level, color, label, onChange }: SkillLeve
         e.preventDefault();
         e.stopPropagation();
       }}
-      className="group/level relative w-9 shrink-0 cursor-pointer py-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 rounded-sm"
-      style={{ ["--tw-ring-color" as string]: color }}
+      className="group/level relative w-9 shrink-0 cursor-pointer py-1 rounded-sm"
     >
       <span className="block h-[3px] w-full overflow-hidden rounded-full" style={{ backgroundColor: `${color}26` }}>
         <span className="block h-full rounded-full transition-[width] duration-100" style={{ width: `${shown * 100}%`, backgroundColor: color }} />
@@ -63,7 +62,7 @@ export function SkillLevelBar({ fill, level, color, label, onChange }: SkillLeve
         {Array.from({ length: SKILL_LEVEL_MAX - 1 }, (_, i) => (
           <span
             key={i}
-            className="absolute top-1/2 h-[5px] w-px -translate-y-1/2 bg-white"
+            className="absolute top-1/2 h-[5px] w-px -translate-y-1/2 bg-paper"
             style={{ left: `${((i + 1) / SKILL_LEVEL_MAX) * 100}%` }}
           />
         ))}

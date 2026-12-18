@@ -14,47 +14,49 @@
          themes: ink, ink-soft, accent-text and danger on paper; on-accent on accent;
          panel-ink and panel-soft on panel. */
       :root {
-        --paper: #faf9f5;
-        --paper-2: #f2efe7;
-        --ink: #2a1c17;
-        --ink-soft: #5e554d;
-        --line: #e2ddd2;
-        --line-strong: #b9b1a4;
-        --accent: #a94a2a;
-        --accent-hover: #8f3d21;
+        --paper: #fafafa;
+        --paper-2: #ededed;
+        --ink: #0a0a0a;
+        --ink-soft: #545454;
+        --line: #d6d6d6;
+        --line-strong: #868686;
+        --accent: oklch(0.5 0.135 38);
+        --accent-hover: oklch(0.45 0.135 38);
         --on-accent: #ffffff;
-        --accent-text: #9c4426;
+        --accent-text: var(--accent);
         --accent-wash: rgba(169, 74, 42, 0.08);
         --danger: #9a3119;
         --danger-wash: #f7e8e2;
-        --panel: #8f3e23;
-        --panel-ink: #fff2e5;
-        --panel-soft: #f1d8c4;
-        --sheet: rgba(255, 242, 229, 0.10);
-        --sheet-edge: rgba(255, 242, 229, 0.22);
-        --focus: #2a1c17;
+        --mark: #984326;
+        --panel: #f5f5f5;
+        --panel-ink: var(--ink);
+        --panel-soft: var(--ink-soft);
+        --sheet: rgba(255, 255, 255, 0.65);
+        --sheet-edge: rgba(0, 0, 0, 0.16);
+        --focus: var(--accent);
         color-scheme: light;
       }
       :root.dark {
-        --paper: #262624;
-        --paper-2: #1f1f1d;
-        --ink: #fff2e5;
-        --ink-soft: #c3c0b6;
-        --line: #3b3b36;
-        --line-strong: #6b6a62;
-        --accent: #e0896a;
-        --accent-hover: #eb9d80;
-        --on-accent: #1f1410;
-        --accent-text: #eb9a7b;
+        --paper: #121212;
+        --paper-2: #1a1a1a;
+        --ink: #fafafa;
+        --ink-soft: #ababab;
+        --line: #303030;
+        --line-strong: #707070;
+        --accent: oklch(0.73 0.125 42);
+        --accent-hover: oklch(0.78 0.115 42);
+        --on-accent: #090909;
+        --accent-text: var(--accent);
         --accent-wash: rgba(224, 137, 106, 0.1);
         --danger: #f2a88a;
         --danger-wash: rgba(242, 168, 138, 0.1);
-        --panel: #1b1a18;
-        --panel-ink: #fff2e5;
-        --panel-soft: #cfc9bd;
-        --sheet: rgba(217, 119, 87, 0.09);
-        --sheet-edge: rgba(217, 119, 87, 0.28);
-        --focus: #fff2e5;
+        --mark: #f0a17f;
+        --panel: #0e0e0e;
+        --panel-ink: var(--ink);
+        --panel-soft: var(--ink-soft);
+        --sheet: rgba(255, 255, 255, 0.09);
+        --sheet-edge: rgba(255, 255, 255, 0.28);
+        --focus: var(--accent);
         color-scheme: dark;
       }
       * { box-sizing: border-box; }
@@ -68,7 +70,7 @@
       }
       button, input { font: inherit; color: inherit; }
       button { cursor: pointer; }
-      :focus { outline: none; }
+      .lang input:focus-visible { outline: none; }
       :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
       .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -89,19 +91,20 @@
 
       .panel .brand { position: relative; margin-top: 118px; }
       .panel .logo { display: block; width: 148px; height: auto; overflow: visible; }
-      .panel .logo .k-bar, .panel .logo .k-chevron, .panel .logo .letter { fill: var(--panel-ink); }
+      .panel .logo .k-bar, .panel .logo .k-chevron { fill: var(--mark); }
+      .panel .logo .letter { fill: var(--panel-ink); }
       .panel .tagline { margin: 14px 0 0; font: italic 400 15px/1.4 "Sitka Text", "Sitka Small", Georgia, serif; color: var(--panel-soft); max-width: 17ch; }
       .panel .version { position: relative; margin-top: auto; font-size: 12px; color: var(--panel-soft); font-variant-numeric: tabular-nums; }
 
       /* Installer language: native radios drawn as a compact segmented control. */
       .lang { position: relative; display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0; }
       .lang legend { padding: 0; float: left; margin-right: 8px; line-height: 26px; font-size: 12px; color: var(--panel-soft); }
-      .lang .opts { display: inline-flex; padding: 2px; gap: 2px; border-radius: 6px; background: rgba(0, 0, 0, 0.22); }
+      .lang .opts { display: inline-flex; padding: 2px; gap: 2px; border-radius: 6px; background: var(--paper-2); }
       .lang label { position: relative; display: block; }
       .lang input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
       .lang span { display: block; min-width: 34px; height: 22px; padding: 0 8px; border-radius: 4px; font-size: 12px; font-weight: 600; line-height: 22px; text-align: center; color: var(--panel-soft); }
       .lang input:checked + span { background: var(--panel-ink); color: var(--panel); }
-      .lang input:focus-visible + span { outline: 2px solid var(--panel-ink); outline-offset: 1px; }
+      .lang input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 1px; }
       .lang.locked { visibility: hidden; }
 
       /* ── Task area ── */
@@ -173,7 +176,6 @@
       .check input:checked::after { content: ""; width: 9px; height: 5px; border: solid var(--on-accent); border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
       .radio input:checked { border-color: var(--accent); }
       .radio input:checked::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
-      .check input:focus-visible, .radio input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
       .radios { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 2px; }
       .radio { align-items: center; font-size: 13px; }
 
@@ -266,6 +268,7 @@
 
       /* Windows High Contrast: system colors, every control keeps a visible edge. */
       @media (forced-colors: active) {
+        :root, :root.dark { --focus: Highlight; }
         .sheets { display: none; }
         .panel { border-right: 1px solid CanvasText; }
         .btn, .disclose, .start, .lang span, details.tech summary { border: 1px solid ButtonText; }

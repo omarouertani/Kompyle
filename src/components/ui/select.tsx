@@ -42,7 +42,7 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        "flex w-fit min-w-0 items-center justify-between gap-1.5 rounded-md border border-input bg-transparent px-2.5 text-[13px] whitespace-nowrap text-foreground transition-colors duration-150 outline-none hover:bg-muted/60 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-popup-open:bg-muted data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=xs]:h-7 data-[size=xs]:gap-1 data-[size=xs]:border-transparent data-[size=xs]:px-2 data-[size=xs]:text-xs data-[size=xs]:font-medium data-[size=xs]:text-muted-foreground data-[size=xs]:hover:text-foreground data-[size=xs]:data-popup-open:text-foreground *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:truncate *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "flex w-fit min-w-0 items-center justify-between gap-1.5 rounded-md border border-input bg-transparent px-2.5 text-[13px] whitespace-nowrap text-foreground transition-colors duration-150 hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive data-placeholder:text-muted-foreground data-popup-open:bg-selected data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=xs]:h-7 data-[size=xs]:gap-1 data-[size=xs]:border-transparent data-[size=xs]:px-2 data-[size=xs]:text-xs data-[size=xs]:font-medium data-[size=xs]:text-muted-foreground data-[size=xs]:hover:text-foreground data-[size=xs]:data-popup-open:text-foreground *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:truncate *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:aria-invalid:border-destructive/50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
       )}
       {...props}
@@ -88,7 +88,7 @@ function SelectContent({
         align={align}
         alignOffset={alignOffset}
         alignItemWithTrigger={alignItemWithTrigger}
-        className={cn("isolate", positionerClassName ?? "z-50")}
+        className={cn("isolate", positionerClassName ?? "z-[110]")}
       >
         <SelectPrimitive.Popup
           data-slot="select-content"
@@ -112,7 +112,7 @@ function SelectLabel({
   return (
     <SelectPrimitive.GroupLabel
       data-slot="select-label"
-      className={cn("px-2 pt-1.5 pb-0.5 text-[11px] font-medium text-muted-foreground", className)}
+      className={cn("px-2 pt-1.5 pb-0.5 text-xs font-medium text-muted-foreground", className)}
       {...props}
     />
   )
@@ -127,7 +127,7 @@ function SelectItem({
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "relative flex min-h-7 w-full cursor-pointer items-center gap-2 rounded-md py-1 pr-7 pl-2 text-[13px] text-foreground outline-hidden select-none transition-colors data-highlighted:bg-muted data-highlighted:text-foreground focus:bg-muted data-selected:font-medium data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
+        "relative flex min-h-7 w-full cursor-pointer items-center gap-2 rounded-md py-1 pr-7 pl-2 text-[13px] text-foreground select-none transition-colors data-highlighted:bg-muted data-highlighted:text-foreground focus:bg-muted data-selected:font-medium data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
         className
       )}
       {...props}

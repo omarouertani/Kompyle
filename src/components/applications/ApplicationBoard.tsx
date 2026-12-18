@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
 import { CalendarDays, Clock3, GripVertical, Plus } from "@/components/icons";
@@ -14,12 +14,27 @@ export const stageColor: Record<ApplicationStage, string> = {
   accepted: "bg-success", rejected: "bg-destructive", withdrawn: "bg-muted-foreground/60",
 };
 
+/** `[` / `]` on a focused card or row: previous / next stage (desktop/shortcuts.json › moveStage). */
+export function stageFromKey(event: KeyboardEvent<HTMLElement>, stage: ApplicationStage): ApplicationStage | null {
+  if (event.altKey || event.ctrlKey || event.metaKey || (event.key !== "[" && event.key !== "]")) return null;
+  if ((event.target as Element).closest("input, textarea, select, [role=combobox], [contenteditable]")) return null;
+  return APPLICATION_STAGES[APPLICATION_STAGES.indexOf(stage) + (event.key === "]" ? 1 : -1)] ?? null;
+}
+
 interface Actions {
   today: string;
   busy: boolean;
   open: (id: string) => void;
-  move: (item: Application, stage: ApplicationStage) => void;
+  move: (item: Application, stage: ApplicationStage) => void | Promise<void>;
   create: (stage: ApplicationStage) => void;
+  /** Right-click / Menu key handlers for a card (optional). */
+  menu?: (item: Application) => { onContextMenu: (event: MouseEvent<HTMLElement>) => void };
+  /** Multi-select: picked cards, modified clicks (true = handled) and the X / Escape keys. */
+  pick?: {
+    has: (id: string) => boolean;
+    click: (item: Application, event: MouseEvent<HTMLElement>) => boolean;
+    key: (event: KeyboardEvent<HTMLElement>, item: Application) => boolean;
+  };
 }
 
 export function ApplicationBoard({ items, ...actions }: Actions & { items: Application[] }) {
@@ -34,7 +49,7 @@ export function ApplicationBoard({ items, ...actions }: Actions & { items: Appli
         if (dragging && stage && stage !== dragging.stage) actions.move(dragging, stage);
         setDragging(null);
       }}>
-      <div id="tracking-board" className="flex min-h-0 flex-1 gap-3 overflow-x-auto bg-chrome px-3 pb-3" aria-label={t("board")}>
+      <div id="tracking-board" className="flex min-h-0 flex-1 gap-3 overflow-x-auto bg-workspace px-3 pb-3" aria-label={t("board")}>
         {stages.map(stage => <Lane key={stage} stage={stage} items={items.filter(item => item.stage === stage)} {...actions} />)}
       </div>
       <DragOverlay dropAnimation={null}>
@@ -52,9 +67,9 @@ function Lane({ items, stage, ...actions }: Actions & { items: Application[]; st
   const { setNodeRef, isOver } = useDroppable({ id: stage, disabled: actions.busy });
   const label = t(`stage_${stage}`);
   return (
-    <section ref={setNodeRef} aria-label={label} className={cn(
+    <div ref={setNodeRef} className={cn(
       "flex w-[clamp(232px,calc(20%_-_10px),320px)] shrink-0 flex-col transition-colors",
-      isOver && "border-primary bg-selected ring-1 ring-primary")}>
+      isOver && "border-primary bg-selected")}>
       <header className="flex items-center gap-2 px-3 py-2">
         <span className={cn("size-2 rounded-full", stageColor[stage])} />
         <h2 className="text-[13px] font-semibold">{label}</h2>
@@ -66,11 +81,12 @@ function Lane({ items, stage, ...actions }: Actions & { items: Application[]; st
         {items.map(item => <Card key={item.id} item={item} {...actions} />)}
         {!items.length && <div className={cn("border-t border-divider p-4 text-center text-xs text-muted-foreground", !isOver && "hidden")}>{tr("drop")}</div>}
       </div>
-    </section>
+    </div>
   );
 }
 
-function Card({ item, busy, today, move, open }: Actions & { item: Application }) {
+function Card({ item, busy, today, move, open, menu, pick }: Actions & { item: Application }) {
+  const picked = pick?.has(item.id) ?? false;
   const t = useTranslations("Applications");
   const tr = useTranslations("Tracking");
   const locale = useLocale();
@@ -79,18 +95,28 @@ function Card({ item, busy, today, move, open }: Actions & { item: Application }
   const active = !isClosedApplication(item.stage);
   const home = useTranslations("Home");
   return (
-    <article id={"application-card-" + item.id} ref={setNodeRef} className={cn("group relative rounded-md border border-divider bg-elevated pb-3 transition-colors hover:border-primary/55", isDragging && "opacity-35")}>
+    <article id={"application-card-" + item.id} ref={setNodeRef} {...menu?.(item)}
+      onKeyDown={(event) => {
+        if (pick?.key(event, item)) return;
+        const next = busy ? null : stageFromKey(event, item.stage);
+        if (!next) return;
+        event.preventDefault();
+        // The card moves to another lane (new element): give it focus back there.
+        void Promise.resolve(move(item, next)).then(() => requestAnimationFrame(() =>
+          document.getElementById("application-card-" + item.id)?.querySelector("button")?.focus()));
+      }}
+      className={cn("group relative rounded-xl border border-divider bg-elevated pb-3 transition-colors hover:border-primary/55", picked && "border-primary bg-selected", isDragging && "opacity-35")}>
       <div className="flex items-start gap-1 pl-3 pr-1 pt-3">
-        <button type="button" onClick={() => open(item.id)} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left hover:text-primary focus-visible:outline-focus">
+        <button type="button" onClick={(event) => { if (!pick?.click(item, event)) open(item.id); }} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left hover:text-primary">
           <span className="min-w-0">
             <span className="block truncate text-xs text-muted-foreground">{item.company}</span>
-            <span className="mt-0.5 line-clamp-2 break-words text-sm font-semibold leading-snug">{item.title}</span>
+            <span className="mt-0.5 line-clamp-2 break-words text-sm font-semibold leading-snug">{item.title}{picked && <span className="sr-only"> · {t("picked")}</span>}</span>
           </span>
         </button>
         <span {...listeners} title={tr("drag")} className="flex h-9 w-7 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 touch-none cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-muted active:cursor-grabbing"><GripVertical size={16} /></span>
       </div>
-      {active && (item.followUp || item.interview) && <div className="mt-3 flex flex-wrap gap-1 px-3 text-[11px]">
-        {item.followUp && <span title={t("followUp")} className={cn("inline-flex items-center gap-1 text-muted-foreground", item.followUp <= today && "bg-primary/10 text-primary")}><Clock3 size={12} />{day(item.followUp)}</span>}
+      {active && (item.followUp || item.interview) && <div className="mt-3 flex flex-wrap gap-1 px-3 text-xs">
+        {item.followUp && <span title={t("followUp")} className={cn("inline-flex items-center gap-1 text-muted-foreground", item.followUp <= today && "rounded bg-warning-bg px-1 text-warning")}><Clock3 size={12} />{item.followUp < today && home("overdue")} {day(item.followUp)}</span>}
         {item.interview && <span title={t("interview")} className="inline-flex items-center gap-1 text-muted-foreground"><CalendarDays size={12} />{day(item.interview)} · {item.interview.slice(11, 16)}</span>}
       </div>}
       <div className="mx-2 mt-2 flex items-center justify-between">
@@ -104,7 +130,7 @@ function Card({ item, busy, today, move, open }: Actions & { item: Application }
             </SelectItem>)}
           </SelectGroup></SelectContent>
         </Select>
-        {item.audit?.score != null && <span className="mr-2 text-[11px] font-medium tabular-nums text-muted-foreground">{tr("score", { score: item.audit.score })}</span>}
+        {item.audit?.score != null && <span className="mr-2 text-xs font-medium tabular-nums text-muted-foreground">{tr("score", { score: item.audit.score })}</span>}
       </div>
     </article>
   );

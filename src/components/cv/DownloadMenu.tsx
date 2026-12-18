@@ -80,7 +80,7 @@ export function DownloadMenu({ label, busyLabel, formats }: DownloadMenuProps) {
       <DropdownMenuContent className="w-64">
         {formats.map((f) => (
           <DropdownMenuItem key={f.id} onClick={f.onSelect} className="items-start py-1.5">
-            <span className="mt-px w-10 shrink-0 rounded border border-border px-1 py-px text-center text-[10px] font-semibold tracking-wide text-foreground">
+            <span className="mt-px w-10 shrink-0 rounded border border-border px-1 py-px text-center text-xs font-semibold tracking-wide text-foreground">
               {f.label}
             </span>
             {f.description && <span className="text-[12px] leading-snug text-muted-foreground">{f.description}</span>}

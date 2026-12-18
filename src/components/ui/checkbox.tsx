@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import * as CheckboxPrimitive from "@radix-ui/react-checkbox"
+import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox"
 import { Check } from "@/components/icons"
 
 import { cn } from "@/lib/utils"
@@ -9,12 +9,12 @@ import { cn } from "@/lib/utils"
 function Checkbox({
   className,
   ...props
-}: React.ComponentProps<typeof CheckboxPrimitive.Root>) {
+}: Omit<React.ComponentProps<typeof CheckboxPrimitive.Root>, "className"> & { className?: string }) {
   return (
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        "peer size-4 shrink-0 rounded-[calc(var(--radius-md)-2px)] border border-input transition-all focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=checked]:border-primary data-[state=checked]:text-primary-foreground",
+        "peer size-4 shrink-0 rounded-[calc(var(--radius-md)-2px)] border border-input transition-colors data-disabled:cursor-not-allowed data-disabled:opacity-50 data-checked:bg-primary data-checked:border-primary data-checked:text-primary-foreground",
         className
       )}
       {...props}

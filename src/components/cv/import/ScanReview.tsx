@@ -44,10 +44,10 @@ export function PageStrip({ imp }: { imp: ImportState }) {
     select(to);
   };
   return <div className="flex flex-col gap-2">
-    {missing.length > 0 && <p role="status" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs leading-relaxed">
+    {missing.length > 0 && <p role="status" className="rounded-md border border-warning-border bg-warning-bg text-warning p-2 text-xs leading-relaxed">
       {t("unread_pages", { pages: missing.join(", ") })}
     </p>}
-    {small.length > 0 && <p role="status" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs leading-relaxed">
+    {small.length > 0 && <p role="status" className="rounded-md border border-warning-border bg-warning-bg text-warning p-2 text-xs leading-relaxed">
       {t("small_pages", { pages: small.join(", ") })}
     </p>}
     {pages.length > 1 && <div className="flex items-center gap-2">
@@ -57,7 +57,7 @@ export function PageStrip({ imp }: { imp: ImportState }) {
           className={cn("relative shrink-0 overflow-hidden rounded border-2 bg-panel", index === i ? "border-primary" : "border-divider hover:border-primary/60")}
           onClick={() => { setCrop(null); select(i); }}>
           {page.image && <Preview image={page.image} className="h-12 w-10 object-cover object-top" />}
-          <span className={cn("block px-2 text-[11px] tabular-nums", page.lowResolution || !page.text.trim() || (page.confidence ?? 100) < 75 ? "bg-amber-500/30" : "bg-selected")}>{i + 1}</span>
+          <span className={cn("block px-2 text-xs tabular-nums", page.lowResolution || !page.text.trim() || (page.confidence ?? 100) < 75 ? "bg-warning-bg text-warning" : "bg-selected")}>{i + 1}</span>
         </button>)}
       </div>
       {ready && <Button size="xs" variant="outline" aria-label={t("later")} disabled={index === pages.length - 1} onClick={() => move(index + 1)}><ChevronRight /></Button>}
@@ -128,17 +128,17 @@ export function ScanEditor({ imp, ai, onSettings }: { imp: ImportState; ai: Impo
   return <div className="flex flex-col gap-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <label htmlFor="scan-editor" className="text-sm font-medium">{t("preview_excerpt")}</label>
-      {confidence !== undefined && <span className={cn("rounded-full px-2 py-1 text-xs font-medium", confidence < 75 ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : "bg-selected text-primary")}>
+      {confidence !== undefined && <span className={cn("rounded-full px-2 py-1 text-xs font-medium", confidence < 75 ? "bg-warning-bg text-warning" : "bg-selected text-primary")}>
         {t("confidence", { n: confidence })}
       </span>}
     </div>
     {confidence !== undefined && (confidence < 75 || !text.trim()) && <p className="text-xs text-muted-foreground">{t("low")}</p>}
     <textarea id="scan-editor" ref={field} value={text} disabled={busy || imp.phase !== "ready"} onChange={e => update(e.target.value)}
-      className="min-h-64 h-[38vh] resize-y rounded-lg border border-input bg-elevated p-4 text-sm leading-relaxed outline-none focus:ring-2 focus:ring-focus/40" />
+      className="min-h-64 h-[38vh] resize-y rounded-lg border border-input bg-elevated p-4 text-sm leading-relaxed" />
     {uncertain.some(word => text.includes(word)) && <div className="flex flex-wrap items-center gap-1.5 text-xs">
       <span className="text-muted-foreground">{t("uncertain")}</span>
       {uncertain.filter(word => text.includes(word)).map(word => <button key={word}
-        className="max-w-full truncate rounded-md bg-amber-500/15 px-2 py-1 hover:bg-amber-500/30"
+        className="max-w-full truncate rounded-md bg-warning-bg text-warning px-2 py-1 hover:bg-warning-border"
         onClick={() => {
           const pos = text.indexOf(word);
           field.current?.focus();

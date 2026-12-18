@@ -33,8 +33,8 @@ import type { CVData, CVLang } from "../src/types/cv";
 
 const h = React.createElement;
 
-/** Contenu comparable : sans identifiants ni mise en page. */
-const content = (cv: unknown) => JSON.parse(JSON.stringify(cv, (k, v) => (k === "id" || k === "layout" ? undefined : v)));
+/** Contenu comparable : sans identifiants, mise en page ni provenance (non imprimée). */
+const content = (cv: unknown) => JSON.parse(JSON.stringify(cv, (k, v) => (k === "id" || k === "layout" || k === "origin" ? undefined : v)));
 
 /** Écarts champ par champ (« experiences.1.date : attendu … reçu … »). */
 function diff(expected: unknown, actual: unknown, path = ""): string[] {

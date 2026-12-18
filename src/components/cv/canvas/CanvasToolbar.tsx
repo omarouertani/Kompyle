@@ -1,9 +1,14 @@
 "use client";
+import { IconButton } from "@/components/ui/icon-button";
+import { useToolbarLabels } from "@/lib/toolbar-labels";
+import { FontFamilyPicker } from "./FontFamilyPicker";
 
 import { createPortal } from "react-dom";
 import React, { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { useDismiss } from "@/hooks/use-dismiss";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent } from "@/components/ui/popover";
+import { ToolPopover } from "./ToolPopover";
 import { useShortcutPlatform } from "@/lib/shortcuts";
 import { shortcutKeys, type ShortcutId } from "@/lib/shortcut-bindings";
 import { cn } from "@/lib/utils";
@@ -26,7 +31,6 @@ import {
   List,
   Heading1,
   Heading2,
-  ChevronDown,
   Undo2,
   Redo2,
   MoreHorizontal,
@@ -342,7 +346,7 @@ export function CanvasToolbar({
     <>
             {/* Page controls */}
             <ToolGroup wrap={compact}>
-              <ToolButton onClick={onAddPage} title={t("add_page")}>
+              <ToolButton onClick={onAddPage} title={t("add_page")} text={t("add_page")}>
                 <FilePlus size={12} />
               </ToolButton>
               {data && onDataChange && (
@@ -361,7 +365,7 @@ export function CanvasToolbar({
 
             {/* Canvas tools : realign */}
             <ToolGroup>
-              <ToolButton onClick={onRealign} title={t("realign_tooltip")}>
+              <ToolButton onClick={onRealign} title={t("realign_tooltip")} text={t("realign")}>
                 <RotateCcw size={12} />
               </ToolButton>
             </ToolGroup>
@@ -369,7 +373,7 @@ export function CanvasToolbar({
             {/* Info / shortcuts — single icon, tooltip on hover instead of the
                 long help-text strip that used to swallow horizontal space. */}
             <Divider />
-            <ShortcutsHelpButton compact={compact} />
+            <ShortcutsHelpButton />
     </>
   );
 
@@ -382,7 +386,7 @@ export function CanvasToolbar({
             title={t("scope_title", { scope: scopeLabel })}
             className={cn(
               // Fixed width: the controls never shift when the scope changes.
-              "w-[7.5rem] shrink-0 truncate rounded px-1.5 py-0.5 text-center text-[10px] font-medium",
+              "w-[7.5rem] shrink-0 truncate rounded px-1.5 py-0.5 text-center text-xs font-medium",
               noTarget ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary",
             )}
           >
@@ -428,7 +432,7 @@ export function CanvasToolbar({
                 className="px-1.5"
               >
                 <span className="flex flex-col items-center leading-none">
-                  <span className="text-[11px] font-bold text-foreground">A</span>
+                  <span className="text-xs font-bold text-foreground">A</span>
                   <span
                     className="block h-[3px] w-3.5 rounded-sm"
                     style={{ backgroundColor: currentColor }}
@@ -439,7 +443,7 @@ export function CanvasToolbar({
             {swatches(theme.primaryColor, ...recentColors.slice(0, 1), ...brandColors, ...recentColors, "#18181b", "#214d87").slice(0, 3).map(color =>
               <ToolButton key={color} title={t("apply_color", { color })}
                 active={currentColor === color} onClick={() => handlePickColor(color)}>
-                <span className="size-4 rounded-full border border-black/20 ring-1 ring-white/40" style={{ backgroundColor: color }} />
+                <span className="size-4 rounded-full border border-divider" style={{ backgroundColor: color }} />
               </ToolButton>)}
           </ToolGroup>
 
@@ -464,7 +468,7 @@ export function CanvasToolbar({
               }}
             >
               {/* Distinct from Bold: a two-letter mark at weight 600. */}
-              <span aria-hidden className="text-[10px] leading-none tracking-tight" style={{ fontWeight: 600 }}>{t("format_semibold_glyph")}</span>
+              <span aria-hidden className="text-xs leading-none tracking-tight" style={{ fontWeight: 600 }}>{t("format_semibold_glyph")}</span>
             </ToolButton>
             <ToolButton
               title={t("format_italic", { shortcut: keys("italic") })}
@@ -511,10 +515,10 @@ export function CanvasToolbar({
       >
         <div ref={rowRef} data-narrow={rowWidth < LABELS_PX || undefined} className="flex min-h-10 min-w-0 flex-wrap items-center gap-1 px-3 py-1">
           <ToolGroup>
-            <ToolButton title={t("undo", { shortcut: keys("undo") })} disabled={!canUndo} onClick={() => onUndo?.()}>
+            <ToolButton title={t("undo", { shortcut: keys("undo") })} text={t("undo_short")} disabled={!canUndo} onClick={() => onUndo?.()}>
               <Undo2 size={13} strokeWidth={2.25} />
             </ToolButton>
-            <ToolButton title={t("redo", { shortcut: keys("redo") })} disabled={!canRedo} onClick={() => onRedo?.()}>
+            <ToolButton title={t("redo", { shortcut: keys("redo") })} text={t("redo_short")} disabled={!canRedo} onClick={() => onRedo?.()}>
               <Redo2 size={13} strokeWidth={2.25} />
             </ToolButton>
           </ToolGroup>
@@ -594,12 +598,18 @@ export function CanvasStatusBar({ page, pageCount, zoom, onPage, onZoom, onFit }
     <div data-canvas-toolbar role="group" aria-label={t("view_controls")}
       className="flex min-h-9 shrink-0 items-center justify-between gap-2 border-t border-divider bg-chrome px-3">
       {pageCount > 1 ? (
-        <select value={page} onChange={(event) => onPage(Number(event.target.value))} aria-label={t("select_page")}
-          className="rounded border border-input bg-elevated px-1.5 py-0.5 text-xs focus-visible:outline-focus">
-          {Array.from({ length: pageCount }, (_, index) => (
-            <option key={index} value={index}>{t("page_position", { page: index + 1, count: pageCount })}</option>
-          ))}
-        </select>
+        <Select value={String(page)} onValueChange={value => { if (value !== null) onPage(Number(value)); }}>
+          <SelectTrigger size="xs" aria-label={t("select_page")}>
+            <SelectValue>{t("page_position", { page: page + 1, count: pageCount })}</SelectValue>
+          </SelectTrigger>
+          <SelectContent side="top">
+            <SelectGroup>
+              {Array.from({ length: pageCount }, (_, index) => (
+                <SelectItem key={index} value={String(index)}>{t("page_position", { page: index + 1, count: pageCount })}</SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
       ) : <span className="text-xs text-muted-foreground">{t("page_position", { page: 1, count: 1 })}</span>}
       <div className="flex items-center gap-1">
         <ToolButton title={t("zoom_out")} disabled={zoom <= ZOOM_MIN} onClick={() => onZoom(Math.max(ZOOM_MIN, zoom - 0.1))}><Minus size={13} /></ToolButton>
@@ -613,21 +623,7 @@ export function CanvasStatusBar({ page, pageCount, zoom, onPage, onZoom, onFit }
 
 function MoreMenu({ title, children }: { title: string; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const trigger = () => ref.current?.querySelector<HTMLButtonElement>(":scope > button");
-  // Esc / outside click close it; Esc gives the focus back to "More".
-  useDismiss(open, () => {
-    const hadFocus = !!panelRef.current?.contains(document.activeElement);
-    setOpen(false);
-    if (hadFocus) trigger()?.focus();
-  }, ref);
-  // Keyboard: opening moves the focus to the first command; arrows move between commands.
-  useEffect(() => {
-    if (!open) return;
-    const fromKeyboard = document.activeElement === trigger();
-    if (fromKeyboard) panelRef.current?.querySelector<HTMLElement>("button:not(:disabled), input:not(:disabled)")?.focus();
-  }, [open]);
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (!["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
     if (e.target instanceof HTMLInputElement) return;
@@ -640,17 +636,17 @@ function MoreMenu({ title, children }: { title: string; children: React.ReactNod
     items[next].focus();
   };
   return (
-    <div ref={ref} className="relative shrink-0">
-      <ToolButton title={title} active={open} expanded={open} onClick={() => setOpen((o) => !o)} className="gap-1 px-2">
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger className={toolbarPill(open)} onMouseDown={event => event.preventDefault()}>
         <MoreHorizontal size={14} />
         <span className="text-xs">{title}</span>
-      </ToolButton>
-      {open && (
-        <div ref={panelRef} onKeyDown={onKeyDown} role="group" aria-label={title} className="absolute right-0 top-9 z-40 popover-surface p-2 flex w-max max-w-[min(420px,calc(100vw-2rem))] max-h-[55dvh] overflow-auto flex-col items-start gap-2 [&>[data-tool-group]]:border-l-0 [&>[data-tool-group]]:pl-0 [&_[data-divider]]:hidden">
+      </Popover.Trigger>
+      <PopoverContent ref={panelRef} data-canvas-toolbar align="end" aria-label={title}
+        onKeyDown={onKeyDown} initialFocus={type => type === "keyboard"} finalFocus={type => type === "keyboard"}
+        className="p-2 flex w-max max-w-[min(420px,calc(100vw-2rem))] max-h-[min(55dvh,var(--available-height))] overflow-auto flex-col items-start gap-2 [&>[data-tool-group]]:border-l-0 [&>[data-tool-group]]:pl-0 [&_[data-divider]]:hidden">
           {children}
-        </div>
-      )}
-    </div>
+      </PopoverContent>
+    </Popover.Root>
   );
 }
 
@@ -676,129 +672,27 @@ interface ToolButtonProps {
   className?: string;
   /** For a button that opens a menu. */
   expanded?: boolean;
+  /** Short label shown next to the icon when labels are on (Settings › General). */
+  text?: string;
 }
 
-function ToolButton({ children, onClick, active, destructive, disabled, title, className, expanded }: ToolButtonProps) {
+function ToolButton({ children, onClick, active, destructive, disabled, title, className, expanded, text }: ToolButtonProps) {
+  const labels = useToolbarLabels();
   return (
-    <button
-      type="button"
+    <IconButton
+      label={title ?? ""}
       onClick={onClick}
       disabled={disabled}
-      // CRITICAL: mousedown must not steal focus from the TipTap editor of the
-      // EditableText — otherwise the browser focuses this button and the
-      // user's selection collapses, leaving the command nothing to act on.
-      onMouseDown={(e) => e.preventDefault()}
-      title={title}
-      aria-label={title}
-      aria-pressed={expanded === undefined && active !== undefined ? active : undefined}
+      // Keep the TipTap selection when applying a formatting command.
+      onMouseDown={(event) => event.preventDefault()}
+      aria-pressed={expanded === undefined ? active : undefined}
       aria-expanded={expanded}
-      className={cn(
-        "h-7 min-w-7 px-1 flex items-center justify-center rounded transition-colors text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        // Disabled commands keep their tooltip (it says why nothing happens).
-        "disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-transparent",
-        active
-          ? "bg-selected text-foreground"
-          : destructive
-            ? "text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-            : "text-foreground/80 hover:bg-muted hover:text-foreground",
-        className,
-      )}
+      variant={destructive ? "destructive" : "ghost"}
+      className={cn("w-auto min-w-7 px-1 text-xs", text && labels && "gap-1 px-1.5", active && "bg-selected text-primary", className)}
     >
       {children}
-    </button>
-  );
-}
-
-function FontFamilyPicker({
-  value,
-  recent,
-  onChange,
-}: {
-  value: CVFontFamily;
-  /** Polices récemment utilisées (affichées en tête). */
-  recent: CVFontFamily[];
-  onChange: (f: CVFontFamily) => void;
-}) {
-  const t = useTranslations("Canvas");
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const stack = FONT_FAMILIES[value].stack;
-  const label = FONT_FAMILIES[value].label;
-
-  const all = Object.keys(FONT_FAMILIES) as CVFontFamily[];
-  const q = query.trim().toLowerCase();
-  const matches = q ? all.filter((k) => FONT_FAMILIES[k].label.toLowerCase().includes(q) || k.includes(q)) : all;
-  // Récentes en tête (hors recherche) ; jamais en double dans la liste complète.
-  const recentKeys = q ? [] : recent.filter((k) => k in FONT_FAMILIES);
-  const rest = matches.filter((k) => !recentKeys.includes(k));
-
-  const close = () => { setOpen(false); setQuery(""); };
-  const pick = (k: CVFontFamily) => { onChange(k); close(); };
-  const fontRef = useRef<HTMLDivElement>(null);
-  useDismiss(open, close, fontRef);
-
-  const renderItem = (key: CVFontFamily) => (
-    <button
-      key={key}
-      type="button"
-      onClick={() => pick(key)}
-      onMouseDown={(e) => e.preventDefault()}
-      className={cn(
-        "w-full px-2 py-1.5 rounded-md text-left text-xs transition-colors flex items-center justify-between",
-        value === key ? "bg-primary/10 text-primary font-semibold" : "text-foreground hover:bg-primary/10",
-      )}
-      style={{ fontFamily: FONT_FAMILIES[key].stack }}
-    >
-      <span>{FONT_FAMILIES[key].label}</span>
-      <span className="text-muted-foreground text-[10px]">Aa</span>
-    </button>
-  );
-
-  return (
-    <div ref={fontRef} className="relative">
-      <button
-        type="button"
-        onClick={() => (open ? close() : setOpen(true))}
-        onMouseDown={(e) => e.preventDefault()}
-        title={t("format_font")}
-        className="h-6 px-1.5 flex items-center gap-1 rounded hover:bg-muted text-foreground text-[11px] min-w-[78px]"
-        style={{ fontFamily: stack }}
-      >
-        <span className="truncate">{label}</span>
-        <ChevronDown size={11} className="text-muted-foreground shrink-0" />
-      </button>
-      {open && (
-        <>
-          <div className="absolute left-0 top-7 z-40 w-48 popover-surface motion-pop p-1">
-            <input
-              autoFocus
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") close();
-                if (e.key === "Enter" && matches[0]) pick(matches[0]);
-              }}
-              placeholder={t("font_search")}
-              className="mb-1 h-7 w-full px-2 rounded-md border border-border/70 bg-background text-xs outline-none focus:ring-2 focus:ring-primary/30"
-            />
-            <div className="max-h-72 overflow-y-auto">
-              {recentKeys.length > 0 && (
-                <>
-                  <div className="px-2 pt-1 pb-0.5 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">{t("font_recent")}</div>
-                  {recentKeys.map(renderItem)}
-                  <div className="my-1 h-px bg-border/60" />
-                </>
-              )}
-              {rest.map(renderItem)}
-              {matches.length === 0 && (
-                <div className="px-2 py-2 text-[11px] text-muted-foreground">{t("font_none")}</div>
-              )}
-            </div>
-          </div>
-        </>
-      )}
-    </div>
+      {text && labels && <span className="toolbar-pill-label">{text}</span>}
+    </IconButton>
   );
 }
 
@@ -852,7 +746,7 @@ function FontSizeStepper({
         }}
         aria-label={t("format_size")}
         disabled={disabled}
-        className="h-5 w-8 text-center bg-background border border-border/60 rounded text-[10px] font-mono font-semibold text-foreground outline-none focus:ring-2 focus:ring-primary/30"
+        className="h-5 w-8 text-center bg-background border border-border/60 rounded text-xs font-mono font-semibold text-foreground"
       />
       <ToolButton onClick={() => onChange(clamp(Math.floor(size + 1)))} title={t("font_size_increase")} disabled={disabled}>
         <Plus size={12} />
@@ -861,29 +755,19 @@ function FontSizeStepper({
   );
 }
 
-function ShortcutsHelpButton({ compact }: { compact: boolean }) {
+function ShortcutsHelpButton() {
   const t = useTranslations("Canvas");
   const platform = useShortcutPlatform();
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useDismiss(open, () => setOpen(false), ref);
   return (
-    <div ref={ref} className={compact ? "static" : "relative"}>
-      <ToolButton onClick={() => setOpen((o) => !o)} title={t("shortcuts_help")}>
-        <Info size={13} />
-      </ToolButton>
-      {open && (
-        <>
-          <div className={cn("absolute right-0 top-full z-40 w-72 popover-surface motion-pop p-3 text-[11px] text-foreground/90 leading-relaxed", compact && "max-w-full")}>
+    <ToolPopover label={t("shortcuts_help")} icon={<Info size={14} />} open={open} onOpenChange={setOpen}
+      className="w-72 p-3 leading-relaxed">
             <div className="font-semibold text-xs text-foreground mb-1.5">{t("shortcuts_title")}</div>
             <div className="text-muted-foreground">{t("hint", {
               group: shortcutKeys("groupBlocks", platform).join("+"),
               fit: shortcutKeys("fitCanvas", platform).join("+"),
               undo: shortcutKeys("undo", platform).join("+"),
             })}</div>
-          </div>
-        </>
-      )}
-    </div>
+    </ToolPopover>
   );
 }

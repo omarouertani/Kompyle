@@ -251,6 +251,8 @@ export interface CustomSection {
 export type CVLang = "fr" | "en";
 
 export interface CVData {
+  /** Local provenance, independent of editable contact details. */
+  origin?: "sample" | "import";
   /** Langue du contenu. Absente sur les anciens CV : détectée depuis le texte. */
   language?: CVLang;
   personalInfo: PersonalInfo;

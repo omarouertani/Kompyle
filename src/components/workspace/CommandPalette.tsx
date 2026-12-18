@@ -10,7 +10,9 @@ import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogTit
 import { Button } from "@/components/ui/button";
 import { shortcutKeys, type ShortcutId } from "@/lib/shortcut-bindings";
 import { useShortcutPlatform } from "@/lib/shortcuts";
-import { matchesQuery } from "@/lib/workspace";
+import { ADD_ENTRY_LABEL, LIST_SECTIONS, type ListSection } from "@/lib/section-entry";
+import type { SettingsSection } from "@/components/settings/SettingsDialog";
+import { FILTERS, matchesQuery } from "@/lib/workspace";
 import { cn } from "@/lib/utils";
 import type { WorkspaceProps } from "./Dashboard";
 
@@ -21,9 +23,21 @@ interface Command {
   run: () => void;
   shortcut?: ShortcutId;
   keywords?: string;
+  disabledReason?: string;
 }
 
-export function CommandPalette({ actions, documents, store, onClose }: WorkspaceProps & { onClose: () => void }) {
+interface PaletteProps extends WorkspaceProps {
+  onClose: () => void;
+  onSettings: (section: SettingsSection) => void;
+  onTranslate: () => void;
+  documentReady: boolean;
+  onAddEntry: (section: ListSection) => void;
+}
+
+export function CommandPalette({ actions, documents, store, onClose, onSettings, onTranslate, documentReady, onAddEntry }: PaletteProps) {
+  const settings = useTranslations("Settings");
+  const builder = useTranslations("Builder");
+  const ti = useTranslations("CVImport");
   const t = useTranslations("Home");
   const tw = useTranslations("Workspace");
   const tl = useTranslations("ProfileLibrary");
@@ -36,6 +50,7 @@ export function CommandPalette({ actions, documents, store, onClose }: Workspace
   const [index, setIndex] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const list = useId();
+  const unavailable = documentReady ? undefined : tw("document_required");
   const commands: Command[] = [
     { label: t("title"), icon: House, run: () => actions.view("home") },
     { label: tl("title"), icon: UsersRound, run: actions.library },
@@ -46,13 +61,27 @@ export function CommandPalette({ actions, documents, store, onClose }: Workspace
     { label: tw("view_letter"), icon: Mail, run: () => actions.view("letter") },
     { label: tw("view_ats"), icon: ShieldCheck, run: () => actions.view("ats") },
     { label: ta("title_view"), icon: Briefcase, run: () => actions.applications("all") },
+    { label: tr("list"), detail: ta("title_view"), icon: Briefcase, run: () => actions.applications("all", undefined, "list") },
     { label: tr("board"), detail: ta("title_view"), icon: Columns3, run: () => actions.applications("all", undefined, "board") },
     { label: tr("calendar"), detail: ta("title_view"), icon: CalendarDays, run: () => actions.applications("all", undefined, "calendar") },
     { label: tr("stats"), detail: ta("title_view"), icon: ChartNoAxesColumn, run: () => actions.applications("all", undefined, "stats") },
     { label: ts("togglePanel"), icon: PanelRightOpen, run: actions.assistant, shortcut: "togglePanel" },
-    { label: ts("export"), icon: Download, run: actions.exportDocument, shortcut: "export" },
+    { label: ts("export"), icon: Download, run: actions.exportDocument, shortcut: "export", disabledReason: unavailable },
     { label: tb("command"), icon: Database, run: actions.backup },
     { label: ts("settings"), icon: Settings, run: actions.settings, shortcut: "settings" },
+    { label: ti("translate_import"), icon: FileText, run: onTranslate, disabledReason: unavailable },
+    ...(Object.keys(LIST_SECTIONS) as ListSection[]).map(section => ({
+      label: builder(ADD_ENTRY_LABEL[section]), detail: tw("view_cv"), icon: Plus,
+      run: () => onAddEntry(section), disabledReason: unavailable,
+    })),
+    ...FILTERS.filter(filter => filter !== "all").map(filter => ({
+      label: ta(`filter_${filter}`), detail: ta("title_view"), icon: Briefcase,
+      run: () => actions.applications(filter, undefined, "list"),
+    })),
+    ...(["general", "ai", "profiles", "shortcuts", "about"] as const).map(section => ({
+      label: settings(`nav_${section}`), detail: ts("settings"), icon: Settings,
+      run: () => onSettings(section),
+    })),
   ];
   const docs: Command[] = documents.map((doc) => ({
     label: doc.row.name, icon: doc.kind === "cv" ? FileText : Mail,
@@ -77,7 +106,7 @@ export function CommandPalette({ actions, documents, store, onClose }: Workspace
   }, [selected, query]);
 
   const choose = (command?: Command) => {
-    if (!command) return;
+    if (!command || command.disabledReason) return;
     onClose();
     command.run();
   };
@@ -85,12 +114,12 @@ export function CommandPalette({ actions, documents, store, onClose }: Workspace
   return (
     <AlertDialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <AlertDialogContent role="dialog" className="max-w-xl gap-0 overflow-hidden rounded-xl p-0"
-        onOpenAutoFocus={(event) => { event.preventDefault(); input.current?.focus(); }}>
+        initialFocus={input}>
         <AlertDialogTitle className="sr-only">{ts("commands")}</AlertDialogTitle>
         <AlertDialogDescription className="sr-only">{t("keys")}</AlertDialogDescription>
         <div className="flex items-center gap-3 border-b border-divider px-4 py-3">
           <Search size={18} className="text-muted-foreground" />
-          <input ref={input} className="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none"
+          <input ref={input} className="h-8 min-w-0 flex-1 rounded-md bg-transparent px-2 text-sm placeholder:text-muted-foreground"
             role="combobox" aria-expanded aria-autocomplete="list" aria-controls={list}
             aria-activedescendant={active >= 0 ? selected : undefined} aria-label={t("search")}
             placeholder={t("search")} value={query} autoComplete="off"
@@ -114,12 +143,12 @@ export function CommandPalette({ actions, documents, store, onClose }: Workspace
               {group.items.map((command) => {
                 const i = offset++;
                 return (
-                  <div key={i} id={list + "-" + i} role="option" aria-selected={active === i}
+                  <div key={i} id={list + "-" + i} role="option" aria-disabled={!!command.disabledReason} aria-selected={active === i}
                     onMouseMove={() => setIndex(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(command)}
-                    className={cn("flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm", active === i && "bg-selected")}>
+                    className={cn("flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground", active === i && "bg-selected")}>
                     <command.icon size={16} className={cn("shrink-0", active === i ? "text-primary" : "text-muted-foreground")} />
                     <span className="min-w-0 flex-1 truncate">{command.label}</span>
-                    {command.detail && <span className="max-w-[45%] truncate text-xs text-muted-foreground">{command.detail}</span>}
+                    {command.disabledReason ? <span className="text-xs text-muted-foreground">{command.disabledReason}</span> : command.detail && <span className="max-w-[45%] truncate text-xs text-muted-foreground">{command.detail}</span>}
                     {command.shortcut && <kbd className="font-sans text-xs text-muted-foreground">{shortcutKeys(command.shortcut, platform).join("+")}</kbd>}
                   </div>
                 );

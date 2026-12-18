@@ -57,7 +57,7 @@ export function ATSScoreChart({ score, size = 168 }: ATSScoreChartProps) {
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center" aria-hidden>
         <span className="font-serif text-5xl font-bold leading-none tabular-nums text-foreground">{value}</span>
-        <span className="mt-1.5 text-[11px] font-medium tracking-wide text-muted-foreground">/ 100</span>
+        <span className="mt-1.5 text-xs font-medium tracking-wide text-muted-foreground">/ 100</span>
       </div>
     </div>
   );

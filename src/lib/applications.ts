@@ -24,7 +24,7 @@ export const applicationFormSchema = z.object({
   title: z.string().trim().min(1).max(180),
   company: z.string().trim().min(1).max(180),
   url: z.string().trim().pipe(z.union([z.literal(""), z.url({ protocol: /^https?$/, normalize: true }).max(2048)])),
-  posting: z.string().trim().min(1).max(60_000),
+  posting: z.string().trim().max(60_000),
   stage: z.enum(APPLICATION_STAGES),
   contact: z.string().trim().max(300),
   notes: z.string().trim().max(12_000),
@@ -72,7 +72,7 @@ export interface RecentApplicationExport {
 }
 
 export function newApplication(posting = "", documentId: string | null = null): ApplicationForm {
-  return { title: "", company: "", url: "", posting, stage: "preparing", contact: "", notes: "", followUp: "", interview: "", documentId };
+  return { ...postingFields(posting), url: "", posting, stage: "preparing", contact: "", notes: "", followUp: "", interview: "", documentId };
 }
 
 export function applicationCvRevision(cv: CVData) {
@@ -87,4 +87,11 @@ export function applicationCvRevision(cv: CVData) {
 
 export function isClosedApplication(stage: ApplicationStage) {
   return stage === "accepted" || stage === "rejected" || stage === "withdrawn";
+}
+
+// Only suggest explicitly labelled values. Never infer from arbitrary prose.
+export function postingFields(posting: string) {
+  const title = /^(?:poste|intitulé du poste|job title|position|role)[ \t]*[:：][ \t]*(.+)$/im.exec(posting)?.[1].trim() ?? "";
+  const company = /^(?:entreprise|société|company|employer)[ \t]*[:：][ \t]*(.+)$/im.exec(posting)?.[1].trim() ?? "";
+  return { title: title.slice(0, 180), company: company.slice(0, 180) };
 }

@@ -54,10 +54,10 @@ export function ApplicationCalendar({ items, today, open, create, schedule }: {
             {step < 0 ? <ChevronLeft /> : <ChevronRight />}
           </Button>)}
         </header>
-        <div className="grid grid-cols-7 text-center text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+        <div className="grid grid-cols-7 text-center text-xs font-medium uppercase tracking-wide text-muted-foreground">
           {days.slice(0, 7).map(day => <span key={day} className="pb-2">{format(day, { weekday: "short" })}</span>)}
         </div>
-        <div className="grid flex-1 grid-cols-7 grid-rows-6 gap-px overflow-hidden rounded-md border border-divider bg-divider">
+        <div className="grid flex-1 grid-cols-7 grid-rows-6 gap-px overflow-hidden rounded-xl border border-divider bg-divider">
           {days.map(day => {
             const entries = byDay.get(day) ?? [];
             const inMonth = day.slice(0, 7) === month.slice(0, 7);
@@ -69,15 +69,15 @@ export function ApplicationCalendar({ items, today, open, create, schedule }: {
                 const step = new Map([["ArrowLeft", -1], ["ArrowRight", 1], ["ArrowUp", -7], ["ArrowDown", 7]]).get(event.key);
                 if (step) { event.preventDefault(); focusDay(shiftDate(day, step)); }
               }}
-              className={cn("flex min-h-12 flex-col items-center gap-1 bg-elevated p-1 text-xs hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring @2xl:min-h-20 @2xl:items-start",
-                !inMonth && "bg-panel text-muted-foreground", selected === day && "bg-selected ring-2 ring-inset ring-primary")}>
+              className={cn("flex min-h-12 flex-col items-center gap-1 bg-elevated p-1 text-xs hover:bg-muted @2xl:min-h-20 @2xl:items-start",
+                !inMonth && "bg-chrome text-muted-foreground", selected === day && "bg-selected text-primary font-semibold")}>
               <span className={cn("grid size-6 place-items-center rounded-full font-medium tabular-nums", today === day && "bg-primary text-primary-foreground")}>{Number(day.slice(-2))}</span>
               <span className="flex w-full justify-center gap-1 @2xl:flex-col">
-                {entries.slice(0, 2).map(event => <span key={event.key} className={cn("size-1.5 truncate rounded-full text-left @2xl:h-auto @2xl:w-full @2xl:rounded @2xl:px-1 @2xl:text-[11px]",
+                {entries.slice(0, 2).map(event => <span key={event.key} className={cn("size-1.5 truncate rounded-full text-left @2xl:h-auto @2xl:w-full @2xl:rounded @2xl:px-1 @2xl:text-xs",
                   event.kind === "followUp" ? "bg-primary @2xl:bg-primary/10 @2xl:text-primary" : "bg-chart-2 @2xl:bg-chart-2/15")}>
                   <span className="hidden @2xl:inline">{event.kind === "interview" && event.date.slice(11, 16) + " "}{event.item.company}</span>
                 </span>)}
-                {entries.length > 2 && <span className="text-[10px]">+{entries.length - 2}</span>}
+                {entries.length > 2 && <span className="text-xs">+{entries.length - 2}</span>}
               </span>
             </button>;
           })}

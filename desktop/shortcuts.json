@@ -9,6 +9,21 @@
     "cyclePanes": "F6",
     "tour": "F1"
   },
+  "navigation": {
+    "goHome": "G H",
+    "goCV": "G C",
+    "goLetter": "G L",
+    "goATS": "G A",
+    "goApplications": "G K",
+    "goBoard": "G B",
+    "goList": "G I",
+    "goCalendar": "G D",
+    "goStats": "G S",
+    "newApplication": "N",
+    "moveStage": "[ ]",
+    "pickApplication": "X",
+    "renameProfile": "F2"
+  },
   "assistant": {
     "submitAssistant": "Primary+Enter"
   },
@@ -20,6 +35,10 @@
       "linux": "Primary+Shift+Z"
     },
     "fitCanvas": "Primary+0",
+    "selectBlock": "Escape",
+    "editBlock": "Enter",
+    "moveBlock": "↑↓←→",
+    "deleteBlock": "Delete",
     "selectBlocks": "Primary+A",
     "copyBlocks": "Primary+C",
     "pasteBlocks": "Primary+V",

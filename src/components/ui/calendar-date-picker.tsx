@@ -41,7 +41,7 @@ function CalendarMonth({ value, max, onSelect }: {
       </DatePickerNavigation>
       <div className="grid grid-cols-7 gap-0.5 text-center">
         {Array.from({ length: 7 }, (_, index) => (
-          <span aria-hidden key={index} className="pb-1 text-[11px] font-medium text-muted-foreground">
+          <span aria-hidden key={index} className="pb-1 text-xs font-medium text-muted-foreground">
             {weekday.format(new Date(2023, 0, 1 + weekStartsOn + index, 12))}
           </span>
         ))}
@@ -85,7 +85,7 @@ export function CalendarDatePicker({ id, value, max, onChange, disabled, contain
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger id={id} ref={triggerRef} disabled={disabled}
-        render={<Button size="sm" variant="outline" className={cn("w-full justify-start", !value && "text-muted-foreground")} />}>
+        render={<Button size="sm" variant="outline" className={cn("h-9 w-full justify-start gap-2 rounded-lg border-input", !value && "text-muted-foreground")} />}>
         <CalendarDays size={14} />
         <span className="truncate">{display || t("choose_day")}</span>
       </Popover.Trigger>

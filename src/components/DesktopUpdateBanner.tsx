@@ -90,7 +90,7 @@ export function DesktopUpdateBanner({ onOpenUpdates, onInstall }: DesktopUpdateB
     <div
       role={tone === "error" ? "alert" : "status"}
       data-tour="update-banner"
-      className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-divider bg-panel px-3 py-1.5 text-sm"
+      className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border-subtle bg-chrome px-3 py-1.5 text-sm"
     >
       <Icon size={16} className={tone === "error" ? "shrink-0 text-destructive" : "shrink-0 text-primary"} aria-hidden />
       <span className="min-w-0 flex-1 basis-48 text-foreground">{text}</span>

@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Popover, PopoverContent } from "@/components/ui/popover";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import type { CVData } from "@/types/cv";
@@ -39,23 +39,9 @@ export function RevisionsMenu({ documentId, savedDocumentId, data, template, sco
   const [name, setName] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const [anchor, setAnchor] = useState<{ top: number; left: number } | null>(null);
-  useDismiss(open, () => setOpen(false), ref, panelRef);
-
-  // The command row clips its overflow: the panel is drawn in a portal, under the button.
-  useLayoutEffect(() => {
-    if (!open) return;
-    const place = () => {
-      const r = triggerRef.current?.getBoundingClientRect();
-      if (r) setAnchor({ top: r.bottom + 6, left: Math.max(8, Math.min(r.right - 320, window.innerWidth - 328)) });
-    };
-    place();
-    window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
-  }, [open]);
+  useDismiss(open, () => setOpen(false), triggerRef, panelRef);
 
   const refresh = useCallback(async (id: string | null) => {
     try {
@@ -147,29 +133,24 @@ export function RevisionsMenu({ documentId, savedDocumentId, data, template, sco
   };
 
   return (
-    <div ref={ref} className={cn("relative shrink-0", className)}>
-      <button
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger
         ref={triggerRef}
         type="button"
-        onClick={() => setOpen((o) => !o)}
         disabled={disabled}
-        aria-expanded={open}
-        aria-haspopup="dialog"
         title={t("button_title")}
         className={cn(
-          "inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40",
-          open && "bg-selected text-foreground",
+          "inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40",
+          open && "bg-selected text-foreground", className,
         )}
       >
         <History size={14} />
         <span className="@max-5xl:sr-only">{t("button")}</span>
-      </button>
-
-      {open && anchor && createPortal(
-        <div ref={panelRef} role="dialog" aria-label={t("title")} style={{ top: anchor.top, left: anchor.left }} className="fixed z-50 flex w-80 flex-col gap-3 popover-surface motion-pop p-3">
+      </Popover.Trigger>
+      <PopoverContent ref={panelRef} aria-label={t("title")} align="end" className="flex w-80 flex-col gap-3 p-3">
           <div>
             <p className="text-sm font-semibold text-foreground">{t("title")}</p>
-            <p className="text-[11px] text-muted-foreground">{t("scope", { scope: scopeLabel })}</p>
+            <p className="text-xs text-muted-foreground">{t("scope", { scope: scopeLabel })}</p>
           </div>
 
           <form
@@ -185,7 +166,7 @@ export function RevisionsMenu({ documentId, savedDocumentId, data, template, sco
               maxLength={80}
               placeholder={t("name_placeholder")}
               aria-label={t("name_label")}
-              className="h-8 min-w-0 flex-1 rounded-md border border-border/70 bg-background px-2 text-xs text-foreground outline-none focus:border-primary/40 focus:ring-2 focus:ring-primary/30"
+              className="h-8 min-w-0 flex-1 rounded-md border border-border/70 bg-background px-2 text-xs text-foreground"
             />
             <button
               type="submit"
@@ -199,35 +180,35 @@ export function RevisionsMenu({ documentId, savedDocumentId, data, template, sco
 
           <div className="max-h-72 overflow-y-auto scrollbar-thin">
             {loadError ? (
-              <p role="alert" className="text-[11px] text-destructive">
+              <p role="alert" className="text-xs text-destructive">
                 {t("load_failed")}{" "}
                 <button type="button" className="underline" onClick={() => void refresh(documentId)}>
                   {t("retry")}
                 </button>
               </p>
             ) : items === null ? (
-              <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Loader2 size={12} className="animate-spin" /> {t("loading")}
               </p>
             ) : items.length === 0 ? (
-              <p className="text-[11px] leading-snug text-muted-foreground">{t("empty")}</p>
+              <p className="text-xs leading-snug text-muted-foreground">{t("empty")}</p>
             ) : (
               <ul className="flex flex-col gap-1" aria-label={t("list_label")}>
                 {items.map((rev) => (
                   <li key={rev.id} className="group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-muted/60">
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-medium text-foreground" title={rev.name}>{rev.name}</p>
-                      <p className="text-[10px] text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         {formatDate(rev.created_at)}
                         {rev.auto && <span className="ml-1.5 rounded bg-muted px-1 py-px">{t("auto_badge")}</span>}
                       </p>
                     </div>
                     {confirmDelete === rev.id ? (
                       <span className="flex shrink-0 items-center gap-1">
-                        <button type="button" disabled={busy !== null} onClick={() => void remove(rev)} className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-destructive hover:bg-destructive/10">
+                        <button type="button" disabled={busy !== null} onClick={() => void remove(rev)} className="rounded px-1.5 py-0.5 text-xs font-semibold text-destructive hover:bg-destructive/10">
                           {t("delete_confirm")}
                         </button>
-                        <button type="button" onClick={() => setConfirmDelete(null)} className="rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-muted">
+                        <button type="button" onClick={() => setConfirmDelete(null)} className="rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted">
                           {t("cancel")}
                         </button>
                       </span>
@@ -239,7 +220,7 @@ export function RevisionsMenu({ documentId, savedDocumentId, data, template, sco
                           onClick={() => void restore(rev)}
                           title={t("restore_hint")}
                           aria-label={t("restore_named", { name: rev.name })}
-                          className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-[10px] font-semibold text-foreground hover:bg-primary/10 disabled:opacity-40"
+                          className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs font-semibold text-foreground hover:bg-primary/10 disabled:opacity-40"
                         >
                           {busy === rev.id ? <Loader2 size={11} className="animate-spin" /> : <RotateCcw size={11} />}
                           {t("restore")}
@@ -261,9 +242,7 @@ export function RevisionsMenu({ documentId, savedDocumentId, data, template, sco
               </ul>
             )}
           </div>
-        </div>,
-        document.body,
-      )}
-    </div>
+      </PopoverContent>
+    </Popover.Root>
   );
 }

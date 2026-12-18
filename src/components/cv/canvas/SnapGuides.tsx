@@ -43,7 +43,7 @@ export function SnapGuides({ guides }: { guides: SnapGuide[] }) {
               <div className="absolute left-[-3px] top-0 w-[7px] h-px" style={{ backgroundColor: DISTANCE_COLOR }} />
               <div className="absolute left-[-3px] bottom-0 w-[7px] h-px" style={{ backgroundColor: DISTANCE_COLOR }} />
               <span
-                className="absolute left-1 -translate-y-1/2 px-1 py-px rounded text-[8px] font-semibold font-mono text-white whitespace-nowrap"
+                className="absolute left-1 -translate-y-1/2 px-1 py-px rounded text-xs font-semibold font-mono text-white whitespace-nowrap"
                 style={{ top: mid - px(g.start), backgroundColor: DISTANCE_COLOR }}
               >
                 {g.label}
@@ -58,7 +58,7 @@ export function SnapGuides({ guides }: { guides: SnapGuide[] }) {
             <div className="absolute top-[-3px] left-0 h-[7px] w-px" style={{ backgroundColor: DISTANCE_COLOR }} />
             <div className="absolute top-[-3px] right-0 h-[7px] w-px" style={{ backgroundColor: DISTANCE_COLOR }} />
             <span
-              className="absolute top-1 -translate-x-1/2 px-1 py-px rounded text-[8px] font-semibold font-mono text-white whitespace-nowrap"
+              className="absolute top-1 -translate-x-1/2 px-1 py-px rounded text-xs font-semibold font-mono text-white whitespace-nowrap"
               style={{ left: mid - px(g.start), backgroundColor: DISTANCE_COLOR }}
             >
               {g.label}

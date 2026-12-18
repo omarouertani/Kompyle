@@ -158,7 +158,7 @@ export function CVImportView({ backLabel, onClose, initialFile, ai, onSettings, 
           <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground" onClick={onClose} disabled={applying}>
             <ArrowLeft size={14} />
             <span className="truncate">{backLabel}</span>
-            <kbd className="ml-1 hidden rounded border border-divider px-1 font-sans text-[10px] font-medium text-muted-foreground sm:inline">Esc</kbd>
+            <kbd className="ml-1 hidden rounded border border-divider px-1 font-sans text-xs font-medium text-muted-foreground sm:inline">Esc</kbd>
           </Button>
           <span className="h-4 w-px shrink-0 bg-divider" aria-hidden />
           <h2 id="import-title" ref={headingRef} tabIndex={-1} className="truncate px-1.5 text-sm font-semibold text-foreground outline-none">
@@ -211,7 +211,7 @@ export function CVImportView({ backLabel, onClose, initialFile, ai, onSettings, 
                     onDrop={onDrop}
                     data-icon-trigger
                     className={cn(
-                      "flex min-h-52 cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed bg-panel px-4 py-8 text-center transition-colors focus-within:ring-2 focus-within:ring-focus",
+                      "flex min-h-52 cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed bg-panel px-4 py-8 text-center transition-colors",
                       dragOver ? "border-primary bg-selected" : "border-input hover:border-primary/60",
                     )}
                   >
@@ -245,7 +245,7 @@ export function CVImportView({ backLabel, onClose, initialFile, ai, onSettings, 
                       value={pasted}
                       onChange={(e) => setPasted(e.target.value)}
                       placeholder={t("paste_placeholder")}
-                      className="min-h-52 w-full resize-y rounded-md border border-input bg-elevated px-3.5 py-3 text-sm leading-relaxed focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus/30"
+                      className="min-h-52 w-full resize-y rounded-md border border-input bg-elevated px-3.5 py-3 text-sm leading-relaxed"
                     />
                     <Button size="sm" className="h-8 self-end text-xs" disabled={!pasted.trim()} onClick={() => imp.submitPastedText(pasted)}>
                       <Check size={14} />
@@ -309,7 +309,7 @@ export function CVImportView({ backLabel, onClose, initialFile, ai, onSettings, 
 
           </SidebarPanel>
           {/* ── Preview: silhouette → local excerpt → extracted information ── */}
-          <div className="min-h-0 bg-panel p-4 @3xl:overflow-y-auto @3xl:p-5">
+          <div className="min-h-0 bg-workspace p-4 @3xl:overflow-y-auto @3xl:p-5">
             {choosing && (
               <div className="flex h-full min-h-64 flex-col items-center justify-center gap-4 text-center">
                 <div aria-hidden className="flex aspect-[1/1.414] w-32 flex-col gap-2 rounded-sm border border-divider bg-elevated p-3.5">

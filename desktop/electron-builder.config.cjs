@@ -46,7 +46,7 @@ module.exports = {
   // update. Other system languages fall back to en-US.
   electronLanguages: ["en-US", "en-GB", "fr"],
   fileOptions: {
-    files: ["main.cjs", "preload.cjs", "updater.cjs", "shortcuts.json", "splash.html", "build/icon.png", "locales/*.json", "launch-options.json", "package.json"],
+    files: ["main.cjs", "preload.cjs", "updater.cjs", "shortcuts.json", "chrome.json", "splash.html", "build/icon.png", "locales/*.json", "launch-options.json", "package.json"],
   },
   // The app code is packed in asar (the default). The Next.js standalone server
   // (with its own node_modules) runs outside asar, in resources/server. It is

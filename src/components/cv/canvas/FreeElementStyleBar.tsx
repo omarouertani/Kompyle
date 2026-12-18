@@ -1,4 +1,6 @@
 "use client";
+import { IconButton } from "@/components/ui/icon-button";
+
 
 import { ColorPicker } from "./ColorPicker";
 
@@ -55,7 +57,7 @@ export function FreeElementStyleBar({ el, defaultTextColor, accent, brandColors 
             title={t("free_none")}
             active={!value || value === NONE}
             onClick={() => onValue(NONE)}
-            className="bg-[linear-gradient(135deg,transparent_45%,#ef4444_45%,#ef4444_55%,transparent_55%)] bg-white"
+            className="bg-[linear-gradient(135deg,transparent_45%,#ef4444_45%,#ef4444_55%,transparent_55%)] bg-paper"
           />
         )}
         {palette.map((c) => (
@@ -75,7 +77,7 @@ export function FreeElementStyleBar({ el, defaultTextColor, accent, brandColors 
             type="button"
             onClick={() => onValue(o)}
             className={cn(
-              "h-6 min-w-7 px-1.5 text-[10px] font-medium transition-colors border-r border-border/50 last:border-r-0",
+              "h-6 min-w-7 px-1.5 text-xs font-medium transition-colors border-r border-border/50 last:border-r-0",
               value === o ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:bg-muted/60",
             )}
           >
@@ -92,7 +94,7 @@ export function FreeElementStyleBar({ el, defaultTextColor, accent, brandColors 
       data-canvas-toolbar
       role="toolbar"
       aria-label={t("free_style_title")}
-      className="absolute top-9 left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-end gap-x-4 gap-y-2 max-w-[calc(100%-24px)] px-3 py-2 rounded-xl popover-surface shadow-lg text-[10px] text-muted-foreground"
+      className="absolute top-9 left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-end gap-x-4 gap-y-2 max-w-[calc(100%-24px)] px-3 py-2 rounded-xl popover-surface shadow-lg text-xs text-muted-foreground"
       onMouseDown={(e) => e.stopPropagation()}
     >
       {el.kind === "text" && (
@@ -123,8 +125,8 @@ export function FreeElementStyleBar({ el, defaultTextColor, accent, brandColors 
       )}
       {/* Actions courantes, sans passer par le clic droit. */}
       <div className="flex items-center gap-1 self-center border-l border-border/60 pl-3">
-        <IconAction title={t("menu_duplicate")} onClick={onDuplicate}><Copy size={13} /></IconAction>
-        <IconAction title={t("menu_delete_block")} onClick={onDelete} danger><Trash2 size={13} /></IconAction>
+        <IconButton label={t("menu_duplicate")} onClick={onDuplicate}><Copy size={13} /></IconButton>
+        <IconButton label={t("menu_delete_block")} onClick={onDelete} variant="destructive"><Trash2 size={13} /></IconButton>
       </div>
     </div>
   );
@@ -133,7 +135,7 @@ export function FreeElementStyleBar({ el, defaultTextColor, accent, brandColors 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-[9.5px] font-semibold uppercase tracking-wide">{label}</span>
+      <span className="text-xs font-semibold uppercase tracking-wide">{label}</span>
       {children}
     </div>
   );
@@ -147,24 +149,10 @@ function Swatch({ title, active, onClick, className, style }: { title: string; a
       aria-label={title}
       aria-pressed={active}
       onClick={onClick}
-      className={cn("relative size-5 rounded-full border border-black/15 transition-transform hover:scale-110", active && "ring-2 ring-primary ring-offset-1 ring-offset-popover", className)}
+      className={cn("color-swatch relative size-5 rounded-full border border-black/15 transition-transform hover:scale-110", active && "border-primary", className)}
       style={style}
     >
       {active && <Check size={10} strokeWidth={3} className="absolute inset-0 m-auto text-white mix-blend-difference" />}
-    </button>
-  );
-}
-
-function IconAction({ title, onClick, danger, children }: { title: string; onClick: () => void; danger?: boolean; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      title={title}
-      aria-label={title}
-      onClick={onClick}
-      className={cn("flex size-7 items-center justify-center rounded-md transition-colors", danger ? "hover:bg-destructive/10 hover:text-destructive" : "hover:bg-muted/70 hover:text-foreground")}
-    >
-      {children}
     </button>
   );
 }

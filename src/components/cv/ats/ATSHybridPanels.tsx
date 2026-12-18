@@ -147,7 +147,7 @@ function ScoreBar({ label, desc, value, na }: { label: string; desc: string; val
           />
         )}
       </div>
-      <p className="text-[11px] leading-snug text-muted-foreground">{desc}</p>
+      <p className="text-xs leading-snug text-muted-foreground">{desc}</p>
     </div>
   );
 }
@@ -198,7 +198,7 @@ export function ATSMethodology({ analysis, report }: { analysis: HybridATSAnalys
             {t("methodology_ai_subscores")} — {t("sub_keywords")} {report.subScores.keywords} · {t("sub_skills")} {report.subScores.skills} · {t("sub_experience")} {report.subScores.experience} · {t("sub_formatting")} {report.subScores.formatting}
           </p>
         )}
-        <p className="text-[11px]">{t("methodology_version", { version: String(analysis.methodologyVersion) })}</p>
+        <p className="text-xs">{t("methodology_version", { version: String(analysis.methodologyVersion) })}</p>
       </div>
     </details>
   );
@@ -296,7 +296,7 @@ function RequirementRow({ r }: { r: HybridRequirement }) {
 function EvidenceBlock({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
+      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
       <div>{children}</div>
     </div>
   );

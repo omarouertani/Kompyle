@@ -18,7 +18,7 @@ export function Suggestion({
     <button
       type="button"
       className={cn(
-        "flex h-6 items-center gap-1 rounded-full border border-border px-2.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50",
+        "flex h-6 items-center gap-1 rounded-full border border-border px-2.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50",
         className
       )}
       {...props}

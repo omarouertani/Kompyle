@@ -82,5 +82,5 @@ export function useATSCheckedVersions() {
     return ids.has(versionId);
   }, [ids]);
 
-  return { isChecked, markChecked };
+  return { isChecked, markChecked, count: ids.size };
 }

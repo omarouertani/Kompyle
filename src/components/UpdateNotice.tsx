@@ -115,13 +115,13 @@ export function UpdateNotice() {
                   <span className="text-xs font-semibold tabular-nums text-foreground">v{r.version}</span>
                   <span
                     className={cn(
-                      "rounded-full px-1.5 py-px text-[10px] font-semibold",
+                      "rounded-full px-1.5 py-px text-xs font-semibold",
                       r.type === "feature" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
                     )}
                   >
                     {r.type === "feature" ? t("type_feature") : t("type_fix")}
                   </span>
-                  <span className="ml-auto text-[10px] text-muted-foreground">{r.date}</span>
+                  <span className="ml-auto text-xs text-muted-foreground">{r.date}</span>
                 </div>
                 <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{pickLocale(r.summary, locale)}</p>
                 {r.type === "feature" && (r.features?.length ?? 0) > 0 && (
@@ -147,7 +147,7 @@ export function UpdateNotice() {
               <ArrowUpCircle size={14} />
               {t("desktop_download")}
             </a>
-            <p className="text-[11px] leading-snug text-muted-foreground">{t("desktop_hint")}</p>
+            <p className="text-xs leading-snug text-muted-foreground">{t("desktop_hint")}</p>
           </div>
           ) : (
           <div className="flex flex-col gap-1.5">
@@ -162,8 +162,8 @@ export function UpdateNotice() {
                     aria-selected={mode === m}
                     onClick={() => setMode(m)}
                     className={cn(
-                      "rounded px-2 py-0.5 text-[10px] font-semibold transition-colors",
-                      mode === m ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                      "rounded px-2 py-0.5 text-xs font-semibold transition-colors",
+                      mode === m ? "bg-selected text-primary" : "text-muted-foreground hover:text-foreground"
                     )}
                   >
                     {t(`mode_${m}`)}
@@ -172,13 +172,13 @@ export function UpdateNotice() {
               </div>
             </div>
             <div className="flex items-center gap-1.5 rounded-lg border border-border/60 bg-muted/40 py-1.5 pr-1.5 pl-2.5">
-              <code className="min-w-0 flex-1 select-all overflow-x-auto whitespace-nowrap font-mono text-[11px] text-foreground no-scrollbar">
+              <code className="min-w-0 flex-1 select-all overflow-x-auto whitespace-nowrap font-mono text-xs text-foreground no-scrollbar">
                 {COMMANDS[mode]}
               </code>
               <button
                 type="button"
                 onClick={copy}
-                className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[10px] font-semibold text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
+                className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs font-semibold text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
                 aria-label={t("copy")}
               >
                 {copied ? <Check size={12} /> : <Copy size={12} />}
@@ -186,9 +186,9 @@ export function UpdateNotice() {
               </button>
             </div>
             {copyFailed && (
-              <p role="status" className="text-[11px] leading-snug text-destructive">{t("copy_failed")}</p>
+              <p role="status" className="text-xs leading-snug text-destructive">{t("copy_failed")}</p>
             )}
-            <p className="text-[11px] leading-snug text-muted-foreground">{t("data_kept")}</p>
+            <p className="text-xs leading-snug text-muted-foreground">{t("data_kept")}</p>
           </div>
           )}
 

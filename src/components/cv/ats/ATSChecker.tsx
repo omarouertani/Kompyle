@@ -1,10 +1,12 @@
 "use client";
 
 import { SidebarPanel, useSidebarHost } from "@/components/workspace/Sidebar";
+import type { AdaptDestination } from "./ATSAdaptPanel";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Briefcase, ChevronDown, FileText, ScanText } from "@/components/icons";
+import { ProviderKeyPopover } from "@/components/ApiKeysDialog";
+import { Briefcase, ChevronDown, FileText, ScanText, Mail } from "@/components/icons";
 import type { CVData } from "@/types/cv";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -36,12 +38,13 @@ interface ATSCheckerProps {
   /** Incremented by the parent to audit the selected version against `jobDescription` (explicit action from the assistant). */
   runKey?: number;
   postingKey: number;
+  onWriteLetter: (posting: string) => void;
   onSaveApplication: (posting: string, audit: ApplicationAudit | null) => void;
   onApplicationAudit: (posting: string, audit: ApplicationAudit) => void;
   /** Notifie le parent qu'un audit s'est terminé avec succès (pour le marquage). */
   onChecked: (versionId: string | null) => void;
   /** Le panneau « Adapter ce CV » applique le CV raffiné via cette callback. */
-  onApplyRefinedCV: (cv: CVData) => void;
+  onApplyRefinedCV: (cv: CVData, destination: AdaptDestination) => void;
   /** Opens the AI key settings (missing or rejected key). */
   onOpenKeys?: () => void;
 }
@@ -63,6 +66,7 @@ export function ATSChecker({
   triggerKey,
   runKey,
   postingKey,
+  onWriteLetter,
   onSaveApplication,
   onApplicationAudit,
   onChecked,
@@ -73,6 +77,7 @@ export function ATSChecker({
   const tOp = useTranslations("Operation");
   const ta = useTranslations("Applications");
 
+  const adaptation = useRef<HTMLDivElement>(null);
   const [adapting, setAdapting] = useState(false);
   const [pdfCheckOpen, setPdfCheckOpen] = useState(false);
   const { keys } = useApiKeys();
@@ -195,6 +200,14 @@ export function ATSChecker({
   const changedAfterAudit = !!hybrid && (lastJobDescription !== posting.trim() ||
     (!!savedAudit && savedAudit.cvRevision !== applicationCvRevision(cvData)));
 
+  const currentReport = !!hybrid && !isPrevious && !changedAfterAudit && status === "success";
+  const saveApplication = (
+    <Button variant="outline" size="sm" disabled={!posting.trim() || posting.trim().length > 60_000}
+      onClick={() => onSaveApplication(posting.trim(), savedAudit)}>
+      <Briefcase size={14} />{ta("save_application")}
+    </Button>
+  );
+
   const opState: OperationState | null =
     status === "loading"
       ? { phase: "running", label: t("loading_title"), detail: hasKey ? t("loading_hint") : t("loading_hint_det") }
@@ -210,11 +223,11 @@ export function ATSChecker({
   const reportFirst = !!hybrid;
 
   return (
-    <div className="@container flex h-full min-h-0 w-full flex-1 justify-center overflow-y-auto bg-panel @3xl:overflow-hidden">
+    <div className="@container flex h-full min-h-0 w-full flex-1 justify-center overflow-y-auto bg-workspace @3xl:overflow-hidden">
       {/* One centred composition: shared header, then the posting editor and
           the report side by side (stacked on a narrow window). */}
-      <div className="flex w-full flex-col bg-elevated @3xl:min-h-0 @3xl:overflow-hidden">
-        <header className="flex h-12 shrink-0 items-center gap-3 border-b border-divider bg-panel px-4">
+      <div className="flex w-full flex-col @3xl:min-h-0 @3xl:overflow-hidden">
+        <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border-subtle bg-chrome px-4">
           <h2 id="ats-input-title" className="shrink-0 text-base font-semibold text-foreground">{t("header_title")}</h2>
           <span className="h-4 w-px shrink-0 bg-divider" aria-hidden />
           <span className="min-w-0 truncate text-xs text-muted-foreground" title={cvDisplayName}>
@@ -228,14 +241,14 @@ export function ATSChecker({
             !sidebar && (reportFirst ? "@3xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : "@3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"),
           )}
         >
-          <SidebarPanel host={sidebar} width={390} title={t("header_title")}>
+          <SidebarPanel host={sidebar} width={390}>
           {/* Editor: posting, Run audit, analysis mode, AI options, status */}
           <section
             aria-labelledby="ats-input-title"
             className="flex min-h-0 flex-col gap-3 border-b border-divider bg-chrome p-4 @3xl:overflow-y-auto @3xl:border-r @3xl:border-b-0 @3xl:p-5"
           >
             <div className="flex items-center justify-between gap-2">
-              <label htmlFor="ats-posting" className="text-xs font-medium text-foreground">{t("dialog_input_label")}</label>
+              <label htmlFor="ats-posting" className="text-sm font-semibold tracking-tight text-foreground">{t("dialog_input_label")}</label>
               {!posting.trim() && (
                 <Button
                   variant="ghost"
@@ -264,7 +277,7 @@ export function ATSChecker({
               }}
               placeholder={t("dialog_input_placeholder")}
               aria-describedby="ats-posting-hint ats-mode"
-              className="h-72 min-h-40 w-full resize-y rounded-md border border-input bg-elevated px-3.5 py-3 text-sm leading-relaxed text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-focus focus-visible:ring-2 focus-visible:ring-focus/30 @3xl:h-auto @3xl:flex-1 @3xl:resize-none"
+              className="h-72 min-h-40 w-full resize-y rounded-xl border border-input bg-elevated px-3.5 py-3 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground @3xl:h-auto @3xl:flex-1 @3xl:resize-none"
             />
             <span id="ats-posting-hint" className="text-xs text-muted-foreground">{t("dialog_input_hint")}</span>
 
@@ -273,11 +286,7 @@ export function ATSChecker({
                 <ScanText size={14} />
                 {hybrid ? t("btn_run_again") : t("btn_run")}
               </Button>
-              <Button variant="outline" size="sm" disabled={!posting.trim() || posting.trim().length > 60_000}
-                onClick={() => onSaveApplication(posting.trim(), savedAudit)} className="h-8 gap-1.5 px-3 text-xs">
-                <Briefcase size={14} />
-                {ta("save_application")}
-              </Button>
+              {!currentReport && saveApplication}
               {hybrid && status !== "loading" && (
                 <Button variant="ghost" size="sm" className="h-8 px-2.5 text-xs text-muted-foreground" onClick={reset}>
                   {t("btn_reset")}
@@ -298,6 +307,7 @@ export function ATSChecker({
             <p id="ats-mode" className="text-xs leading-relaxed text-muted-foreground text-pretty">
               {hasKey ? t("mode_hybrid", { provider: PROVIDER_META[provider]?.label ?? provider }) : t("mode_deterministic")}
             </p>
+            <ProviderKeyPopover provider={provider} />
             {aiOptionsOpen && (
               <div id="ats-ai-options" className="flex flex-col gap-1.5 border-t border-divider pt-3">
                 <span className="text-xs font-medium text-foreground">{t("dialog_model_label")}</span>
@@ -331,7 +341,7 @@ export function ATSChecker({
           </SidebarPanel>
 
           {/* Report */}
-          <section aria-label={t("report_title")} className="min-h-0 bg-panel @3xl:overflow-y-auto">
+          <section aria-label={t("report_title")} className="min-h-0 bg-workspace @3xl:overflow-y-auto">
             <div className="flex w-full flex-col gap-4 p-4 @3xl:p-5">
               {status === "error" && error && (
                 <div className="rounded-md border border-destructive/30 bg-elevated">
@@ -347,7 +357,7 @@ export function ATSChecker({
                       {status === "loading" ? (hasKey ? t("loading_hint") : t("loading_hint_det")) : t("report_when")}
                     </p>
                   </div>
-                  <dl className="divide-y divide-divider border-y border-divider">
+                  <dl className="divide-y divide-border-subtle rounded-xl border border-border-subtle bg-panel px-4">
                     {(["requirements", "keywords", "recommendations"] as const).map((k) => (
                       <div key={k} className="py-3">
                         <dt className="text-sm font-medium text-foreground">{t(`report_${k}`)}</dt>
@@ -366,10 +376,25 @@ export function ATSChecker({
                       <span>{changedAfterAudit ? ta("stale_audit") : t("previous_hint")}</span>
                     </div>
                   )}
+                  {currentReport && (
+                    <div className="flex flex-wrap items-center gap-2 border-b border-divider pb-3">
+                      <Button size="sm" onClick={() => {
+                        adaptation.current?.focus({ preventScroll: true });
+                        adaptation.current?.scrollIntoView({ block: "start" });
+                      }}>
+                        <FileText size={14} />{t("adapt_title")}
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => onWriteLetter(posting.trim())}>
+                        <Mail size={14} />{t("write_letter")}
+                      </Button>
+                      {saveApplication}
+                    </div>
+                  )}
                   <ATSResultsView report={report} hybrid={hybrid} aiError={aiError} onRetry={canRun ? runAudit : undefined} onOpenKeys={onOpenKeys} />
                   {!isPrevious && !changedAfterAudit && (
                     <>
                       <Separator />
+                      <div ref={adaptation} tabIndex={-1} className="scroll-mt-3">
                       <ATSAdaptPanel
                         cvData={cvData}
                         jobDescription={lastJobDescription || jobDescription}
@@ -380,6 +405,7 @@ export function ATSChecker({
                         onAdaptingChange={setAdapting}
                         onOpenKeys={onOpenKeys}
                       />
+                      </div>
                     </>
                   )}
                 </>

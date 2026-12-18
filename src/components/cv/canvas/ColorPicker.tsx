@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Popover } from "@base-ui/react/popover";
+import { Popover, PopoverContent } from "@/components/ui/popover";
 import { useTranslations } from "next-intl";
 import { Check, Plus, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -29,22 +29,18 @@ export function ColorPicker({ value, label, onPick, rainbow = false }: Props) {
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger ref={trigger} title={label} aria-label={label}
         onMouseDown={e => e.preventDefault()}
-        className={cn("grid shrink-0 place-items-center border border-black/15 ring-offset-panel hover:ring-2 hover:ring-primary/40 focus-visible:outline-focus",
+        className={cn("grid shrink-0 place-items-center border border-divider hover:border-primary",
           solid ? "size-6 rounded-md" : "size-7 rounded-full bg-[conic-gradient(#ef4444,#fbbf24,#22c55e,#06b6d4,#6366f1,#ec4899,#ef4444)]")}
         style={solid ? { backgroundColor: current } : undefined}>
         {!solid && <Plus size={18} className="rounded-full bg-panel p-0.5" />}
       </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner sideOffset={6} align="end" className="z-[80]">
-          <Popover.Popup ref={popup} data-slot="color-picker-popup" data-canvas-toolbar
+      <PopoverContent align="end" ref={popup} data-slot="color-picker-popup" data-canvas-toolbar
             initialFocus={type => type === "keyboard"}
             finalFocus={type => type === "keyboard"}
             onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); trigger.current?.focus(); } }}
-            className="popover-surface max-h-(--available-height) w-[min(310px,calc(100vw-24px))] overflow-y-auto p-3">
+            className="max-h-(--available-height) w-[min(310px,calc(100vw-24px))] overflow-y-auto p-3">
             <Palette value={current || "#214d87"} label={label} onPick={color => { setOpen(false); onPick(color); }} />
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
+          </PopoverContent>
     </Popover.Root>
   );
 }
@@ -73,7 +69,7 @@ function Palette({ value, label, onPick }: Props & { value: string }) {
         {shades.map((color, index) => (
           <button type="button" key={color} title={color} aria-label={color} tabIndex={index === cursor ? 0 : -1}
             aria-pressed={color === hex} style={{ backgroundColor: color }}
-            className="grid aspect-square place-items-center rounded-md border border-black/10 hover:scale-110 focus-visible:outline-focus"
+            className="color-swatch grid aspect-square place-items-center rounded-md border border-black/10 hover:scale-110"
             onPointerEnter={() => setPreview(color)} onFocus={() => setPreview(color)}
             onMouseDown={e => e.preventDefault()} onClick={() => onPick(color)}
             onKeyDown={e => {
@@ -90,10 +86,10 @@ function Palette({ value, label, onPick }: Props & { value: string }) {
       </div>
       <div className="space-y-1.5 border-t border-divider pt-2">
         {(["hue", "saturation", "lightness"] as const).map(key => (
-          <label key={key} className="flex items-center gap-2 text-[11px]">
+          <label key={key} className="flex items-center gap-2 text-xs">
             <span className="w-16">{t(key)}</span>
             <input type="range" min={0} max={key === "hue" ? 360 : 100} value={Math.round(hsl[key])}
-              className="h-3 min-w-0 flex-1 cursor-pointer appearance-none rounded-full border border-black/10 focus-visible:outline-focus [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-zinc-800 [&::-webkit-slider-thumb]:shadow"
+              className="h-3 min-w-0 flex-1 cursor-pointer appearance-none rounded-full border border-black/10 [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-foreground [&::-webkit-slider-thumb]:shadow"
               style={{ background: gradient(key) }}
               onChange={e => { setInput(null); setHsl({ ...hsl, [key]: Number(e.target.value) }); }} />
             <span className="w-9 text-right tabular-nums text-muted-foreground">{Math.round(hsl[key])}{key === "hue" ? "°" : "%"}</span>
@@ -107,7 +103,7 @@ function Palette({ value, label, onPick }: Props & { value: string }) {
             <span className="flex-1" style={{ backgroundColor: sample }} />
           </div>
           <input type="text" aria-label={label + " HEX"} aria-invalid={!valid} spellCheck={false} value={preview ?? input ?? hex}
-            className="min-w-0 flex-1 font-mono text-xs focus-visible:outline-focus aria-invalid:text-destructive"
+            className="min-w-0 flex-1 font-mono text-xs aria-invalid:text-destructive"
             onFocus={e => e.target.select()} onChange={e => {
               setInput(e.target.value);
               const color = normalizeColor(e.target.value);

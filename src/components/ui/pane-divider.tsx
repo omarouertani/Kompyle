@@ -80,7 +80,7 @@ export function PaneDivider({ pane, label, controls, orientation = "vertical", e
       ref={divider} role="separator" tabIndex={0} aria-label={label} aria-controls={controls}
       aria-orientation={orientation} aria-valuemin={pane.min} aria-valuemax={maxFor(rendered?.available ?? Infinity)}
       aria-valuenow={Math.max(pane.min, Math.min(rendered?.size ?? pane.size, maxFor(rendered?.available ?? Infinity)))} title={label}
-      className={cn("pane-divider relative z-10 flex shrink-0 touch-none items-center justify-center outline-none",
+      className={cn("pane-divider relative z-10 flex shrink-0 touch-none items-center justify-center",
         vertical ? "w-2 cursor-col-resize" : "h-2 cursor-row-resize", className)}
       onKeyDown={(event) => {
         const increase = vertical ? "ArrowRight" : "ArrowDown";

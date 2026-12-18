@@ -1,8 +1,7 @@
 "use client";
 
 import React from "react";
-import { SidebarSlot } from "./workspace/Sidebar";
-import { Link } from "@/i18n/routing";
+import { Link, routing } from "@/i18n/routing";
 import { useTranslations, useLocale } from "next-intl";
 import { requestTour } from "@/components/OnboardingTour";
 import { UpdateNotice } from "@/components/UpdateNotice";
@@ -10,12 +9,8 @@ import { DesktopUpdateIndicator } from "@/components/DesktopUpdateBanner";
 import { useDesktop } from "@/lib/desktop";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import {
-  Briefcase, CalendarDays, ChartNoAxesColumn, Columns3, List, PanelLeftClose, PanelLeftOpen,
+  Briefcase, PanelLeftClose, PanelLeftOpen,
   Check,
-  Copy,
-  Minus,
-  Square,
-  X,
   ChevronDown,
   CircleHelp,
   CloudOff,
@@ -31,7 +26,8 @@ import {
   UsersRound,
 } from "@/components/icons";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Kbd } from "@/components/ui/kbd";
+import { DropdownMenu, DropdownMenuGroup, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useShortcutPlatform } from "@/lib/shortcuts";
 import { shortcutAria, shortcutKeys } from "@/lib/shortcut-bindings";
@@ -41,10 +37,7 @@ import type { CVLang } from "@/types/cv";
 
 export type DocumentView = "home" | "cv" | "letter" | "ats" | "applications";
 
-type ApplicationView = import("./applications/ApplicationsView").ApplicationView;
 interface HeaderProps {
-  applicationView: ApplicationView;
-  onApplicationView: (view: ApplicationView) => void;
 
   profiles: { slug: string; name: string; archived?: boolean }[];
   selectedSlug: string;
@@ -61,6 +54,7 @@ interface HeaderProps {
   onCommands: () => void;
   onImport: () => void;
   onOpenSettings: () => void;
+  onShortcuts: () => void;
   saveStatus: SaveStatus;
   hasUnsavedChanges: boolean;
   onSave: () => void;
@@ -98,9 +92,10 @@ export default function Header({
   onDocumentLanguageChange,
   alerts,
   commandsDisabled,
-  onCommands, applicationView, onApplicationView,
+  onCommands,
   onImport,
   onOpenSettings,
+  onShortcuts,
   saveStatus,
   hasUnsavedChanges,
   onSave,
@@ -114,15 +109,13 @@ export default function Header({
   // Desktop shells with the in-app updater replace the web update badge.
   const desktop = useDesktop();
   const inAppUpdates = !!desktop?.updates;
-  const caption = desktop?.caption;
-  const [maximized, setMaximized] = React.useState(false);
-  React.useEffect(() => caption?.subscribe(setMaximized), [caption]);
   const t = useTranslations("Header");
   const th = useTranslations("Home");
   const ts = useTranslations("Shortcuts");
   const tp = useTranslations("Profiles");
   const tl = useTranslations("ProfileLibrary");
   const tt = useTranslations("Tour");
+  const settings = useTranslations("Settings");
   const tw = useTranslations("Workspace");
   const locale = useLocale();
   const nextLocale = locale === "fr" ? "en" : "fr";
@@ -131,11 +124,8 @@ export default function Header({
   const platform = useShortcutPlatform();
   const commandKeys = shortcutKeys("commands", platform).join("+");
 
-  const tr = useTranslations("Tracking");
-  const editing = view !== "home" && view !== "applications";
   const [compact, setCompact] = React.useState(false);
-  const [expandedEditor, setExpandedEditor] = React.useState(false);
-  const collapsed = editing ? !expandedEditor : compact;
+  const collapsed = compact;
   const navigationProps = (id: DocumentView, label: string) => ({
     id: "workspace-tab-" + id,
     "aria-controls": "workspace-panel-" + id,
@@ -146,10 +136,10 @@ export default function Header({
   });
 
   return (
-    <header className="app-titlebar @container/titlebar relative z-30 grid h-10 shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-0.5 lg:gap-3 border-b border-divider bg-chrome pl-2">
+    <header className="app-titlebar @container/titlebar relative z-30 grid h-10 shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-0.5 lg:gap-3 bg-chrome pl-2">
       {/* What you work on: the active CV and whether it is saved */}
       <div className="flex min-w-0 items-center gap-1 max-sm:pr-10">
-        <button type="button" onClick={() => onViewChange("home")} aria-label={th("title")} title={th("title")} className="flex h-8 min-w-9 shrink-0 items-center justify-center rounded-md px-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <button type="button" onClick={() => onViewChange("home")} aria-label={th("title")} title={th("title")} className="flex h-8 min-w-9 shrink-0 items-center justify-center rounded-md px-1.5">
           <BrandLogo height={18} />
         </button>
         <span className="mx-1 h-4 w-px shrink-0 bg-divider" aria-hidden />
@@ -251,21 +241,14 @@ export default function Header({
         </button>
         <hr />
         <button data-tour="applications" {...navigationProps("applications", tw("view_applications"))}><Briefcase size={16}/><span className="nav-label">{tw("view_applications")}</span></button>
-        {([["board", Columns3], ["list", List], ["calendar", CalendarDays], ["stats", ChartNoAxesColumn]] as const).map(([id, Icon]) =>
-          <button key={id} className="nav-desktop nav-child" onClick={() => onApplicationView(id)}
-            title={tr(id)} aria-label={tr(id)}
-            aria-current={!viewCovered && view === "applications" && applicationView === id ? "page" : undefined}>
-            <Icon size={15}/><span className="nav-label">{tr(id)}</span>
-          </button>)}
         </nav>
-        <SidebarSlot />
         <div className="nav-desktop workspace-footer">
           <button className="min-w-0 flex-1" data-tour="settings" onClick={onOpenSettings} aria-label={t("settings")} title={t("settings")}>
             <Settings size={16}/><span className="nav-label">{t("settings")}</span>
           </button>
           <button type="button" className="rail-toggle" aria-controls="workspace-nav" aria-expanded={!collapsed}
             title={th(collapsed ? "expand" : "collapse")} aria-label={th(collapsed ? "expand" : "collapse")}
-            onClick={() => editing ? setExpandedEditor(!expandedEditor) : setCompact(!compact)}>
+            onClick={() => setCompact(!compact)}>
             {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
           </button>
         </div>
@@ -291,34 +274,39 @@ export default function Header({
             onSwitchLanguage(nextLocale);
           }}
           data-tour="prefs"
-          title={t("switch_language")}
-          aria-label={t("switch_language")}
-          className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-7 gap-1 px-2 text-xs font-semibold text-muted-foreground")}
+          title={t("switch_language_to", { language: t(`language_${nextLocale}`) })}
+          aria-label={t("switch_language_label", { codes: routing.locales.map((l) => l.toUpperCase()).join(" · "), language: t(`language_${nextLocale}`) })}
+          className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-7 gap-1 px-2 text-xs text-muted-foreground")}
         >
           <Globe size={14} className="max-sm:hidden" />
-          {locale.toUpperCase()}
+          {/* Both languages, the current one emphasised: the button reads as a switch, not as a target. */}
+          {routing.locales.map((l, i) => (
+            <span key={l} className="flex items-center gap-1">
+              {i > 0 && <span aria-hidden className="text-muted-foreground/70">·</span>}
+              <span className={l === locale ? "font-semibold text-foreground" : "font-normal"}>{l.toUpperCase()}</span>
+            </span>
+          ))}
         </Link>
-        <Button variant="ghost" size="icon" onClick={requestTour} data-tour="help" title={tt("replay")} aria-label={tt("replay")} className="size-7 text-muted-foreground">
-          <CircleHelp size={16} />
-        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger data-tour="help" aria-label={settings("help_menu")} title={settings("help_menu")}
+            render={<Button variant="ghost" size="icon-xs" />}>
+            <CircleHelp size={16} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="w-60">
+            <DropdownMenuGroup>
+              <DropdownMenuItem onClick={onShortcuts}>
+                {settings("nav_shortcuts")}<Kbd className="ml-auto">?</Kbd>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={requestTour}>
+                {tt("replay")}<Kbd className="ml-auto">{shortcutKeys("tour", platform).join("+")}</Kbd>
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
         {inAppUpdates && onOpenUpdates && <DesktopUpdateIndicator onOpenUpdates={onOpenUpdates} />}
         <Button variant="ghost" size="icon" onClick={onOpenSettings} data-tour="settings" title={t("settings")} aria-label={t("settings")} className="size-7 text-muted-foreground title-command">
           <Settings size={16} />
         </Button>
-        {caption && (
-          <div data-no-drag className="window-caption">
-            <button type="button" title={t("window_minimize")} aria-label={t("window_minimize")} onClick={() => caption.minimize()}>
-              <Minus size={16} aria-hidden />
-            </button>
-            <button type="button" title={t(maximized ? "window_restore" : "window_maximize")}
-              aria-label={t(maximized ? "window_restore" : "window_maximize")} onClick={() => caption.toggle()}>
-              {maximized ? <Copy size={14} aria-hidden /> : <Square size={13} aria-hidden />}
-            </button>
-            <button type="button" title={t("window_close")} aria-label={t("window_close")} onClick={() => caption.close()}>
-              <X size={16} aria-hidden />
-            </button>
-          </div>
-        )}
       </div>
     </header>
   );

@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { useDismiss } from "@/hooks/use-dismiss";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, DropdownMenuItem,
+  DropdownMenuGroup, DropdownMenuSub, DropdownMenuSubTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useTranslations } from "next-intl";
-import { Plus, Type, Minus, Square, Circle, ImagePlus, Shapes, ChevronLeft, Icon } from "@/components/icons";
+import { Plus, Type, Minus, Square, Circle, ImagePlus, Shapes, ChevronRight, Icon } from "@/components/icons";
 import { PhotoCropDialog } from "../PhotoCropDialog";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
 import { toolbarPill } from "./toolbar-styles";
 import type { FreeElementKind } from "@/types/cv";
 import { resizeImageToDataUrl } from "@/utils/resize-image";
@@ -58,14 +60,7 @@ async function prepareImage(file: File): Promise<InsertedImage> {
  *  page active. */
 export function InsertMenu({ onInsert, onPhoto }: { onInsert: InsertHandler; onPhoto?: (url: string) => void }) {
   const t = useTranslations("Canvas");
-  const [open, setOpenState] = useState(false);
-  // Grille des icônes affichée à la place de la liste.
-  const [iconsOpen, setIconsOpen] = useState(false);
-  const setOpen = (next: boolean | ((o: boolean) => boolean)) => {
-    setOpenState(next);
-    setIconsOpen(false);
-  };
-  const ref = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
   const photoRef = useRef<HTMLInputElement>(null);
   const [cropFile, setCropFile] = useState<File | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -79,23 +74,18 @@ export function InsertMenu({ onInsert, onPhoto }: { onInsert: InsertHandler; onP
     }
   };
 
-  // Clic ailleurs ou Échap : fermeture.
-  useDismiss(open, () => setOpenState(false), ref);
-
   return (
-    <div className="relative shrink-0" ref={ref}>
-      <button
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger
         data-tour="insert-canvas-element"
         type="button"
-        onClick={() => setOpen((o) => !o)}
         className={toolbarPill(open)}
         title={t("insert")}
-        aria-haspopup="menu"
-        aria-expanded={open}
+        aria-label={t("insert")}
       >
         <Plus size={10} />
         <span className="toolbar-pill-label">{t("insert")}</span>
-      </button>
+      </DropdownMenuTrigger>
       <input
         ref={fileRef}
         type="file"
@@ -113,70 +103,39 @@ export function InsertMenu({ onInsert, onPhoto }: { onInsert: InsertHandler; onP
       {cropFile && <PhotoCropDialog file={cropFile} onCancel={() => setCropFile(null)}
         onConfirm={url => { onPhoto?.(url); setCropFile(null); }}
         onError={() => { setCropFile(null); toast.error(t("insert_image_error")); }} />}
-      {open && (
-        <div
-          role="menu"
-          className={cn(
-            "absolute left-0 top-8 z-50 popover-surface motion-pop p-1.5 flex flex-col",
-            iconsOpen ? "w-52" : "w-40"
+      <DropdownMenuContent align="start" data-canvas-toolbar aria-label={t("insert")}>
+        <DropdownMenuGroup>
+          {onPhoto && (
+            <DropdownMenuItem onClick={() => photoRef.current?.click()}>
+              <ImagePlus size={14} /> {t("insert_portrait")}
+            </DropdownMenuItem>
           )}
-          onMouseDown={(e) => e.stopPropagation()}
-        >
-          {!iconsOpen && onPhoto && (
-            <button type="button" role="menuitem"
-              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-left hover:bg-primary/10"
-              onClick={() => { setOpen(false); photoRef.current?.click(); }}>
-              <ImagePlus size={12} /> {t("insert_portrait")}
-            </button>
-          )}
-          {iconsOpen ? (
-            <>
-              <button
-                type="button"
-                className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-left transition-colors hover:bg-primary/10"
-                onClick={() => setIconsOpen(false)}
-              >
-                <ChevronLeft size={12} />
-                {t("insert_icon")}
-              </button>
-              <div className="grid grid-cols-6 gap-0.5 p-1">
-                {CV_ICON_NAMES.map((name) => (
-                  <button
-                    key={name}
-                    type="button"
-                    role="menuitem"
-                    title={t(`icon_names.${name}`)}
-                    aria-label={t(`icon_names.${name}`)}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg transition-colors hover:bg-primary/10"
-                    onClick={() => {
-                      setOpen(false);
-                      onInsert("icon", undefined, name);
-                    }}
-                  >
-                    <Icon iconNode={cvIconNode(name) ?? []} size={16} />
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : ITEMS.map((it) => (
-            <button
-              key={it.kind}
-              type="button"
-              role="menuitem"
-              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-left transition-colors hover:bg-primary/10"
-              onClick={() => {
-                if (it.kind === "icon") return setIconsOpen(true);
-                setOpen(false);
-                if (it.kind === "image") fileRef.current?.click();
-                else onInsert(it.kind);
-              }}
-            >
-              {it.icon}
-              {t(it.key)}
-            </button>
+          {ITEMS.map(({ kind, icon, key }) => kind === "icon" ? (
+            <DropdownMenuSub key={kind}>
+              <DropdownMenuSubTrigger>
+                {icon}{t(key)}<ChevronRight className="ml-auto" />
+              </DropdownMenuSubTrigger>
+              <DropdownMenuContent side="right" align="start" data-canvas-toolbar aria-label={t(key)}>
+                <DropdownMenuGroup>
+                  {CV_ICON_NAMES.map(name => (
+                    <DropdownMenuItem key={name} onClick={() => onInsert("icon", undefined, name)}>
+                      <Icon iconNode={cvIconNode(name) ?? []} size={16} />
+                      {t(`icon_names.${name}`)}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenuSub>
+          ) : (
+            <DropdownMenuItem key={kind} onClick={() => {
+              if (kind === "image") fileRef.current?.click();
+              else onInsert(kind);
+            }}>
+              {icon}{t(key)}
+            </DropdownMenuItem>
           ))}
-        </div>
-      )}
-    </div>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

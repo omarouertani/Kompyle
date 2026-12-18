@@ -16,7 +16,7 @@ export function PanelHeader({ title, meta }: { title: string; meta?: string }) {
 }
 
 export function Eyebrow({ children }: { children: React.ReactNode }) {
-  return <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{children}</span>;
+  return <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{children}</span>;
 }
 
 export function Empty({ children }: { children: React.ReactNode }) {
@@ -31,7 +31,7 @@ export function Dot({ color, className }: { color: string; className?: string })
 export function Tag({ children, color, className }: { children: React.ReactNode; color?: string; className?: string }) {
   return (
     <span
-      className={cn("inline-flex items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground", className)}
+      className={cn("inline-flex items-center gap-1 rounded-md border border-border px-1.5 py-0.5 text-xs font-medium leading-none text-muted-foreground", className)}
       style={color ? { color, borderColor: `color-mix(in oklab, ${color} 40%, transparent)` } : undefined}
     >
       {children}

@@ -1,7 +1,6 @@
 import type { CVData, CVLayout, LayoutPage } from "@/types/cv";
 import { ALL_SECTION_IDS, defaultLayout, dedupePages } from "@/lib/cv-layout";
 import { bakeFreeElementPositions } from "@/lib/free-elements";
-import { mockCV } from "@/lib/mock-cv";
 import type { ImportedCV } from "./schema";
 
 /** Sections qui vont dans la colonne latérale quand on doit les ajouter au layout. */
@@ -10,9 +9,7 @@ const BUILT_IN_SECTIONS = new Set<string>(ALL_SECTION_IDS);
 
 /** Vrai si le CV affiché est encore le CV d'exemple (Jane Doe), même partiellement modifié. */
 export function isSampleCV(cv: CVData): boolean {
-  const sample = mockCV().personalInfo;
-  const pi = cv.personalInfo;
-  return pi.email === sample.email || pi.linkedin === sample.linkedin || pi.phone === sample.phone;
+  return cv.origin === "sample";
 }
 
 /** Sections built-in qui ont du contenu dans le CV importé. */
@@ -75,6 +72,7 @@ function importedPages(layout: CVLayout, cv: ImportedCV): LayoutPage[] {
 export function applyImportedCV(current: CVData, imported: ImportedCV, pageCount?: number): CVData {
   const layout = current.layout ?? defaultLayout();
   return {
+    origin: "import",
     personalInfo: {
       ...imported.personalInfo,
       ...(current.personalInfo.photo ? { photo: current.personalInfo.photo } : {}),

@@ -8,17 +8,11 @@ import { ITEM_BLOCK, ITEM_KEYS, deleteSelection, hideSections, isDeletableBlock,
 import { isSectionBlock } from "./block-helpers";
 import type { BlockPos } from "./snap";
 import { cloneFreeElement, freeElementPos, isFreeElementId } from "@/lib/free-elements";
-import { withFirstEntry } from "@/lib/section-entry";
+import { addListEntry, type ListSection } from "@/lib/section-entry";
 
 /** Sections de liste où l'on peut AJOUTER un élément (id de section → clé de données). */
-const ADDABLE_SECTIONS = {
-  experience: "experiences",
-  projects: "projects",
-  education: "education",
-  skills: "skills",
-} as const;
-export type AddableSection = keyof typeof ADDABLE_SECTIONS;
-export const isAddableSection = (id: string): id is AddableSection => id in ADDABLE_SECTIONS;
+export type AddableSection = ListSection;
+export { isListSection as isAddableSection } from "@/lib/section-entry";
 
 const DUPLICABLE = ITEM_BLOCK;
 const SECTION_KEYS = ITEM_KEYS;
@@ -223,7 +217,7 @@ export function useBlockActions({ data, defaultPositions, onChange }: UseBlockAc
    *  vides affichent leurs indications sur le canvas et sont absents du PDF. */
   const addItem = useCallback(
     (section: AddableSection) => {
-      onChange(withFirstEntry(data, section));
+      onChange(addListEntry(data, section));
     },
     [data, onChange]
   );

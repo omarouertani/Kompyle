@@ -1,7 +1,9 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
-import { cn } from "@/lib/utils";
+import React, { useMemo } from "react";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
 
 export interface ContextMenuItem {
   label: string;
@@ -21,58 +23,25 @@ interface ContextMenuProps {
 
 /** Menu contextuel léger (clic droit) — se ferme sur clic extérieur ou Échap. */
 export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const onMouseDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("mousedown", onMouseDown);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("mousedown", onMouseDown);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [onClose]);
-
-  // Garde le menu dans le viewport
-  const style: React.CSSProperties = {
-    position: "fixed",
-    left: Math.min(x, typeof window !== "undefined" ? window.innerWidth - 230 : x),
-    top: Math.min(y, typeof window !== "undefined" ? window.innerHeight - items.length * 36 - 16 : y),
-    zIndex: 100,
-  };
-
+  const anchor = useMemo(() => ({ getBoundingClientRect: () => new DOMRect(x, y, 0, 0) }), [x, y]);
   return (
-    <div
-      ref={ref}
-      style={style}
-      className="min-w-[210px] popover-surface p-1.5 select-none motion-pop"
-    >
-      {items.map((item, i) => (
-        <React.Fragment key={i}>
-          {item.separator && <div className="h-px bg-border/60 my-1 mx-1" />}
-          <button
-            type="button"
-            className={cn(
-              "w-full flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-lg text-left transition-colors",
-              item.danger
-                ? "text-destructive hover:bg-destructive/10"
-                : "text-foreground hover:bg-primary/10"
-            )}
-            onClick={() => {
-              item.onClick();
-              onClose();
-            }}
-          >
-            {item.icon && <item.icon size={13} className="shrink-0 opacity-70" />}
-            {item.label}
-          </button>
-        </React.Fragment>
-      ))}
-    </div>
+    <DropdownMenu open onOpenChange={next => { if (!next) onClose(); }}>
+      <DropdownMenuContent anchor={anchor} align="start" sideOffset={0} data-canvas-toolbar className="min-w-52">
+        <DropdownMenuGroup>
+          {items.map(({ label, icon: Icon, separator, danger, onClick }, index) => (
+            <React.Fragment key={index}>
+              {separator && <DropdownMenuSeparator />}
+              <DropdownMenuItem
+                onClick={onClick}
+                className={danger ? "text-error data-highlighted:bg-error-bg data-highlighted:text-error [&_svg]:text-error" : undefined}
+              >
+                {Icon && <Icon size={14} />}
+                {label}
+              </DropdownMenuItem>
+            </React.Fragment>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

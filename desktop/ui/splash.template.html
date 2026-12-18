@@ -9,21 +9,21 @@
     <title>Kompyle</title>
     <style>
       :root {
-        --paper: #faf9f5;
-        --ink: #2a1c17;
+        --paper: #fafafa;
+        --ink: #0a0a0a;
         --mark: #984326;
-        --line: #e6e2d8;
-        --accent: #c96442;
-        --edge: rgba(42, 28, 23, 0.08);
+        --line: #d6d6d6;
+        --accent: oklch(0.5 0.135 38);
+        --edge: rgba(0, 0, 0, 0.08);
       }
       @media (prefers-color-scheme: dark) {
         :root {
-          --paper: #262624;
-          --ink: #fff2e5;
+          --paper: #121212;
+          --ink: #fafafa;
           --mark: #f0a17f;
-          --line: #3e3e38;
-          --accent: #d97757;
-          --edge: rgba(255, 242, 229, 0.07);
+          --line: #303030;
+          --accent: oklch(0.73 0.125 42);
+          --edge: rgba(255, 255, 255, 0.07);
         }
       }
       html, body { height: 100%; margin: 0; background: transparent; overflow: hidden; }
@@ -37,7 +37,7 @@
         width: calc(100% - 32px); height: calc(100% - 32px);
         border-radius: 14px;
         background: var(--paper);
-        box-shadow: 0 0 0 1px var(--edge), 0 12px 32px -8px rgba(30, 18, 12, 0.28);
+        box-shadow: 0 0 0 1px var(--edge), 0 12px 32px -8px rgba(0, 0, 0, 0.28);
         display: grid; place-items: center;
         transition: opacity 220ms ease, transform 220ms cubic-bezier(0.4, 0, 1, 1);
       }

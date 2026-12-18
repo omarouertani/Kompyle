@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "driver.js/dist/driver.css" layer(base);
 @import "./cursors.css";
 
 /* Carlito (clone métrique de Calibri, police « sans » par défaut du CV) :
@@ -13,150 +14,272 @@
 
 @plugin "@tailwindcss/typography";
 @custom-variant dark (&:is(.dark *));
+@custom-variant engaged (&:is([aria-pressed="true"], [aria-expanded="true"], [data-state="open"], [data-active="true"]):not(:disabled));
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   1. DESIGN TOKENS — Style Cursor (Noir & Blanc net) + Terracotta Kompyle
+   ═══════════════════════════════════════════════════════════════════════════ */
 
 :root {
-	--motion-fast: 150ms;
+	/* Mouvement (DESIGN-SYSTEM §3.9) */
+	--motion-fast: 120ms;
 	--motion-base: 180ms;
-	--motion-slow: 420ms;
+	--motion-slow: 280ms;
 	--motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+	--motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);
 	--radius: 0.375rem;
-	/* Interface : Inter et polices système.
-	   Distinctes des polices du CV (--font-serif = Playfair, utilisée par les
-	   CV enregistrés : ne pas la remplacer). */
+
+	/* Polices UI (distinctes des polices CV) */
 	--font-body: var(--font-inter), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
 	--font-ui-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
 	--font-ui-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 
-	/* ── Kompyle · Clair : ivoire chaud, charbon chaud, terracotta retenue ──
-	   La hiérarchie vient des surfaces (chrome de fenêtre → entourage du
-	   document → panneaux) et des séparateurs, pas des ombres. La terracotta
-	   est réservée aux actions principales, à la sélection et au focus. */
-	--chrome: #f7f7f5;
-	--workspace: #eeedeb;
-	--panel: #ffffff;
-	--elevated: #ffffff;
-	--divider: #e7e6e3;
-	--selected: #f5eae6;
-	--focus: #a04732;
+	/* ── Mode Clair : Blanc & Gris neutres ultra-nets (style Cursor) ── */
+	--background: #fafafa;
+	--surface: #ffffff;
+	--surface-elevated: #ffffff;
 
-	--background: var(--chrome);
-	--foreground: #20201f;
-	--card: var(--panel);
-	--card-foreground: #20201f;
-	--popover: var(--elevated);
-	--popover-foreground: #20201f;
-	--primary: #a04732;
+	--surface-hover: #ededed;
+	--surface-active: #e4e4e4;
+	--surface-selected: oklch(0.5 0.135 38 / 0.11);
+
+	/* ── Terracotta Kompyle d'origine (Clair) ── */
+	--brand-terracotta: oklch(0.5 0.135 38);
+	--brand-terracotta-hover: oklch(0.45 0.135 38);
+	--brand-terracotta-active: oklch(0.4 0.125 38);
+	--brand-terracotta-border: oklch(0.5 0.135 38 / 0.65);
+
+	/* Logo */
+	--brand-mark: #984326;
+
 	--primary-foreground: #ffffff;
-	--secondary: #efefed;
-	--secondary-foreground: #3d3630;
-	--muted: #f2f2f0;
-	--muted-foreground: #686865;
-	--accent: #ededea;
-	--accent-foreground: #20201f;
-	--destructive: oklch(0.52 0.17 31);
+
+	--secondary: #f0f0f0;
+	--muted-foreground: #545454;
+
+	/* Bordures franches et uniques */
+	--border-subtle: #e6e6e6;
+	--border: #d6d6d6;
+	--border-strong: #ababab;
+	--input: #868686; /* 3:1 on white (WCAG 1.4.11) */
+
+	--text-primary: var(--ink-light);
+	--text-secondary: #444444;
+	--text-muted: #696969; /* 4.5:1 on the sidebar */
+
+	--sidebar: var(--chrome-light);
+
+	/* États sémantiques */
+	--success: oklch(0.45 0.09 160);
+	--success-bg: oklch(0.96 0.03 160);
+	--success-border: oklch(0.85 0.06 160);
+	--warning: oklch(0.47 0.09 75);
+	--warning-bg: oklch(0.965 0.041 88);
+	--warning-border: oklch(0.86 0.09 88);
+	--error: oklch(0.5 0.19 10);
+	--error-bg: oklch(0.965 0.017 10);
+	--error-border: oklch(0.86 0.076 10);
+	--info: oklch(0.46 0.1 245);
+	--info-bg: oklch(0.96 0.019 245);
+	--info-border: oklch(0.85 0.06 245);
+
+	--destructive-hover: oklch(0.45 0.178 10);
 	--destructive-foreground: #ffffff;
-	--border: var(--divider);
-	--input: #878782;
-	--ring: var(--focus);
-	--chart-1: oklch(0.5583 0.1276 42.9956);
-	--chart-2: oklch(0.6898 0.1581 290.4107);
-	--chart-3: oklch(0.8816 0.0276 93.1280);
-	--chart-4: oklch(0.8822 0.0403 298.1792);
-	--chart-5: oklch(0.5608 0.1348 42.0584);
-	--sidebar: var(--panel);
-	--sidebar-foreground: #20201f;
-	--sidebar-primary: var(--primary);
-	--sidebar-primary-foreground: #ffffff;
-	--sidebar-accent: var(--selected);
-	--sidebar-accent-foreground: #20201f;
-	--sidebar-border: var(--divider);
-	--sidebar-ring: var(--focus);
-	--shadow-2xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
-	--shadow-xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
-	--shadow-sm: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 1px 2px -1px hsl(0 0% 0% / 0.10);
-	--shadow: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 1px 2px -1px hsl(0 0% 0% / 0.10);
-	--shadow-md: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 2px 4px -1px hsl(0 0% 0% / 0.10);
-	--shadow-lg: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 4px 6px -1px hsl(0 0% 0% / 0.10);
-	--shadow-xl: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 8px 10px -1px hsl(0 0% 0% / 0.10);
-	--shadow-2xl: 0 1px 3px 0px hsl(0 0% 0% / 0.25);
 
-	/* Échelle de scoring ATS — dérivée du thème courant. */
-	--ats-excellent: var(--primary);
-	--ats-good: color-mix(in oklab, var(--primary) 60%, var(--muted-foreground) 40%);
-	--ats-warning: oklch(0.68 0.13 75);
-	--ats-poor: oklch(0.58 0.22 27.33);
+	--scrollbar-thumb: rgb(24 24 24 / 0.22);
+	--scrollbar-thumb-hover: rgb(24 24 24 / 0.42);
+	--tooltip: #090909;
+	--tooltip-foreground: #fafafa;
+	--overlay: rgb(0 0 0 / 0.45);
 
-	/* États distincts des actions et de la sélection. */
-	--success: #376652;
-	--warning: oklch(0.6 0.13 68);
+	--popover-shadow: 0 12px 30px -10px rgb(0 0 0 / 0.16), 0 2px 6px -2px rgb(0 0 0 / 0.08);
+	--elevation-2xs: 0 1px 2px 0 rgb(0 0 0 / 0.04);
+	--elevation-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+	--elevation-sm: 0 1px 3px 0 rgb(0 0 0 / 0.07);
+	--elevation: 0 1px 3px 0 rgb(0 0 0 / 0.08);
+	--elevation-md: 0 4px 10px -2px rgb(0 0 0 / 0.08);
+	--elevation-lg: 0 10px 20px -4px rgb(0 0 0 / 0.10);
+	--elevation-xl: 0 18px 32px -6px rgb(0 0 0 / 0.12);
+	--elevation-2xl: 0 24px 48px -12px rgb(0 0 0 / 0.18);
+
+	--chart-2: oklch(0.5 0.14 290);
 }
 
 .dark {
-	/* ── Kompyle · Sombre : charbon chaud, terracotta adoucie ── */
-	--chrome: #262320;
-	--workspace: #201d1b;
-	--panel: #24211e;
-	--elevated: #2f2b27;
-	--divider: #3a3530;
-	--selected: color-mix(in oklab, #d58164 16%, #262320);
-	--focus: #d58164;
+	/* ── Mode Sombre : Noir profond Cursor + gris neutres propres ── */
+	--background: #090909;
+	--surface: #121212;
+	--surface-elevated: #1a1a1a;
 
-	--background: var(--chrome);
-	--foreground: #ece5dc;
-	--card: var(--panel);
-	--card-foreground: #ece5dc;
-	--popover: var(--elevated);
-	--popover-foreground: #ece5dc;
-	--primary: #d58164;
-	--primary-foreground: #241c18;
-	--secondary: #322d28;
-	--secondary-foreground: #ece5dc;
-	--muted: #2e2a26;
-	--muted-foreground: #aba196;
-	--accent: #322d28;
-	--accent-foreground: #ece5dc;
-	--destructive: oklch(0.68 0.17 28);
-	--destructive-foreground: #241c18;
-	--border: var(--divider);
-	--input: #8b8074;
-	--ring: var(--focus);
-	--chart-1: oklch(0.5583 0.1276 42.9956);
-	--chart-2: oklch(0.6898 0.1581 290.4107);
-	--chart-3: oklch(0.2130 0.0078 95.4245);
-	--chart-4: oklch(0.3074 0.0516 289.3230);
-	--chart-5: oklch(0.5608 0.1348 42.0584);
-	--sidebar: var(--panel);
-	--sidebar-foreground: #ece5dc;
-	--sidebar-primary: var(--primary);
-	--sidebar-primary-foreground: #241c18;
-	--sidebar-accent: var(--selected);
-	--sidebar-accent-foreground: #ece5dc;
-	--sidebar-border: var(--divider);
-	--sidebar-ring: var(--focus);
+	--surface-hover: #242424;
+	--surface-active: #303030;
+	--surface-selected: oklch(0.73 0.125 42 / 0.15);
 
-	--ats-excellent: var(--primary);
-	--ats-good: color-mix(in oklab, var(--primary) 60%, var(--muted-foreground) 40%);
-	--ats-warning: oklch(0.78 0.12 80);
-	--ats-poor: var(--destructive);
+	/* ── Terracotta Kompyle d'origine (Sombre) ── */
+	--brand-terracotta: oklch(0.73 0.125 42);
+	--brand-terracotta-hover: oklch(0.78 0.115 42);
+	--brand-terracotta-active: oklch(0.68 0.125 42);
+	--brand-terracotta-border: oklch(0.73 0.125 42 / 0.65);
 
-	--success: #91c6ab;
-	--warning: oklch(0.78 0.12 80);
+	/* Logo */
+	--brand-mark: #f0a17f;
+
+	--primary-foreground: #090909;
+
+	--secondary: #1e1e1e;
+	--muted-foreground: #ababab;
+
+	--border-subtle: #222222;
+	--border: #303030;
+	--border-strong: #444444;
+	--input: #707070; /* 3:1 on every dark surface (WCAG 1.4.11) */
+
+	--text-primary: var(--ink-dark);
+	--text-secondary: #d6d6d6;
+	--text-muted: #ababab;
+
+	--sidebar: var(--chrome-dark);
+
+	/* États sémantiques */
+	--success: oklch(0.8 0.11 160);
+	--success-bg: oklch(0.27 0.04 160);
+	--success-border: oklch(0.38 0.06 160);
+	--warning: oklch(0.83 0.12 88);
+	--warning-bg: oklch(0.28 0.045 85);
+	--warning-border: oklch(0.4 0.07 85);
+	--error: oklch(0.77 0.138 10);
+	--error-bg: oklch(0.27 0.05 10);
+	--error-border: oklch(0.42 0.1 10);
+	--info: oklch(0.79 0.09 245);
+	--info-bg: oklch(0.26 0.04 245);
+	--info-border: oklch(0.38 0.07 245);
+
+	--destructive-hover: oklch(0.82 0.12 10);
+	--destructive-foreground: #090909;
+
+	--scrollbar-thumb: rgb(250 250 250 / 0.18);
+	--scrollbar-thumb-hover: rgb(250 250 250 / 0.34);
+	--tooltip: #fafafa;
+	--tooltip-foreground: #090909;
+	--overlay: rgb(0 0 0 / 0.65);
+
+	--popover-shadow: 0 16px 36px -10px rgb(0 0 0 / 0.65), 0 4px 10px -2px rgb(0 0 0 / 0.45);
+	--elevation-2xs: 0 1px 2px 0 rgb(0 0 0 / 0.45);
+	--elevation-xs: 0 1px 2px 0 rgb(0 0 0 / 0.50);
+	--elevation-sm: 0 1px 3px 0 rgb(0 0 0 / 0.55);
+	--elevation: 0 2px 6px 0 rgb(0 0 0 / 0.60);
+	--elevation-md: 0 6px 14px -2px rgb(0 0 0 / 0.65);
+	--elevation-lg: 0 12px 24px -4px rgb(0 0 0 / 0.70);
+	--elevation-xl: 0 20px 36px -6px rgb(0 0 0 / 0.75);
+	--elevation-2xl: 0 26px 48px -12px rgb(0 0 0 / 0.85);
+
+	--chart-2: oklch(0.77 0.11 290);
 }
 
+/* Le layout et Electron lisent les quatre valeurs chrome / ink dans desktop/chrome.json. */
+:root, .dark {
+	--brand-ink: var(--text-primary);
+	--primary: var(--brand-terracotta);
+	--primary-hover: var(--brand-terracotta-hover);
+	--primary-active: var(--brand-terracotta-active);
+	--destructive: var(--error);
+	--secondary-foreground: var(--text-primary);
+	--muted: var(--surface-hover);
+	--focus-ring: var(--primary);
+	--sidebar-foreground: var(--text-primary);
+	--chrome: var(--sidebar);
+	--workspace: var(--background);
+	--panel: var(--surface);
+	--elevated: var(--surface-elevated);
+	--divider: var(--border);
+	--selected: var(--surface-selected);
+	--foreground: var(--text-primary);
+	--card: var(--surface);
+	--card-foreground: var(--text-primary);
+	--popover: var(--surface-elevated);
+	--popover-foreground: var(--text-primary);
+	--paper: #fff;
+	--paper-ink: #18181b;
+	--paper-secondary: #52525b;
+	--paper-muted: #71717a;
+	--paper-rule: #d4d4d8;
+	--paper-placeholder: #e4e4e7;
+	--ats-excellent: var(--success);
+	--ats-good: var(--info);
+	--ats-warning: var(--warning);
+	--ats-poor: var(--error);
+}
+
+/* Contraste renforcé (A11Y-27) */
+@media (prefers-contrast: more) {
+	:root {
+		--text-secondary: #181818;
+		--text-muted: #272727;
+		--muted-foreground: #181818;
+		--border-subtle: #a1a1a1;
+		--border: #717171;
+		--border-strong: #3f3f3f;
+		--input: #3f3f3f;
+	}
+	.dark {
+		--text-secondary: #f4f4f4;
+		--text-muted: #e4e4e4;
+		--muted-foreground: #f4f4f4;
+		--border-subtle: #3f3f3f;
+		--border: #525252;
+		--border-strong: #a1a1a1;
+		--input: #a1a1a1;
+	}
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   2. TAILWIND V4 THEME MAPPING
+   ═══════════════════════════════════════════════════════════════════════════ */
+
 @theme inline {
+	--default-transition-duration: var(--motion-fast);
+	--default-transition-timing-function: var(--motion-ease-standard);
+	--color-paper-secondary: var(--paper-secondary);
+	--color-paper-muted: var(--paper-muted);
+	--color-paper-rule: var(--paper-rule);
+	--color-paper-placeholder: var(--paper-placeholder);
+	--color-surface-hover: var(--surface-hover);
+	--color-surface-active: var(--surface-active);
+	--color-primary-hover: var(--primary-hover);
+	--color-primary-active: var(--primary-active);
+	--color-border-subtle: var(--border-subtle);
+	--color-border-strong: var(--border-strong);
+	--color-text-primary: var(--text-primary);
+	--color-text-secondary: var(--text-secondary);
+	--color-text-muted: var(--text-muted);
+	--color-success-bg: var(--success-bg);
+	--color-success-border: var(--success-border);
+	--color-warning-bg: var(--warning-bg);
+	--color-warning-border: var(--warning-border);
+	--color-error: var(--error);
+	--color-error-bg: var(--error-bg);
+	--color-error-border: var(--error-border);
+	--color-info: var(--info);
+	--color-info-bg: var(--info-bg);
+	--color-info-border: var(--info-border);
+	--color-destructive-hover: var(--destructive-hover);
+	--color-tooltip: var(--tooltip);
+	--color-tooltip-foreground: var(--tooltip-foreground);
+	--color-overlay: var(--overlay);
+	--color-paper: var(--paper);
+	--color-paper-ink: var(--paper-ink);
 	--font-sans: var(--font-body);
 	--font-serif: var(--font-ui-serif);
 	--font-mono: var(--font-ui-mono);
 	--color-destructive-foreground: var(--destructive-foreground);
-	--shadow-2xs: var(--shadow-2xs);
-	--shadow-xs: var(--shadow-xs);
-	--shadow-sm: var(--shadow-sm);
-	--shadow: var(--shadow);
-	--shadow-md: var(--shadow-md);
-	--shadow-lg: var(--shadow-lg);
-	--shadow-xl: var(--shadow-xl);
-	--shadow-2xl: var(--shadow-2xl);
-
+	--shadow-2xs: var(--elevation-2xs);
+	--shadow-xs: var(--elevation-xs);
+	--shadow-sm: var(--elevation-sm);
+	--shadow: var(--elevation);
+	--shadow-md: var(--elevation-md);
+	--shadow-lg: var(--elevation-lg);
+	--shadow-xl: var(--elevation-xl);
+	--shadow-2xl: var(--elevation-2xl);
 	--color-background: var(--background);
 	--color-foreground: var(--foreground);
 	--color-card: var(--card);
@@ -169,19 +292,12 @@
 	--color-secondary-foreground: var(--secondary-foreground);
 	--color-muted: var(--muted);
 	--color-muted-foreground: var(--muted-foreground);
-	--color-accent: var(--accent);
-	--color-accent-foreground: var(--accent-foreground);
 	--color-destructive: var(--destructive);
 	--color-success: var(--success);
 	--color-warning: var(--warning);
 	--color-border: var(--border);
 	--color-input: var(--input);
-	--color-ring: var(--ring);
-	--color-chart-1: var(--chart-1);
 	--color-chart-2: var(--chart-2);
-	--color-chart-3: var(--chart-3);
-	--color-chart-4: var(--chart-4);
-	--color-chart-5: var(--chart-5);
 	--radius-sm: calc(var(--radius) * 0.6);
 	--radius-md: calc(var(--radius) * 0.8);
 	--radius-lg: var(--radius);
@@ -192,35 +308,18 @@
 	--aspect-page: 210 / 297;
 	--color-sidebar: var(--sidebar);
 	--color-sidebar-foreground: var(--sidebar-foreground);
-	--color-sidebar-primary: var(--sidebar-primary);
-	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-	--color-sidebar-accent: var(--sidebar-accent);
-	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-	--color-sidebar-border: var(--sidebar-border);
-	--color-sidebar-ring: var(--sidebar-ring);
 	--color-chrome: var(--chrome);
 	--color-workspace: var(--workspace);
 	--color-panel: var(--panel);
 	--color-elevated: var(--elevated);
 	--color-divider: var(--divider);
 	--color-selected: var(--selected);
-	--color-focus: var(--focus);
 }
 
-/* ── Barres de défilement aux couleurs du thème (toute l'app, menus compris) ──
-   Chromium / Safari : pseudo-éléments ::-webkit-scrollbar (fines, arrondies,
-   sans flèches). Firefox : propriétés standard. Les deux suivent le thème
-   clair / sombre via les variables ci-dessous. */
-:root {
-	--scrollbar-thumb: color-mix(in oklch, var(--muted-foreground) 38%, transparent);
-	--scrollbar-thumb-hover: color-mix(in oklch, var(--muted-foreground) 62%, transparent);
-	--popover-shadow: 0 14px 36px -10px rgb(0 0 0 / 0.18), 0 3px 8px -3px rgb(0 0 0 / 0.08);
-}
-.dark {
-	--scrollbar-thumb: color-mix(in oklch, var(--muted-foreground) 32%, transparent);
-	--scrollbar-thumb-hover: color-mix(in oklch, var(--muted-foreground) 55%, transparent);
-	--popover-shadow: 0 16px 40px -10px rgb(0 0 0 / 0.55), 0 3px 8px -3px rgb(0 0 0 / 0.35);
-}
+/* ═══════════════════════════════════════════════════════════════════════════
+   3. SCROLLBARS & UTILITIES
+   ═══════════════════════════════════════════════════════════════════════════ */
+
 @supports not selector(::-webkit-scrollbar) {
 	* {
 		scrollbar-width: thin;
@@ -250,16 +349,13 @@
 	height: 0;
 }
 
-/* Défilement sans barre visible (fil IA, barres d'outils). */
 @utility no-scrollbar {
 	scrollbar-width: none;
 	&::-webkit-scrollbar {
 		display: none;
 	}
 }
-/* Barre plus discrète pour les petits panneaux. Sous Chromium, une valeur
-   standard (scrollbar-width / -color) désactiverait les styles ::-webkit-* :
-   on la neutralise pour garder partout la même barre aux couleurs du thème. */
+
 @supports selector(::-webkit-scrollbar) {
 	.scrollbar-thin {
 		scrollbar-width: auto;
@@ -271,18 +367,33 @@
 	height: 8px;
 }
 
-/* Surface commune de TOUS les menus déroulants / popovers de l'app. */
+@utility hit-target {
+	&::after {
+		content: "";
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		width: max(100%, 24px);
+		height: max(100%, 24px);
+		transform: translate(-50%, -50%);
+	}
+}
+
 @utility popover-surface {
-	border-radius: calc(var(--radius) * 1.4);
-	border: 1px solid color-mix(in oklch, var(--border) 85%, transparent);
+	border-radius: calc(var(--radius) * 1.3);
+	border: 1px solid var(--border);
 	background-color: var(--popover);
 	color: var(--popover-foreground);
 	box-shadow: var(--popover-shadow);
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════
+   4. BASE — Un seul indicateur de focus (zéro double bordure / ring)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
 @layer base {
 	* {
-		@apply min-w-0 border-border outline-ring/50;
+		@apply min-w-0 border-border;
 	}
 
 	html {
@@ -298,66 +409,58 @@
 		@apply [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none;
 	}
 
-	a:focus-visible {
-		@apply rounded-md outline-2 outline-offset-2 outline-ring;
-	}
-
 	button:not(:disabled),
 	[role="button"]:not(:disabled) {
 		cursor: pointer;
+	}
+
+	/* Le contour recouvre la bordure sans modifier la taille du contrôle.
+	   Sur un aplat primaire, on le détache pour qu'il reste visible. */
+	:is(button, a, input, select, textarea, summary, [tabindex], [contenteditable]):not(:where(input.sr-only)):focus-visible,
+	label:has(> input.sr-only:focus-visible) {
+		outline: 2px solid var(--focus-ring);
+		outline-offset: -2px;
+	}
+	:is(.bg-primary, [data-variant="default"], [data-slot="checkbox"][data-checked], input[type="range"], .driver-popover-next-btn, .color-swatch):focus-visible {
+		outline-offset: 2px;
 	}
 
 	.wysiwyg {
 		@apply prose prose-sm prose-zinc dark:prose-invert max-w-none prose-p:my-3! prose-li:my-3! prose-ul:my-3! prose-ol:my-3!;
 	}
 
-	/* WYSIWYG canvas ↔ PDF : neutralise les réglages typo du <body> qui sinon
-	   s'appliqueraient au contenu d'une page A4 et la feraient diverger du
-	   rendu PDF (react-pdf n'utilise ni proportional-nums ni font smoothing
-	   antialiased). */
+	/* WYSIWYG canvas ↔ PDF */
 	[data-cv-page-content] {
 		font-variant-numeric: normal;
 		-webkit-font-smoothing: auto;
 		-moz-osx-font-smoothing: auto;
 	}
-
-	/* Bascule de thème fluide : les surfaces principales transitionnent en douceur. */
-	body,
-	header,
-	aside,
-	main {
-		transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
-	}
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════
+   5. COMPONENTS — Boutons, Ombres CV, Sliders, Motion
+   ═══════════════════════════════════════════════════════════════════════════ */
+
 @layer components {
-	/* La feuille se détache de l'entourage mat par un liseré fin et une ombre
-	   discrète (pas de halo) ; le document garde ses propres couleurs. */
-	/* Narrow format bar: the menu buttons keep their icon (and title) only. */
 	[data-narrow] .toolbar-pill-label {
 		display: none;
 	}
 
+	/* Ombre CV propre en clair ET sombre */
 	.cv-page-shadow {
 		box-shadow:
-			0 0 0 1px rgb(43 38 34 / 0.10),
-			0 1px 2px rgb(43 38 34 / 0.06),
-			0 6px 16px -8px rgb(43 38 34 / 0.14);
+			0 0 0 1px rgb(9 9 11 / 0.10),
+			0 1px 2px rgb(9 9 11 / 0.06),
+			0 8px 20px -8px rgb(9 9 11 / 0.14);
 	}
-
-	.dark /* Narrow format bar: the menu buttons keep their icon (and title) only. */
-	[data-narrow] .toolbar-pill-label {
-		display: none;
-	}
-
-	.cv-page-shadow {
+	.dark .cv-page-shadow {
 		box-shadow:
-			0 0 0 1px rgb(0 0 0 / 0.45),
-			0 1px 2px rgb(0 0 0 / 0.30),
-			0 8px 20px -8px rgb(0 0 0 / 0.50);
+			0 0 0 1px rgb(255 255 255 / 0.08),
+			0 2px 6px rgb(0 0 0 / 0.45),
+			0 10px 24px -8px rgb(0 0 0 / 0.70);
 	}
 
-	/* Slider premium : piste très fine, poignée discrète. */
+	/* Slider premium */
 	input[type="range"].slider-premium {
 		appearance: none;
 		-webkit-appearance: none;
@@ -365,13 +468,11 @@
 		background: transparent;
 		cursor: ew-resize;
 	}
-
 	input[type="range"].slider-premium::-webkit-slider-runnable-track {
 		height: 2px;
 		border-radius: 9999px;
-		background: color-mix(in oklab, var(--foreground) 14%, transparent);
+		background: var(--input);
 	}
-
 	input[type="range"].slider-premium::-webkit-slider-thumb {
 		-webkit-appearance: none;
 		appearance: none;
@@ -379,66 +480,44 @@
 		height: 12px;
 		margin-top: -5px;
 		border-radius: 9999px;
-		background: var(--card);
-		border: 1.5px solid var(--primary);
-		box-shadow: 0 1px 3px rgb(0 0 0 / 0.18);
-		transition: transform 0.15s ease, box-shadow 0.15s ease;
+		background: var(--surface);
+		border: 1.5px solid var(--brand-terracotta);
+		transition: transform var(--motion-fast) var(--motion-ease-standard);
 	}
-
 	input[type="range"].slider-premium::-webkit-slider-thumb:hover {
 		transform: scale(1.15);
-		box-shadow: 0 2px 6px rgb(0 0 0 / 0.25);
 	}
-
 	input[type="range"].slider-premium::-moz-range-track {
 		height: 2px;
 		border-radius: 9999px;
-		background: color-mix(in oklab, var(--foreground) 14%, transparent);
+		background: var(--input);
 	}
-
 	input[type="range"].slider-premium::-moz-range-thumb {
 		width: 12px;
 		height: 12px;
 		border-radius: 9999px;
-		background: var(--card);
-		border: 1.5px solid var(--primary);
-		box-shadow: 0 1px 3px rgb(0 0 0 / 0.18);
-		transition: transform 0.15s ease;
+		background: var(--surface);
+		border: 1.5px solid var(--brand-terracotta);
+		transition: transform var(--motion-fast) var(--motion-ease-standard);
 	}
-
 	input[type="range"].slider-premium::-moz-range-thumb:hover {
 		transform: scale(1.15);
 	}
 
-	/* ── Motion ────────────────────────────────────────────────────────────
-	 * Système d'animations unique de l'app (voir `components/ui/motion.tsx`).
-	 * Durées et courbe communes ; tout est neutralisé par la règle
-	 * `prefers-reduced-motion` en bas de fichier. */
-
-	/* Apparition d'un bloc : fondu + légère montée. `--i` décale en cascade. */
+	/* Motion */
 	.motion-enter {
 		animation: motion-enter var(--motion-base) var(--motion-ease) both;
 		animation-delay: calc(var(--i, 0) * 50ms);
 	}
-
-	/* Apparition d'une surface flottante (overlay, carte, menu) : fondu + zoom léger. */
 	.motion-pop {
 		animation: motion-pop var(--motion-base) var(--motion-ease) both;
 	}
-
-	/* Fondu simple (voiles d'arrière-plan). */
 	.motion-fade {
 		animation: motion-fade var(--motion-base) ease-out both;
 	}
-
-	/* Rotation continue (Spinner). */
 	.motion-spin {
 		animation: motion-spin 0.8s linear infinite;
 	}
-
-	/* Indicateur d'opération en cours : un petit arc qui tourne, seul signe de
-	 * mouvement pendant une requête opaque. Statique (point plein) avec
-	 * prefers-reduced-motion (voir OperationStatus). */
 	.op-indicator {
 		display: inline-block;
 		flex-shrink: 0;
@@ -446,110 +525,54 @@
 		height: 12px;
 		border-radius: 9999px;
 		border: 1.5px solid color-mix(in oklab, currentColor 25%, transparent);
-		border-top-color: currentColor;
+		border-top-color: var(--brand-terracotta);
 		animation: motion-spin 0.9s linear infinite;
 	}
 
 	@keyframes motion-enter {
-		from {
-			opacity: 0;
-			transform: translateY(6px);
-		}
+		from { opacity: 0; transform: translateY(6px); }
 	}
-
 	@keyframes motion-pop {
-		from {
-			opacity: 0;
-			transform: scale(0.97);
-		}
+		from { opacity: 0; transform: scale(0.97); }
 	}
-
 	@keyframes motion-fade {
-		from {
-			opacity: 0;
-		}
+		from { opacity: 0; }
 	}
-
 	@keyframes motion-spin {
-		to {
-			transform: rotate(360deg);
-		}
+		to { transform: rotate(360deg); }
 	}
 
-	/* Texte défilant au survol — pour les libellés longs tronqués (ex: noms de
-	 * versions de CV dans le dropdown d'historique). Le décalage `--marquee-shift`
-	 * (négatif) et la durée `--marquee-dur` sont calculés en JS selon le débordement
-	 * réel : aucun mouvement si le texte tient déjà dans son conteneur. */
 	.marquee-track {
 		transform: translateX(0);
 		transition: transform var(--marquee-dur, 3s) linear;
 	}
-
 	[data-slot="select-item"]:hover .marquee-track,
 	[data-slot="select-item"][data-highlighted] .marquee-track {
 		transform: translateX(var(--marquee-shift, 0px));
 	}
 }
 
-/* Bascule de thème : ondulation circulaire (View Transitions API).
- * On neutralise le fondu enchaîné par défaut — l'ancien thème reste fixe en
- * dessous tandis que le nouveau est révélé par un cercle qui s'étend depuis le
- * bouton (clip-path animé en JS dans Header.tsx). */
-::view-transition-old(root),
-::view-transition-new(root) {
-	animation: none;
-	mix-blend-mode: normal;
-}
-
-::view-transition-old(root) {
-	z-index: 1;
-}
-
-::view-transition-new(root) {
-	z-index: 9999;
-}
-
-/* Champ du canvas en cours d'édition (TipTap) : texte indicatif d'un champ vide,
- * comme le `data-placeholder` du span statique. */
+/* Champ du canvas en cours d'édition (TipTap) */
 .kompyle-field-editor[data-empty]::before {
 	content: attr(data-placeholder);
 	float: left;
 	height: 0;
 	pointer-events: none;
 	font-style: italic;
-	color: color-mix(in oklab, var(--muted-foreground) 40%, transparent);
+	color: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
 }
 
-@media (prefers-reduced-motion: reduce) {
-	*,
-	*::before,
-	*::after {
-		animation-duration: 0.01ms !important;
-		animation-iteration-count: 1 !important;
-		transition-duration: 0.01ms !important;
-		scroll-behavior: auto !important;
-	}
-}
-@media (prefers-reduced-motion: reduce) {
-	/* Static treatment: a solid dot instead of a turning arc. */
-	.op-indicator {
-		animation: none !important;
-		width: 8px;
-		height: 8px;
-		border: 0;
-		background-color: currentColor;
-	}
-}
-/* ── Visite guidée (Driver.js) aux couleurs de l'app ─────────────────────────
-   Surcharge du thème par défaut (blanc, boutons gris) : surface des menus,
-   typographie de l'app, bouton principal orange, clair / sombre. */
+/* ═══════════════════════════════════════════════════════════════════════════
+   6. VISITE GUIDÉE (Driver.js)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
 .driver-popover.kompyle-tour {
 	--driver-popover-font-family: var(--font-body);
 	max-width: 360px;
 	min-width: 280px;
 	padding: 18px 18px 14px;
-	border-radius: calc(var(--radius) * 1.6);
-	border: 1px solid color-mix(in oklch, var(--border) 85%, transparent);
+	border-radius: calc(var(--radius) * 1.5);
+	border: 1px solid var(--border);
 	background-color: var(--popover);
 	color: var(--popover-foreground);
 	box-shadow: var(--popover-shadow);
@@ -580,13 +603,13 @@
 }
 .driver-popover.kompyle-tour .driver-popover-description ul { list-style: disc; }
 .driver-popover.kompyle-tour .driver-popover-description ol { list-style: decimal; }
-.driver-popover.kompyle-tour .driver-popover-description li::marker { color: var(--primary); }
+.driver-popover.kompyle-tour .driver-popover-description li::marker { color: var(--brand-terracotta); }
 .driver-popover.kompyle-tour .driver-popover-close-btn {
 	top: 10px;
 	right: 10px;
 	width: 26px;
 	height: 26px;
-	border-radius: 8px;
+	border-radius: 6px;
 	color: var(--muted-foreground);
 }
 .driver-popover.kompyle-tour .driver-popover-close-btn:hover,
@@ -599,7 +622,6 @@
 	gap: 8px;
 	align-items: center;
 }
-/* Quiet "Skip tour" link between the progress and the buttons. */
 .driver-popover.kompyle-tour .kompyle-tour-skip {
 	margin-left: auto;
 	padding: 4px 6px;
@@ -611,11 +633,16 @@
 	border: 0;
 	cursor: pointer;
 }
-.driver-popover.kompyle-tour .kompyle-tour-skip:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 2px; }
-.driver-popover.kompyle-tour .kompyle-tour-skip:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.driver-popover.kompyle-tour .kompyle-tour-skip + .driver-popover-navigation-btns { flex-grow: 0; }
+.driver-popover.kompyle-tour .kompyle-tour-skip:hover {
+	color: var(--foreground);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+.driver-popover.kompyle-tour .kompyle-tour-skip + .driver-popover-navigation-btns {
+	flex-grow: 0;
+}
 .driver-popover.kompyle-tour .driver-popover-progress-text {
-	font-size: 11px;
+	font-size: 12px;
 	font-weight: 500;
 	letter-spacing: 0.02em;
 	font-variant-numeric: tabular-nums;
@@ -626,45 +653,39 @@
 	padding: 6px 12px;
 	border-radius: var(--radius);
 	border: 1px solid var(--border);
-	background-color: var(--card);
+	background-color: var(--surface);
 	color: var(--foreground);
 	font-size: 12px;
 	font-weight: 600;
 	text-shadow: none;
-	transition: background-color 0.15s ease, border-color 0.15s ease;
+	transition: background-color var(--motion-fast), border-color var(--motion-fast);
 }
-.driver-popover.kompyle-tour .driver-popover-footer-btn:hover { background-color: var(--muted); }
+.driver-popover.kompyle-tour .driver-popover-footer-btn:hover {
+	background-color: var(--surface-hover);
+	border-color: var(--border-strong);
+}
 .driver-popover.kompyle-tour .driver-popover-next-btn {
-	border-color: var(--primary);
-	background-color: var(--primary);
+	border-color: var(--brand-terracotta);
+	background-color: var(--brand-terracotta);
 	color: var(--primary-foreground);
 }
 .driver-popover.kompyle-tour .driver-popover-next-btn:hover {
-	background-color: color-mix(in oklch, var(--primary) 88%, black);
-}
-.driver-popover.kompyle-tour .driver-popover-footer-btn:focus-visible {
-	outline: 2px solid var(--ring);
-	outline-offset: 2px;
+	background-color: var(--brand-terracotta-hover);
+	border-color: var(--brand-terracotta-hover);
 }
 .driver-popover.kompyle-tour .driver-popover-arrow-side-left { border-left-color: var(--popover); }
 .driver-popover.kompyle-tour .driver-popover-arrow-side-right { border-right-color: var(--popover); }
 .driver-popover.kompyle-tour .driver-popover-arrow-side-top { border-top-color: var(--popover); }
 .driver-popover.kompyle-tour .driver-popover-arrow-side-bottom { border-bottom-color: var(--popover); }
-/* Zone mise en avant : liseré orange de la marque. */
-.driver-active .driver-active-element {
-	outline: 2px solid color-mix(in oklch, var(--primary) 70%, transparent);
+.driver-active .driver-active-element:not(.cv-page-shadow, [data-cv-page-content]) {
+	outline: 2px solid var(--brand-terracotta);
 	outline-offset: 4px;
-	border-radius: 10px;
-}
-@media (prefers-reduced-motion: reduce) {
-	.driver-popover.kompyle-tour { animation: none; }
-	.driver-popover.kompyle-tour .driver-popover-footer-btn { transition: none; }
 }
 
-/* ── Desktop-first window chrome ─────────────────────────────────────────────
-   The header is the window's title bar in the desktop app: it can be dragged
-   (and double-clicked to maximize), its controls cannot. Reserve space for
-   native overlay controls on platforms where Electron provides them. */
+/* ═══════════════════════════════════════════════════════════════════════════
+   7. DESKTOP WINDOW CHROME, WORKSPACE & SIDEBAR AI
+   ═══════════════════════════════════════════════════════════════════════════ */
+
 .app-titlebar {
 	-webkit-app-region: drag;
 	app-region: drag;
@@ -677,48 +698,31 @@
 	app-region: no-drag;
 }
 
-.window-caption {
-	display: flex;
-	flex: none;
-	margin-inline: 6px -6px;
-	align-items: center;
-}
-.window-caption::before {
-	content: "";
-	width: 1px;
-	height: 16px;
-	background: var(--divider);
-}
-.window-caption button {
-	display: grid;
-	place-items: center;
-	width: 44px;
-	height: 39px;
-	cursor: var(--cursor-pointer, pointer);
-	color: var(--foreground);
-	transition: background-color var(--motion-fast), color var(--motion-fast);
-}
-.window-caption button * { pointer-events: none; }
-.window-caption button:hover { background: var(--accent); }
-.window-caption button:active { background: var(--selected); }
-.window-caption button:last-child:hover { background: #c42b1c; color: white; }
-.window-caption button:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
-@media (forced-colors: active) {
-	.window-caption button:hover { outline: 2px solid Highlight; outline-offset: -3px; }
-}
-@media (width < 40rem) {
-	.window-caption { position: absolute; top: 0; right: 0; margin: 0; }
-	.app-titlebar:has(.window-caption) > :first-child { padding-right: 174px; }
-	.app-titlebar:has(.window-caption) [data-tour="commands"] { right: 138px; }
+/* La navigation et les volets partagent le fond de la fenêtre.
+   Seul le contenu central porte un cadre, y compris dans les vues superposées. */
+@media screen {
+	.workspace-body {
+		margin: 0 8px 8px;
+	}
+	.workspace-frame {
+		overflow: clip;
+		border: 1px solid var(--divider);
+		border-radius: var(--radius-2xl);
+	}
 }
 
 .editor-split {
-	flex-direction: column;
+	--drawer-width: min(var(--assistant-width), max(20rem, 43%), 100%);
+	position: relative;
 }
+
 .editor-assistant:not([hidden]) {
 	display: flex;
 	flex: none;
-	height: min(var(--assistant-height), max(176px, calc(100% - 160px)));
+	position: absolute;
+	inset: 0 0 0 auto;
+	width: var(--drawer-width);
+	z-index: 30;
 	flex-direction: column;
 	align-items: center;
 	container: assistant / size;
@@ -726,6 +730,7 @@
 .editor-divider-inline {
 	display: none;
 }
+
 @container assistant (max-height: 460px) {
 	.chat-composer {
 		gap: 0.25rem;
@@ -746,53 +751,65 @@
 		padding-block: 6px;
 	}
 }
-@container workspace (min-width: 56rem) {
-	.editor-split { flex-direction: row; }
-	.editor-assistant:not([hidden]) {
-		height: auto;
-		width: min(var(--assistant-width), 45%);
+
+@container workspace (width < 42rem) {
+	.editor-assistant:not([hidden], [data-expanded]) {
+		border: 1px solid var(--divider);
+		border-radius: var(--radius-2xl);
+		box-shadow: var(--popover-shadow);
 	}
-	.editor-divider-inline { display: flex; }
-	.editor-divider-stacked { display: none; }
+}
+@container workspace (min-width: 42rem) {
+	.editor-split:has(.editor-assistant:not([hidden])) > main:not([inert]) {
+		margin-right: var(--drawer-width);
+	}
+}
+@media (width >= 80rem) {
+	@container workspace (min-width: 60rem) {
+		.editor-split:has(.editor-assistant:not([hidden])) > main:not([inert]) { margin-right: 0; }
+		.editor-assistant:not([hidden]) {
+			position: static;
+			width: min(var(--assistant-width), 45%);
+		}
+		.editor-divider-inline { display: flex; }
+	}
+}
+@media (width < 80rem) {
+	#canvas-theme-inspector {
+		position: absolute;
+		inset: 0 0 0 auto;
+		width: min(300px, 100%);
+		z-index: 30;
+		box-shadow: var(--popover-shadow);
+	}
+	@container workspace (min-width: 42rem) {
+		[data-canvas-scroll]:has(~ #canvas-theme-inspector) { margin-right: 300px; }
+	}
 }
 
+/* Séparateur de panneau : sans double outline au survol/clic */
 .pane-divider {
 	background: var(--chrome);
+	transition: background-color var(--motion-fast);
 }
 .pane-divider > span {
 	background: var(--muted-foreground);
-	opacity: 0.65;
+	opacity: 0.55;
+	transition: background-color var(--motion-fast), opacity var(--motion-fast);
 }
-.pane-divider:is(:hover, :focus-visible, :active) {
-	background: var(--selected);
-	outline: 2px solid var(--focus);
-	outline-offset: -2px;
+.pane-divider:is(:hover, :active) > span,
+.editor-divider-inline:has(+ .editor-assistant :focus-visible) > span {
+	background: var(--primary);
+	opacity: 1;
+}
+.pane-divider:focus-visible > span {
+	opacity: 0;
 }
 
 @container (min-width: 48rem) {
 	.workspace-list-split {
 		grid-template-columns: minmax(0, min(var(--list-width), 50%)) 8px minmax(0, 1fr);
 	}
-}
-
-@media (forced-colors: active) {
-	[data-slot="button"]:focus-visible,
-	[data-slot="input"]:focus-visible,
-	[role="tab"]:focus-visible,
-	[role="radio"]:focus-visible,
-	[role="radiogroup"] label:has(:focus-visible),
-	[data-list-row]:focus-visible,
-	.pane-divider:focus-visible {
-		outline: 2px solid Highlight;
-		outline-offset: -2px;
-	}
-	[role="tab"][aria-selected="true"],
-	[role="radio"][aria-checked="true"],
-	[role="radiogroup"] label:has(:checked),
-	[data-list-row][aria-current="true"] {
-		border: 1px solid Highlight;
-	}
-	.pane-divider > span { background: ButtonText; }
 }
 
 :root[data-window-material],
@@ -806,9 +823,6 @@
 :root[data-window-inactive] .app-titlebar {
 	--selected: var(--muted);
 }
-/* macOS draws its traffic lights on the left of the hidden title bar: keep
-   them clear (the preload sets data-platform on <html>). The window buttons
-   of Windows and Linux are on the right (titleBarOverlay, env() above). */
 :root[data-platform="darwin"] .app-titlebar {
 	padding-left: 78px;
 	padding-right: 0.5rem;
@@ -825,18 +839,7 @@
 	.app-titlebar > :nth-child(2) { justify-self: start; }
 }
 
-/* Brand colors of the logo (public/logo.svg): clay mark, ink lettering. */
-:root {
-	--brand-mark: #984326;
-	--brand-ink: #2a1c17;
-}
-.dark {
-	--brand-mark: #f0a17f;
-	--brand-ink: #fff2e5;
-}
-
-/* Animated logo of the title bar: the K alone; on hover (or keyboard focus)
-   "ompyle" slides out from behind it, as on the launch screen. */
+/* Logo animé */
 .brand-logo {
 	display: block;
 	overflow: hidden;
@@ -854,88 +857,169 @@
 .brand-logo:hover { width: var(--logo-full); }
 :is(a, button):is(:hover, :focus-visible) > .brand-logo .brand-word-slide,
 .brand-logo:hover .brand-word-slide { transform: none; }
-@media (prefers-reduced-motion: reduce) {
-	.brand-logo, .brand-logo .brand-word-slide { transition: none; }
-}
 
-/* The native title bar keeps its drag area. Its navigation occupies a rail
-   below the window controls on desktop and stays inline on smaller screens. */
-#workspace-panel-home { background: var(--panel); }
-#workspace-nav, .workspace-links { display:flex; align-items:center; gap:2px; font-size:13px; }
+/* Navigation latérale */
+#workspace-panel-home { background: var(--workspace); }
+#workspace-nav, .workspace-links { display: flex; align-items: center; gap: 2px; font-size: 13px; }
 :is(.workspace-links, .workspace-footer) > button {
-  display:flex; align-items:center; gap:10px; padding:0 8px; min-height:32px;
-  color:var(--muted-foreground); border-radius:6px; font-weight:500;
-  transition:background-color var(--motion-fast),color var(--motion-fast);
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 0 8px;
+	min-height: 32px;
+	color: var(--muted-foreground);
+	border: 1px solid transparent;
+	border-radius: var(--radius-xl);
+	font-weight: 500;
+	transition: background-color var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
 }
-:is(.workspace-links, .workspace-footer) > button:hover { background:var(--muted); color:var(--foreground); }
-:is(.workspace-links, .workspace-footer) > button[aria-current] { background:var(--selected); color:var(--primary); }
-:is(.workspace-links, .workspace-footer) > button:focus-visible { outline:2px solid var(--ring); outline-offset:-2px; }
-.nav-label { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.workspace-links svg { flex:none; }
-.workspace-links kbd { margin-left:auto; font-size:11px; }
-.sidebar-slot:empty { display:none; }
+:is(.workspace-links, .workspace-footer) > button:hover {
+	background: var(--surface-hover);
+	color: var(--foreground);
+}
+:is(.workspace-links, .workspace-footer) > button[aria-current] {
+	background: var(--selected);
+	border-color: var(--brand-terracotta-border);
+	color: var(--brand-terracotta);
+}
+.nav-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.workspace-links svg { flex: none; }
+.workspace-links kbd { margin-left: auto; font-size: 12px; }
+.sidebar-slot:empty { display: none; }
+
 @media (width < 64rem) {
-  #workspace-nav :is(.nav-desktop,p,hr,.nav-label) { display:none; }
+	#workspace-nav :is(.nav-desktop, p, hr, .nav-label) { display: none; }
 }
 @media (width < 40rem) {
-  .workspace-links > button { padding:0 5px; }
+	.workspace-links > button { padding: 0 5px; }
 }
 @media (width >= 64rem) {
-  [data-desktop-workspace] { --rail:218px; }
-  [data-desktop-workspace]:has(#workspace-nav[data-compact=true]) { --rail:52px; }
-  [data-desktop-workspace]:has(#workspace-nav .sidebar-slot:not(:empty)) { --rail:var(--context-width, 280px); }
-  .workspace-body { margin-left:var(--rail); }
-  [data-desktop-workspace] .app-titlebar { grid-template-columns:minmax(0,1fr) auto; }
-  .app-titlebar .title-command { display:none; }
-  #workspace-nav {
-    position:absolute; inset:100% auto auto 0; width:var(--rail); height:calc(100dvh - 40px);
-    background:var(--chrome); border-right:1px solid var(--divider);
-    flex-direction:column; align-items:stretch; padding-block:10px; overflow-y:auto;
-  }
-  .workspace-links { flex-direction:column; align-items:stretch; padding-inline:9px; }
-  .workspace-footer { display:flex; margin-top:auto; gap:2px; padding:8px 9px 0; }
-  :is(.workspace-links, .workspace-footer) > button { min-height:34px; padding:0 9px; text-align:left; }
-  .workspace-links p { margin:18px 9px 5px; color:var(--muted-foreground); font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; }
-  .workspace-links hr { margin:12px 8px; border-color:var(--divider); }
-  .workspace-links .nav-child { padding-left:26px; }
-  #workspace-nav[data-compact=true]:not(:has(.sidebar-slot:not(:empty))) {
-    :is(p,.nav-label,kbd,.nav-child) { display:none; }
-    .workspace-links:has(.nav-child[aria-current]) .nav-child { display:flex; padding:0; }
-    button { justify-content:center; }
-    .workspace-footer { flex-direction:column; }
-  }
-  /* When a page contributes a panel, keep all global destinations in one
-     strip at the top of the same sidebar, above the page-specific controls. */
-  #workspace-nav:has(.sidebar-slot:not(:empty)) {
-    .workspace-links { flex-direction:row; justify-content:space-between; border-bottom:1px solid var(--divider); padding:0 8px 9px; }
-    .workspace-links :is(p,hr,.nav-label,kbd,.nav-child), .rail-toggle { display:none; }
-    .workspace-links > button { flex:1; min-width:0; max-width:48px; padding:0; justify-content:center; }
-    .workspace-links:has(.nav-child[aria-current]) {
-      display:grid; grid-template-columns:repeat(28,minmax(0,1fr)); column-gap:0; row-gap:6px;
-      > button { grid-column:span 4; max-width:none; }
-      > button.nav-child { display:flex; grid-column:span 7; margin-inline:2px; }
-    }
-    .workspace-footer { border-top:1px solid var(--divider); }
-  }
-  .sidebar-slot { flex:1; min-height:0; overflow:auto; user-select:text; }
-  .sidebar-slot > div > :is(aside,section,nav,div) { flex:1; min-height:0; overflow-y:auto; }
-  .sidebar-slot :is(input,textarea,[contenteditable]) { user-select:text; }
-  [data-desktop-workspace]:has(#workspace-nav .nav-child[aria-current]) [data-application-views] { display:none; }
+	[data-desktop-workspace] { --rail: 218px; }
+	[data-desktop-workspace]:has(#workspace-nav[data-compact=true]) { --rail: 52px; }
+	.workspace-body { margin-left: calc(var(--rail) + var(--panel-width, 0px)); }
+	[data-desktop-workspace] .app-titlebar { grid-template-columns: minmax(0, 1fr) auto; }
+	.app-titlebar .title-command { display: none; }
+	#workspace-nav {
+		position: absolute;
+		inset: 100% auto auto 0;
+		width: var(--rail);
+		height: calc(100dvh - 40px);
+		background: var(--chrome);
+		flex-direction: column;
+		align-items: stretch;
+		padding-block: 10px;
+		overflow-y: auto;
+	}
+	.workspace-links { flex-direction: column; align-items: stretch; padding-inline: 9px; }
+	.workspace-footer { display: flex; margin-top: auto; gap: 2px; padding: 8px 9px 0; }
+	:is(.workspace-links, .workspace-footer) > button { min-height: 34px; padding: 0 9px; text-align: left; }
+	.workspace-links p {
+		margin: 18px 9px 5px;
+		color: var(--muted-foreground);
+		font-size: 12px;
+		font-weight: 600;
+		letter-spacing: .04em;
+		text-transform: uppercase;
+	}
+	.workspace-links hr { margin: 12px 8px; border-color: var(--divider); }
+	#workspace-nav[data-compact=true] {
+		:is(p, .nav-label, kbd) { display: none; }
+		button { justify-content: center; }
+		.workspace-footer { flex-direction: column; }
+	}
+	[data-desktop-workspace]:has(> .sidebar-slot:not(:empty)) {
+		--panel-width: min(var(--context-width, 280px), 32vw);
+	}
+	.sidebar-slot {
+		position: absolute;
+		inset: 40px auto 0 var(--rail);
+		width: var(--panel-width);
+		overflow: auto;
+		user-select: text;
+		background: var(--chrome);
+		border-left: 1px solid var(--border-subtle);
+	}
+	.sidebar-slot > div > :is(aside, section, nav, div) {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		border: 0;
+	}
+	.sidebar-slot :is(input, textarea, [contenteditable]) { user-select: text; }
 }
-#canvas-theme-inspector [data-tool-group] { flex-wrap:wrap; height:auto; max-width:100%; }
-[data-canvas-commands]:has([data-canvas-toolbar]) { width:320px; flex:none; }
-[data-canvas-commands] [data-canvas-toolbar] { border-bottom:0; }
-[data-canvas-commands] [data-narrow] { padding-inline:0; }
-[role=group]:has(> [data-canvas-commands]:not(:empty)) { overflow:visible; }
 
-/* The list now lives to the left of the workspace. Its resize handle stays
-   on the edge of the detail pane, with the same keyboard controls. */
-.workspace-list-split[data-docked] { grid-template-columns:8px minmax(0,1fr); }
-.sidebar-slot [data-canvas-layers] { width:100%; border:0; }
+#canvas-theme-inspector [data-tool-group] { flex-wrap: wrap; height: auto; max-width: 100%; }
+[data-canvas-commands]:has([data-canvas-toolbar]) { width: 320px; flex: none; }
+[data-canvas-commands] [data-canvas-toolbar] { border-bottom: 0; }
+[data-canvas-commands] [data-narrow] { padding-inline: 0; }
+[role=group]:has(> [data-canvas-commands]:not(:empty)) { overflow: visible; }
 
-.assistant-bubble:not([hidden]) { display:grid; place-items:center; }
-.workspace-body:has([data-canvas-toolbar]) .assistant-bubble { bottom:3.25rem; }
+.workspace-list-split[data-docked] { grid-template-columns: 8px minmax(0, 1fr); }
+.sidebar-slot [data-canvas-layers] { width: 100%; }
+
+.assistant-bubble:not([hidden]) { display: grid; place-items: center; }
+.workspace-body:has([data-canvas-toolbar]) .assistant-bubble { bottom: 3.25rem; }
 .workspace-body:has(.assistant-bubble:not([hidden])) #canvas-theme-inspector {
-  margin-bottom:4.75rem;
-  border-bottom:1px solid var(--divider);
+	margin-bottom: 4.75rem;
+	border-bottom: 1px solid var(--divider);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   8. ACCESSIBILITÉ & PRÉFÉRENCES SYSTÈME
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Le curseur de saisie indique le champ actif sans modifier son fond.
+   En couleurs forcées, conserver le contour système de la couche de base. */
+@media (forced-colors: none) {
+	:is(textarea, input:not([type]), input[type="text"], input[type="search"], input[type="email"],
+		input[type="password"], input[type="tel"], input[type="url"], input[type="number"]):focus-visible {
+		outline: none;
+	}
+}
+
+/* Sonner ajoute son propre anneau après le chargement du thème. */
+.toaster [data-sonner-toast][data-styled] :is([data-button], [data-close-button]):focus-visible {
+	box-shadow: none;
+	outline: 2px solid var(--focus-ring);
+	outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+	:root, .dark { --focus-ring: Highlight; }
+	.workspace-links > button[aria-current],
+	[aria-pressed="true"],
+	[role="tab"][aria-selected="true"],
+	[role="radio"][aria-checked="true"],
+	[role="radiogroup"] label:has(:checked),
+	[data-list-row][aria-current="true"] {
+		border-color: Highlight;
+		text-decoration: underline;
+	}
+	.pane-divider > span { background: ButtonText; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-delay: 0s !important;
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+	.op-indicator {
+		animation: none !important;
+		width: 8px;
+		height: 8px;
+		border: 0;
+		background-color: var(--brand-terracotta);
+	}
+	.driver-popover.kompyle-tour,
+	.driver-popover.kompyle-tour .driver-popover-footer-btn,
+	.brand-logo,
+	.brand-logo .brand-word-slide {
+		animation: none !important;
+		transition: none !important;
+	}
 }

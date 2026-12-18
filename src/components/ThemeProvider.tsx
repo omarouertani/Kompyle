@@ -1,5 +1,6 @@
 "use client";
 
+import { MotionConfig } from "motion/react";
 import * as React from "react";
 import { ThemeProvider as NextThemesProvider, useTheme, type ThemeProviderProps } from "next-themes";
 import { getDesktop } from "@/lib/desktop";
@@ -16,7 +17,7 @@ if (typeof window !== "undefined" && process.env.NODE_ENV === "development") {
 }
 
 export function ThemeProvider({ children, ...props }: ThemeProviderProps) {
-  return <NextThemesProvider {...props}><WindowAppearance />{children}</NextThemesProvider>;
+  return <NextThemesProvider {...props}><WindowAppearance /><MotionConfig reducedMotion="user">{children}</MotionConfig></NextThemesProvider>;
 }
 
 function WindowAppearance() {

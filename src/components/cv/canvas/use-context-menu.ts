@@ -111,7 +111,10 @@ export function useContextMenu({
       if (!selectedIds.includes(id)) setSelectedIds([id]);
       const pageEl = (e.target as HTMLElement).closest("[data-page-index]") as HTMLElement | null;
       const pageIndex = pageEl ? Number(pageEl.dataset.pageIndex) : null;
-      setMenu({ x: e.clientX, y: e.clientY, blockId: id, pageIndex });
+      // Touche Menu / Maj+F10 sur un bloc focalisé : pas de coordonnées, menu sous le bloc.
+      const keyboard = e.clientX === 0 && e.clientY === 0;
+      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      setMenu({ x: keyboard ? rect.left + 12 : e.clientX, y: keyboard ? rect.bottom : e.clientY, blockId: id, pageIndex });
     },
     [selectedIds, setSelectedIds]
   );

@@ -5,7 +5,7 @@ import type { CVData, CVLang, CoverLetterData } from "@/types/cv";
 import { cvLanguage, isCVLang } from "@/lib/cv-i18n";
 import { currentTemplateData, defaultLayout, emptyCV, normalizeTemplate, switchCVTemplate } from "@/lib/cv-layout";
 import { DEFAULT_TEMPLATE } from "@/lib/cv-templates";
-import { mockCV } from "@/lib/mock-cv";
+import { legacySampleOrigin, mockCV } from "@/lib/mock-cv";
 import { ApiError, fetchJson, toApiError } from "@/lib/api-error";
 import { getDesktop } from "@/lib/desktop";
 import { v4 as uuidv4 } from "uuid";
@@ -17,6 +17,7 @@ import { stripMarkup } from "@/utils/strip-html";
 
 const injectIds = (data: CVData): CVData => ({
   ...data,
+  origin: legacySampleOrigin(data),
   skills: data.skills.map((s) => ({ ...s, id: s.id || uuidv4() })),
   experiences: data.experiences.map((e) => ({ ...e, id: e.id || uuidv4() })),
   projects: (data.projects ?? []).map((p) => ({ ...p, id: p.id || uuidv4() })),

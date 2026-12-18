@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { ADD_ENTRY_LABEL, addListEntry, isListSection, isSectionEmpty } from "@/lib/section-entry";
 import { toast } from "sonner";
 import type { CVData, CVTheme, Experience, Project, Education, SkillGroup, SkillMode } from "@/types/cv";
 import { useTranslations } from "next-intl";
@@ -55,6 +57,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
   const roleStyle = (role: "sectionHeading" | "jobTitle" | "date" | "body") => canvasTextStyle(cvTheme, role, baseFontSize, toPx);
   // Indications de saisie : langue de l'interface. Texte inséré dans le CV : langue du CV.
   const tf = useTranslations("CanvasFields");
+  const builder = useTranslations("Builder");
   const doc = cvDocText(cvLanguage(data));
   // Photo choisie, en attente de recadrage (dialogue ouvert tant que non nulle).
   const [cropFile, setCropFile] = useState<File | null>(null);
@@ -99,7 +102,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
 
   if (blockId === "techLine") {
     return (
-      <EditableText value={personalInfo.techLine} onChange={(v) => updatePersonalInfo("techLine", v)} className="text-zinc-500 leading-snug" style={{ fontSize: toPx(baseFontSize - 1) }} placeholder={tf("key_tech")} />
+      <EditableText value={personalInfo.techLine} onChange={(v) => updatePersonalInfo("techLine", v)} className="text-paper-muted leading-snug" style={{ fontSize: toPx(baseFontSize - 1) }} placeholder={tf("key_tech")} />
     );
   }
 
@@ -114,15 +117,15 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
       { field: "location", value: personalInfo.location, placeholder: tf("city_province") },
     ];
     return (
-      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-zinc-600" style={{ fontSize: toPx(baseFontSize - 0.5), lineHeight: lh }}>
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-paper-secondary" style={{ fontSize: toPx(baseFontSize - 0.5), lineHeight: lh }}>
         {items.map(({ field, value, placeholder }, i) => (
           <React.Fragment key={field}>
-            {i > 0 && <span className="text-zinc-300 select-none">·</span>}
+            {i > 0 && <span className="text-paper-rule select-none">·</span>}
             <EditableText
               value={value}
               onChange={(v) => updatePersonalInfo(field, v)}
               placeholder={placeholder}
-              className="text-zinc-600"
+              className="text-paper-secondary"
             />
           </React.Fragment>
         ))}
@@ -138,7 +141,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
     return (
       <div className="group/photo relative flex justify-center items-center">
         <div
-          className="overflow-hidden bg-zinc-200 flex items-center justify-center shadow-sm"
+          className="overflow-hidden bg-paper-placeholder flex items-center justify-center shadow-sm"
           style={{
             width: toPx(photoSize),
             height: toPx(photoSize),
@@ -156,11 +159,11 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
           )}
         </div>
         {/* Changer / retirer la photo (remplace l'ancien formulaire « Éditer le CV »). */}
-        <div data-no-print className="absolute inset-x-0 -bottom-1 z-30 flex justify-center gap-1 opacity-0 transition-opacity group-hover/photo:opacity-100">
+        <div data-no-print className="absolute inset-x-0 -bottom-1 z-30 flex justify-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover/photo:opacity-100">
           <button
             type="button"
             onClick={() => photoInputRef.current?.click()}
-            className="flex items-center gap-1 rounded-md bg-zinc-900/80 px-1.5 py-0.5 text-[9px] font-medium text-white shadow hover:bg-zinc-900"
+            className="flex items-center gap-1 rounded-md bg-tooltip px-1.5 py-0.5 text-xs font-medium text-tooltip-foreground shadow hover:bg-tooltip"
             title={tf("photo_change")}
           >
             <Camera size={10} /> {personalInfo.photo ? tf("photo_change") : tf("photo_add")}
@@ -169,7 +172,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
             <button
               type="button"
               onClick={() => updatePersonalInfo("photo", "")}
-              className="rounded-md bg-zinc-900/80 p-0.5 text-white shadow hover:bg-destructive"
+              className="hit-target relative rounded-md bg-tooltip p-0.5 text-tooltip-foreground shadow hover:bg-destructive"
               title={tf("photo_remove")}
               aria-label={tf("photo_remove")}
             >
@@ -245,6 +248,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
     const { fontSize: _ignored, ...headingStyle } = roleStyle("sectionHeading");
     void _ignored;
     return (
+      <>
       <CanvasSectionHeading
         title={title}
         blockId={blockId}
@@ -255,6 +259,16 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
         onFontSizeChange={(s) => { onChange(renameSection(data, sectionId, withHeadingSize(title, s))); onThemeReflow?.(); }}
         onTitleChange={(title) => onChange(renameSection(data, sectionId, title))}
       />
+      {isListSection(sectionId) && isSectionEmpty(data, sectionId) && (
+        <Button data-canvas-toolbar size="xs" variant="outline"
+          className="mt-1 max-w-full bg-panel print:hidden"
+          onPointerDown={event => event.stopPropagation()}
+          onMouseDown={event => event.stopPropagation()}
+          onClick={event => { event.stopPropagation(); onChange(addListEntry(data, sectionId)); }}>
+          <PlusCircle size={14} />{builder(ADD_ENTRY_LABEL[sectionId])}
+        </Button>
+      )}
+      </>
     );
   }
 
@@ -281,18 +295,18 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
       <div className="group/contact relative flex flex-col gap-1.5 w-full">
         {fields.map(({ label, field, value }) => (
           <div key={field} className="flex flex-col">
-            <span className="uppercase tracking-wider text-zinc-500" style={{ fontSize: toPx(baseFontSize - 2), lineHeight: 1 }}>{label}</span>
+            <span className="uppercase tracking-wider text-paper-muted" style={{ fontSize: toPx(baseFontSize - 2), lineHeight: 1 }}>{label}</span>
             <EditableText value={value ?? ""} onChange={(v) => updatePersonalInfo(field, v)} className="font-medium text-inherit break-all" style={{ fontSize: toPx(baseFontSize), lineHeight: lh }} placeholder={label} />
           </div>
         ))}
         {addable.length > 0 && (
-          <div data-no-print className="absolute left-0 top-full z-30 mt-0.5 flex gap-1.5 opacity-0 transition-opacity group-hover/contact:opacity-100">
+          <div data-no-print className="absolute left-0 top-full z-30 -mt-1 flex gap-1.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/contact:opacity-100">
             {addable.map(({ field, label }) => (
               <button
                 key={field}
                 type="button"
                 onClick={() => updatePersonalInfo(field, "")}
-                className="flex items-center gap-0.5 text-[9px] text-zinc-400 hover:text-primary"
+                className="flex h-6 items-center gap-0.5 text-xs text-paper-muted hover:text-primary"
               >
                 <PlusCircle size={10} /> {label}
               </button>
@@ -360,12 +374,14 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
                   <EditableText value={item} onChange={(v) => updateItemAt(i, v)} placeholder={tf("skill")} />
                 </span>
               ))}
+              {/* Zone de clic 24 px élargie vers la droite seulement : à gauche, le dernier tag est à 3 px. */}
               <button
                 type="button"
                 onClick={() => commitItems([...items, doc.new_skill])}
-                className="opacity-0 group-hover/tags:opacity-100 text-zinc-400 hover:text-primary transition-opacity z-30"
+                className="relative opacity-0 focus-visible:opacity-100 group-hover/tags:opacity-100 text-paper-muted hover:text-primary transition-opacity z-30 after:absolute after:-inset-y-[6.5px] after:left-0 after:-right-[13px] after:content-['']"
                 style={{ marginBottom: toPx(SKILL_TAG.gap) }}
                 title={tf("add_skill")}
+                aria-label={tf("add_skill")}
               >
                 <PlusCircle size={11} />
               </button>
@@ -423,7 +439,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
               type="button"
               data-no-print
               onClick={() => onChange({ ...data, spokenLanguages: data.spokenLanguages.filter((_, j) => j !== i) })}
-              className="absolute -right-4 top-1/2 z-30 -translate-y-1/2 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover/lang:opacity-100"
+              className="hit-target absolute -right-4 top-1/2 z-30 -translate-y-1/2 rounded p-0.5 text-muted-foreground opacity-0 focus-visible:opacity-100 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover/lang:opacity-100"
               title={tf("delete")}
               aria-label={tf("delete")}
             >
@@ -435,7 +451,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
           type="button"
           data-no-print
           onClick={() => onChange({ ...data, spokenLanguages: [...data.spokenLanguages, ""] })}
-          className="absolute left-0 top-full z-30 mt-0.5 flex items-center gap-0.5 text-[9px] text-zinc-400 opacity-0 transition-opacity hover:text-primary group-hover/langs:opacity-100"
+          className="absolute left-0 top-full z-30 -mt-1 flex h-6 items-center gap-0.5 text-xs text-paper-muted opacity-0 transition-opacity hover:text-primary focus-visible:opacity-100 group-hover/langs:opacity-100"
         >
           <PlusCircle size={10} /> {tf("add_language")}
         </button>
@@ -450,8 +466,8 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
     return (
       <div className="flex flex-col w-full text-left">
         <EditableText value={edu.degree} onChange={(v) => updateEducation(idx, "degree", v)} className="font-bold text-inherit leading-snug break-words" style={{ fontSize: toPx(baseFontSize) }} placeholder={tf("degree")} />
-        <EditableText value={edu.institution} onChange={(v) => updateEducation(idx, "institution", v)} className="text-zinc-600 italic leading-snug mt-0.5 break-words" style={{ fontSize: toPx(baseFontSize) }} placeholder={tf("institution")} />
-        <EditableText value={edu.date ?? ""} onChange={(v) => updateEducation(idx, "date", v)} className="text-zinc-500 leading-snug mt-0.5" style={{ fontSize: toPx(baseFontSize - 1), ...roleStyle("date") }} placeholder="2020 — 2023" />
+        <EditableText value={edu.institution} onChange={(v) => updateEducation(idx, "institution", v)} className="text-paper-secondary italic leading-snug mt-0.5 break-words" style={{ fontSize: toPx(baseFontSize) }} placeholder={tf("institution")} />
+        <EditableText value={edu.date ?? ""} onChange={(v) => updateEducation(idx, "date", v)} className="text-paper-muted leading-snug mt-0.5" style={{ fontSize: toPx(baseFontSize - 1), ...roleStyle("date") }} placeholder="2020 — 2023" />
       </div>
     );
   }
@@ -479,13 +495,13 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
         <div className="flex justify-between items-start leading-snug">
           <div className="flex-1 font-bold text-inherit pr-4">
             <EditableText value={exp.title} onChange={(v) => updateExperience(idx, "title", v)} placeholder={tf("position")} style={{ fontSize: toPx(baseFontSize + 0.5), ...roleStyle("jobTitle") }} />
-            <span className="text-zinc-400 mx-1">—</span>
+            <span className="text-paper-muted mx-1">—</span>
             <EditableText value={exp.org} onChange={(v) => updateExperience(idx, "org", v)} placeholder={tf("company")} style={{ fontSize: toPx(baseFontSize + 0.5), color: primaryColor !== "#1a1a1a" ? primaryColor : undefined }} />
           </div>
           <ExperienceDatePicker
             value={exp.date}
             onChange={(v) => updateExperience(idx, "date", v)}
-            triggerClassName="text-zinc-500 font-medium shrink-0 px-0.5 hover:bg-primary/5 hover:ring-1 hover:ring-primary/10 cursor-pointer"
+            triggerClassName="text-paper-muted font-medium shrink-0 px-0.5 hover:bg-primary/5 cursor-pointer"
             triggerStyle={{ fontSize: toPx(baseFontSize - 1.5), ...roleStyle("date") }}
           />
         </div>
@@ -509,8 +525,9 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
               <button
                 type="button"
                 onClick={() => updateBullets(idx, exp.bullets.filter((_, i) => i !== bulletIdx))}
-                className="opacity-0 group-hover/bullet:opacity-100 absolute -right-5 top-1/2 -translate-y-1/2 p-0.5 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 z-30 transition-opacity"
+                className="hit-target opacity-0 focus-visible:opacity-100 group-hover/bullet:opacity-100 absolute -right-5 top-1/2 -translate-y-1/2 p-0.5 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 z-30 transition-opacity"
                 title={tf("delete")}
+                aria-label={tf("delete")}
               >
                 <Trash2 size={10} />
               </button>
@@ -521,7 +538,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
         <button
           type="button"
           onClick={() => updateBullets(idx, [...exp.bullets, doc.new_bullet])}
-          className="opacity-0 group-hover/exp:opacity-100 absolute left-0 top-full flex items-center gap-1 text-[9px] text-zinc-400 hover:text-primary transition-opacity z-30"
+          className="opacity-0 group-hover/exp:opacity-100 focus-visible:opacity-100 absolute left-0 top-full -mt-1 flex h-6 items-center gap-1 text-xs text-paper-muted hover:text-primary transition-opacity z-30"
         >
           <PlusCircle size={10} /> {tf("add_bullet")}
         </button>
@@ -539,7 +556,7 @@ export function BlockContent({ blockId, data, theme, onChange, onThemeReflow }: 
         <EditableText value={proj.title} onChange={(v) => updateProject(idx, "title", v)} className="font-bold text-inherit leading-snug" style={{ fontSize: toPx(baseFontSize + 0.5) }} placeholder={tf("project_name")} />
         <EditableText value={proj.description} onChange={(v) => updateProject(idx, "description", v)} className="text-inherit text-justify leading-relaxed mt-0.5" style={{ fontSize: toPx(baseFontSize), lineHeight: lh, ...roleStyle("body") }} multiline placeholder={tf("description")} />
         {proj.stack && (
-          <div className="text-zinc-500 mt-0.5" style={{ fontSize: toPx(baseFontSize - 0.5) }}>
+          <div className="text-paper-muted mt-0.5" style={{ fontSize: toPx(baseFontSize - 0.5) }}>
             <span className="font-bold text-inherit">{doc.stack}</span>
             <EditableText value={proj.stack} onChange={(v) => updateProject(idx, "stack", v)} placeholder="React, Node..." className="italic" />
           </div>

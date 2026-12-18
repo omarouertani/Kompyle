@@ -1,6 +1,7 @@
 "use client";
 
 import { SidebarPanel, useSidebarHost } from "@/components/workspace/Sidebar";
+import { setToolbarLabels, useToolbarLabels } from "@/lib/toolbar-labels";
 
 import React, { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
@@ -26,8 +27,7 @@ import { ApiKeysPanel } from "@/components/ApiKeysDialog";
 import { routing } from "@/i18n/routing";
 import { useDesktop, type DesktopInfo } from "@/lib/desktop";
 import { APP_VERSION, RELEASE_MANIFEST } from "@/lib/release";
-import { useShortcutPlatform } from "@/lib/shortcuts";
-import { SHORTCUT_GROUPS, shortcutKeys, type ShortcutId } from "@/lib/shortcut-bindings";
+import { ShortcutsSection } from "./ShortcutsSection";
 import { cn } from "@/lib/utils";
 import type { UpdateCheckResponse } from "@/app/api/update-check/route";
 import { BackupSection } from "@/components/settings/BackupSection";
@@ -86,7 +86,7 @@ export function SettingsView(props: SettingsViewProps) {
   return (
     <section
       aria-labelledby="settings-title"
-      className="absolute inset-0 z-40 flex min-h-0 bg-elevated"
+      className="workspace-frame absolute inset-0 z-40 flex min-h-0 bg-workspace"
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector('[role="alertdialog"]')) {
           e.preventDefault();
@@ -99,7 +99,7 @@ export function SettingsView(props: SettingsViewProps) {
           <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground" onClick={onClose}>
             <ArrowLeft size={14} />
             <span className="truncate">{backLabel}</span>
-            <kbd className="ml-1 rounded border border-divider px-1 font-sans text-[10px] font-medium text-muted-foreground">Esc</kbd>
+            <kbd className="ml-1 rounded border border-divider px-1 font-sans text-xs font-medium text-muted-foreground">Esc</kbd>
           </Button>
           <span className="h-4 w-px shrink-0 bg-divider" aria-hidden />
           <h2 id="settings-title" ref={headingRef} tabIndex={-1} className="px-1.5 text-sm font-semibold text-foreground outline-none">
@@ -125,8 +125,7 @@ export function SettingsView(props: SettingsViewProps) {
                   aria-current={selected ? "page" : undefined}
                   title={t(`nav_${s}`)}
                   className={cn(
-                    "flex h-8 items-center justify-center gap-2.5 rounded-md px-2.5 text-left text-sm transition-colors @2xl:justify-start lg:justify-start",
-                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                    "flex h-8 items-center justify-center gap-2.5 rounded-xl px-2.5 text-left text-sm transition-colors @2xl:justify-start lg:justify-start",
                     selected ? "bg-selected font-medium text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
                   )}
                 >
@@ -187,6 +186,7 @@ function GeneralSection({ onSwitchLanguage }: { onSwitchLanguage: (locale: strin
   const t = useTranslations("Settings");
   const locale = useLocale();
   const { theme, setTheme } = useTheme();
+  const toolbarLabels = useToolbarLabels();
 
   return (
     <Rows>
@@ -210,6 +210,17 @@ function GeneralSection({ onSwitchLanguage }: { onSwitchLanguage: (locale: strin
           onChange={setTheme}
         />
       </Row>
+      <Row label={t("toolbar_labels")} help={t("toolbar_labels_help")}>
+        <SegmentedControl
+          value={toolbarLabels ? "labels" : "icons"}
+          aria-label={t("toolbar_labels")}
+          options={[
+            { value: "icons", label: t("toolbar_labels_icons") },
+            { value: "labels", label: t("toolbar_labels_text") },
+          ]}
+          onChange={(value) => setToolbarLabels(value === "labels")}
+        />
+      </Row>
     </Rows>
   );
 }
@@ -226,7 +237,7 @@ function DataSection() {
   const folder = (label: string, help: string, path: string | undefined, open: () => Promise<void>) => (
     <Row label={label} help={help}>
       <span className="flex items-center gap-3">
-        {path && <code className="max-w-60 truncate rounded-md bg-muted px-2 py-1 text-[11px] text-muted-foreground" dir="rtl" title={path}>{path}</code>}
+        {path && <code className="max-w-60 truncate rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground" dir="rtl" title={path}>{path}</code>}
         <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => open()}>
           <FolderOpen size={15} />
           {t("data_open")}
@@ -240,35 +251,6 @@ function DataSection() {
       {folder(t("data_cvs"), t("data_cvs_help"), info?.dataDir, desktop.openDataFolder)}
       {folder(t("data_logs"), t("data_logs_help"), info?.logsDir, desktop.openLogsFolder)}
     </Rows>
-  );
-}
-
-function ShortcutsSection() {
-  const t = useTranslations("Shortcuts");
-  const platform = useShortcutPlatform();
-  return (
-    <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">{t("platform", { system: t(`systems.${platform}`) })}</p>
-      {(Object.keys(SHORTCUT_GROUPS) as (keyof typeof SHORTCUT_GROUPS)[]).map((group) => (
-        <section key={group}>
-          <h3 className="mb-2 text-sm font-medium text-foreground">{t(`groups.${group}`)}</h3>
-          <ul className="overflow-hidden rounded-md border border-divider bg-panel">
-            {(Object.keys(SHORTCUT_GROUPS[group]) as ShortcutId[]).map((id) => (
-              <li key={id} className="flex items-center justify-between gap-4 border-b border-divider px-4 py-2.5 last:border-b-0">
-                <span className="text-sm text-foreground">{t(id)}</span>
-                <kbd className="flex shrink-0 gap-1" aria-label={shortcutKeys(id, platform).map((key) => key === "⌘" ? t("commandKey") : key).join(" + ")}>
-                  {shortcutKeys(id, platform).map((key) => (
-                    <kbd key={key} className="min-w-6 rounded-md border border-border bg-muted px-1.5 py-0.5 text-center font-sans text-[11px] font-medium text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]">
-                      {key}
-                    </kbd>
-                  ))}
-                </kbd>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-    </div>
   );
 }
 

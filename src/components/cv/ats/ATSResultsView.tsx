@@ -38,8 +38,9 @@ export function ATSResultsView({ report, hybrid, aiError, onRetry, onOpenKeys }:
 
       <Panel className="flex items-start gap-4">
         <div className="min-w-0 flex-1">
-          <Eyebrow>{t("hybrid_score_caption")}</Eyebrow>
+          <Eyebrow>{t(report ? "hybrid_score_caption" : "local_score_caption")}</Eyebrow>
           <p className="mt-1 text-sm leading-relaxed text-foreground">{summary}</p>
+          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{t("score_explanation")}</p>
         </div>
         <span className="shrink-0 text-sm font-semibold tabular-nums" style={{ color: scoreColor }}>
           {score}/100 · {label}
@@ -72,7 +73,7 @@ export function ATSResultsView({ report, hybrid, aiError, onRetry, onOpenKeys }:
       </div>
 
       <details className="rounded-lg border border-divider bg-elevated">
-        <summary className="cursor-pointer rounded-md px-4 py-3 text-sm font-semibold focus-visible:outline-focus">
+        <summary className="cursor-pointer rounded-md px-4 py-3 text-sm font-semibold">
           {t("score_details")}
         </summary>
         <div className="flex flex-col gap-4 border-t border-divider p-4">

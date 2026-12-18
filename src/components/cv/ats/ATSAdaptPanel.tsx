@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Wand2, WandSparkles, CheckCircle2, X } from "@/components/icons";
 import { PRIMARY_OUTLINE } from "@/lib/ui-styles";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { OperationStatus, type OperationState } from "@/components/ui/operation-status";
 import { cvRevision } from "@/lib/document-revision";
 import { PromptInput, PromptInputTextarea, PromptInputToolbar, PromptInputAction } from "@/components/ui/prompt-input";
@@ -31,11 +32,14 @@ interface ATSAdaptPanelProps {
    *  changement de profil/version pendant l'adaptation en vol : on n'applique
    *  jamais le résultat à un CV qui n'est plus celui d'origine. */
   versionId: string | null;
-  /** Appelé avec le CV raffiné — le parent doit le poser dans le state (auto-save). */
-  onApplied: (refinedCV: CVData) => void;
+  /** Called with the adapted CV and where it goes: a new version (default) or the audited one. */
+  onApplied: (refinedCV: CVData, destination: AdaptDestination) => void;
   /** Remonte l'état « adaptation en cours » pour piloter l'overlay de progression. */
   onAdaptingChange?: (adapting: boolean) => void;
 }
+
+/** "copy": new adapted version, the original is kept (as the Assistant does). "replace": explicit choice. */
+export type AdaptDestination = "copy" | "replace";
 
 type AdaptStatus = "idle" | "loading" | "success" | "error" | "cancelled" | "stale" | "conflict";
 
@@ -48,9 +52,9 @@ const isRefineResponse = (v: unknown): v is { refinedCV: CVData } =>
  * que le bouton « Modifier le CV » du sidebar) en injectant les reco ATS dans
  * l'instruction, plus une zone libre optionnelle pour des consignes additionnelles.
  *
- * Le CV sélectionné est REMPLACÉ via `onApplied()` ; côté parent, le `setCurrentCV`
- * du profile-manager déclenche l'auto-save sur la même ligne DB (pas de nouvelle
- * version créée).
+ * Destination shown before the action (U9): by default a NEW adapted version is
+ * created and the original kept, like the Assistant; "replace" updates the audited
+ * version in place (auto-save on the same row, undoable with Ctrl+Z).
  */
 export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionId, onApplied, onAdaptingChange, onOpenKeys }: ATSAdaptPanelProps) {
   const t = useTranslations("ATS");
@@ -58,6 +62,8 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
   const tErr = useTranslations("AIErrors");
   const { keys } = useApiKeys();
   const [model, setModel] = useState<string>(DEFAULT_MODEL);
+  const [destination, setDestination] = useState<AdaptDestination>("copy");
+  const [applied, setApplied] = useState<AdaptDestination>("copy");
   const provider: AIProvider = providerForModel(model);
   const apiKey = keys[provider];
   const [extra, setExtra] = useState("");
@@ -141,8 +147,9 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
       }
       setStatus("success");
       setExtra("");
-      // Applique le CV adapté ET ouvre directement son aperçu (côté parent).
-      onApplied(data.refinedCV);
+      // Applies the adapted CV where the user chose, and shows it (parent).
+      setApplied(destination);
+      onApplied(data.refinedCV, destination);
     } catch (err) {
       const e = toApiError(err);
       // Annulation utilisateur : on revient à l'état initial, pas d'erreur.
@@ -157,10 +164,13 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
     } finally {
       abortRef.current = null;
     }
-  }, [extra, confirmed, hybrid, report, cvData, jobDescription, provider, model, apiKey, onApplied, onAdaptingChange]);
+  }, [extra, confirmed, hybrid, report, cvData, jobDescription, provider, model, apiKey, onApplied, onAdaptingChange, destination]);
 
   const applyHeld = () => {
-    if (held) onApplied(held);
+    if (held) {
+      setApplied(destination);
+      onApplied(held, destination);
+    }
     setHeld(null);
     setExtra("");
     setStatus("success");
@@ -192,8 +202,8 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
         <div className="flex items-center gap-3">
           <CheckCircle2 size={18} className="shrink-0" style={{ color: "var(--ats-excellent)" }} />
           <div className="flex flex-col">
-            <span className="text-sm font-semibold text-foreground">{t("adapt_success_title")}</span>
-            <span className="text-xs text-muted-foreground">{t("adapt_success_hint")}</span>
+            <span className="text-sm font-semibold text-foreground">{t(applied === "copy" ? "adapt_success_copy_title" : "adapt_success_title")}</span>
+            <span className="text-xs text-muted-foreground">{t(applied === "copy" ? "adapt_success_copy_hint" : "adapt_success_hint")}</span>
           </div>
         </div>
         <Button variant="outline" onClick={() => setStatus("idle")}>
@@ -215,7 +225,7 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
       </div>
 
       <div className="flex flex-col gap-2 border-y border-divider py-3">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{t("adapt_context_title")}</span>
+        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t("adapt_context_title")}</span>
         <p className="text-sm text-foreground/85">
           {t("adapt_context_body", { matched: String(counts.matched), reword: String(counts.reword), gaps: String(counts.gaps) })}
         </p>
@@ -241,10 +251,25 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
         )}
       </div>
 
+      {/* Where the adapted CV goes, decided before the action (U9). */}
+      <div className="flex flex-col gap-1.5">
+        <span id="ats-adapt-destination" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t("adapt_destination")}</span>
+        <SegmentedControl
+          value={destination}
+          aria-label={t("adapt_destination")}
+          options={[
+            { value: "copy", label: t("adapt_destination_copy"), disabled: status === "loading" },
+            { value: "replace", label: t("adapt_destination_replace"), disabled: status === "loading" },
+          ]}
+          onChange={setDestination}
+        />
+        <span className="text-xs text-muted-foreground">{t(destination === "copy" ? "adapt_destination_copy_hint" : "adapt_destination_replace_hint")}</span>
+      </div>
+
       {/* Même PromptInput que le sidebar : consignes optionnelles + modèle (icône
           à gauche) + action d'adaptation (icône qui s'agrandit au survol) à droite. */}
       <div className="flex flex-col gap-1.5">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           {t("adapt_extra_label")}
         </span>
         <PromptInput>
@@ -265,7 +290,7 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
               <PromptInputAction
                 variant="outline"
                 className={PRIMARY_OUTLINE}
-                label={t("adapt_cta")}
+                label={t(destination === "copy" ? "adapt_cta_copy" : "adapt_cta_replace")}
                 icon={<WandSparkles className="size-4" />}
                 onClick={submit}
               />
@@ -287,9 +312,9 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
           }
         />
         {!apiKey && (
-          <span className="text-[10px] text-warning">{tErr("missing_key")}</span>
+          <span className="text-xs text-warning">{tErr("missing_key")}</span>
         )}
-        <span className="text-[10px] text-muted-foreground">{t("adapt_extra_hint")}</span>
+        <span className="text-xs text-muted-foreground">{t("adapt_extra_hint")}</span>
       </div>
     </div>
   );

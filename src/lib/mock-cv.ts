@@ -16,12 +16,26 @@ export function mockCV(template = DEFAULT_TEMPLATE, lang: CVLang = "fr"): CVData
   const content = lang === "en" ? MOCK_EN : MOCK_FR;
   return {
     ...structuredClone(content),
+    origin: "sample",
     layout: layoutForTemplate(template),
   };
 }
 
-/** Coordonnées fictives communes aux deux langues (servent aussi à reconnaître
- *  le CV d'exemple, cf. isSampleCV). */
+/** Legacy samples predate origin. Match multiple fictional entries only when loading them. */
+export function legacySampleOrigin(data: CVData): CVData["origin"] {
+  if (data.origin) return data.origin;
+  const matches = [MOCK_FR, MOCK_EN].some(sample =>
+    data.personalInfo.summary === sample.personalInfo.summary &&
+    sample.experiences.every(example => data.experiences.some(entry =>
+      entry.org === example.org && entry.title === example.title
+    )) && sample.education.every(example => data.education.some(entry =>
+      entry.degree === example.degree && entry.institution === example.institution
+    ))
+  );
+  return matches ? "sample" : undefined;
+}
+
+/** Coordonnées fictives communes aux deux langues. */
 const MOCK_CONTACT = {
   name: "Jane Doe",
   techLine: "React · Node.js · TypeScript · PostgreSQL · AWS",

@@ -153,6 +153,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
   const [view, setView] = useState<"chat" | "document">(doc === "cv" ? "chat" : "document");
   const [lastDoc, setLastDoc] = useState(doc);
   if (props.prepareInterview && view !== "chat") setView("chat");
+  const latest = thread.at(-1);
   const [seenTurn, setSeenTurn] = useState(thread.at(-1)?.id);
   if (doc !== lastDoc || thread.at(-1)?.id !== seenTurn) {
     setLastDoc(doc);
@@ -379,7 +380,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
             <FilePenLine className="size-3.5 text-muted-foreground" />
             <span className="flex min-w-0 flex-col">
               {tc("intent_revise")}
-              {!letter && <span className="text-[11px] font-normal text-muted-foreground">{tc("intent_revise_hint")}</span>}
+              {!letter && <span className="text-xs font-normal text-muted-foreground">{tc("intent_revise_hint")}</span>}
             </span>
           </SelectItem>
         </SelectContent>
@@ -425,7 +426,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* Header: title + icon actions */}
-      <div className="flex h-12 shrink-0 items-center justify-between gap-1 border-b border-divider bg-chrome px-2">
+      <div className="flex h-12 shrink-0 items-center justify-between gap-1 px-3">
         <SegmentedControl value={view} onChange={setView} aria-label={tw("assistant")}
           options={[{ value: "chat", label: coach("discussion") }, { value: "document", label: coach("document") }]} />
         <div className="flex items-center gap-0.5">
@@ -445,6 +446,9 @@ export function AssistantPanel(props: AssistantPanelProps) {
         {props.storageKey && <CareerChat key={props.chatKey} {...props} letterView={doc === "letter"} onDocument={() => setView("document")} />}
       </div>
       {view === "document" && <>
+      <div className="sr-only" role="status" aria-atomic="true">
+        {latest?.role === "assistant" && latest.reply.text}
+      </div>
       <Conversation aria-live="off" scrollKey={thread.map((m) => (m.role === "assistant" ? `${m.id}:${m.reply.status}:${m.reply.review?.state ?? ""}` : m.id)).join(",")}>
         {thread.length === 0 ? (
           <ConversationEmptyState
@@ -483,9 +487,9 @@ export function AssistantPanel(props: AssistantPanelProps) {
           </div>
         )}
 
-        <PromptInput data-tour="composer" className="shrink-0">
+        <PromptInput data-tour="composer" className="shrink-0 rounded-2xl bg-elevated">
           {/* Context: target document, version, job posting — visible before sending */}
-          <div role="group" aria-label={tc("context_label")} className="flex min-w-0 items-center gap-1 px-2 pt-1.5 text-[11px] text-muted-foreground">
+          <div role="group" aria-label={tc("context_label")} className="flex min-w-0 items-center gap-1 px-2 pt-1.5 text-xs text-muted-foreground">
             <span className="flex min-w-0 items-center gap-1 rounded-md bg-muted/70 px-1.5 py-0.5" title={`${docLabel} · ${versionLabel}`}>
               <DocIcon className="size-3 shrink-0" />
               <span className="shrink-0 font-medium text-foreground">{docLabel}</span>
@@ -565,7 +569,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
           </PromptInputToolbar>
         </PromptInput>
 
-        <div className="flex min-h-4 items-center justify-between gap-2 px-1 text-[11px] text-muted-foreground">
+        <div className="flex min-h-4 items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
           {keyMissing && action.kind !== "ats-check" ? (
             <button type="button" onClick={onOpenKeys} className="text-left font-medium text-warning underline-offset-2 hover:underline">
               {te("missing_key")} {tw("open_ai_keys")}
@@ -607,7 +611,7 @@ function SnapshotDetails({ snapshot }: { snapshot: AIRequestSnapshot }) {
       {snapshot.instruction && <Block label={tc("sent_instruction")}>{snapshot.instruction}</Block>}
       {snapshot.job && <Block label={tc("sent_job", { words: String(wordCount(snapshot.job)) })} collapsible>{snapshot.job}</Block>}
       {snapshot.content && <Block label={tc("sent_content")} collapsible mono>{snapshot.content}</Block>}
-      <p className="text-[10px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         {tc("sent_model", { model: getModelName(snapshot.model) })} · {tc("sent_private")}
       </p>
     </div>
@@ -616,18 +620,18 @@ function SnapshotDetails({ snapshot }: { snapshot: AIRequestSnapshot }) {
 
 function Block({ label, children, collapsible, mono }: { label: string; children: string; collapsible?: boolean; mono?: boolean }) {
   const body = (
-    <div className={cn("mt-0.5 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/60 px-2 py-1.5 text-[11px] text-foreground/90", mono && "font-mono text-[10px]")}>
+    <div className={cn("mt-0.5 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/60 px-2 py-1.5 text-xs text-foreground/90", mono && "font-mono text-xs")}>
       {children}
     </div>
   );
   return collapsible ? (
     <details>
-      <summary className="cursor-pointer text-[11px] font-medium text-muted-foreground hover:text-foreground">{label}</summary>
+      <summary className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">{label}</summary>
       {body}
     </details>
   ) : (
     <div>
-      <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
       {body}
     </div>
   );
@@ -656,7 +660,7 @@ function SentMessage({ snapshot, onReuse }: { snapshot: AIRequestSnapshot; onReu
   const text = snapshot.instruction ?? snapshot.job ?? "";
   return (
     <Message from="user">
-      <span className="px-1 text-[11px] text-muted-foreground">
+      <span className="px-1 text-xs text-muted-foreground">
         {tc(`action_${snapshot.label}`)} · {snapshot.scopeLabel}
       </span>
       <MessageContent from="user">
@@ -665,7 +669,7 @@ function SentMessage({ snapshot, onReuse }: { snapshot: AIRequestSnapshot; onReu
         ) : (
           <p className="line-clamp-3 whitespace-pre-wrap text-muted-foreground">{snapshot.job ?? tc("job_not_sent")}</p>
         )}
-        <p className="mt-1 text-[11px] text-muted-foreground">
+        <p className="mt-1 text-xs text-muted-foreground">
           {snapshot.job ? tc("job_attached", { words: String(wordCount(snapshot.job)) }) : tc("job_not_sent")}
         </p>
       </MessageContent>
@@ -749,18 +753,18 @@ function ReplyMessage({ item, actions }: { item: Extract<ChatItem, { role: "assi
             {(Array.isArray(r.details) ? r.details : [r.details]).map((d, i) => <li key={i}>{d}</li>)}
           </ul>
         )}
-        {r.status === "question" && <p className="text-[11px] text-muted-foreground">{tc("reply_question_hint")}</p>}
+        {r.status === "question" && <p className="text-xs text-muted-foreground">{tc("reply_question_hint")}</p>}
 
         {r.changes && r.changes.length > 0 && (
           <div className="flex flex-col gap-1.5">
             {r.changes.map((c, i) => (
               <div key={i} className="overflow-hidden rounded-lg border border-divider text-xs">
                 <div className="border-b border-divider bg-muted/40 px-2.5 py-1.5">
-                  <p className="text-[10px] font-medium text-muted-foreground">{tc("review_before")}</p>
+                  <p className="text-xs font-medium text-muted-foreground">{tc("review_before")}</p>
                   <p className="max-h-32 overflow-auto whitespace-pre-wrap text-muted-foreground line-through decoration-muted-foreground/40">{c.before || "—"}</p>
                 </div>
                 <div className="px-2.5 py-1.5">
-                  <p className="text-[10px] font-medium text-primary">{tc("review_after")}</p>
+                  <p className="text-xs font-medium text-primary">{tc("review_after")}</p>
                   <p className="max-h-44 overflow-auto whitespace-pre-wrap">{c.after}</p>
                 </div>
               </div>
@@ -778,7 +782,7 @@ function ReplyMessage({ item, actions }: { item: Extract<ChatItem, { role: "assi
               </Button>
             </div>
           ) : (
-            <p className="text-[11px] text-muted-foreground">{tc(`review_state_${r.review.state}`)}</p>
+            <p className="text-xs text-muted-foreground">{tc(`review_state_${r.review.state}`)}</p>
           )
         )}
       </MessageContent>
@@ -800,7 +804,7 @@ function ReplyMessage({ item, actions }: { item: Extract<ChatItem, { role: "assi
       )}
 
       {open && hasDetails && (
-        <div className="flex w-full flex-col gap-1 rounded-lg border border-divider p-2 text-[11px] text-muted-foreground">
+        <div className="flex w-full flex-col gap-1 rounded-lg border border-divider p-2 text-xs text-muted-foreground">
           {r.trace && (
             <p>
               {r.trace.fellBack && r.trace.requestedModel

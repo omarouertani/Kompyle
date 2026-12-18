@@ -102,6 +102,7 @@ export const cvLayoutSchema = z.object({
 });
 
 export const resumeSchema = z.object({
+  origin: z.enum(["sample", "import"]).optional(),
   personalInfo: personalInfoSchema,
   // Empty sections are legitimate: a student with no experience, a self-taught
   // candidate with no education, a CV without a skills section. Only the shape

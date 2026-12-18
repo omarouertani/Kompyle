@@ -2,7 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { ArrowRight, CalendarDays, ChevronRight, FileText, FileUp, Mail, Plus, Star, UsersRound } from "@/components/icons";
+import { ArrowRight, CalendarDays, ChevronRight, FileText, FileUp, FolderOpen, Mail, Plus, Star, UsersRound } from "@/components/icons";
+import { useContextMenu } from "@/components/ui/context-menu";
+import { GettingStarted } from "@/components/workspace/GettingStarted";
+import { useATSCheckedVersions } from "@/hooks/use-ats-checked-versions";
+import { useGettingStarted } from "@/lib/getting-started";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -34,7 +38,7 @@ export interface WorkspaceProps {
   store: ReturnType<typeof useApplications>;
 }
 
-const rowClass = "group flex w-full min-w-0 items-center gap-3 rounded-md px-3 py-2.5 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring";
+const rowClass = "group flex w-full min-w-0 items-center gap-3 rounded-md px-3 py-2.5 text-left hover:bg-muted";
 const titleClass = "text-base font-semibold tracking-tight";
 const caption = "block truncate text-xs text-muted-foreground";
 
@@ -58,6 +62,7 @@ export function Dashboard({ actions, documents, store, loading, libraryError }: 
   const t = useTranslations("Home");
   const ta = useTranslations("Applications");
   const tw = useTranslations("Workspace");
+  const { bind: bindMenu, element: menuElement } = useContextMenu();
   const tl = useTranslations("ProfileLibrary");
   const locale = useLocale();
 
@@ -66,6 +71,16 @@ export function Dashboard({ actions, documents, store, loading, libraryError }: 
   const events = agenda(store.items, today);
   const dateLabel = (value: Date) => value.toLocaleDateString(locale, { day: "numeric", month: "short" });
   const ready = store.load === "ready";
+  const gettingStarted = useGettingStarted();
+  const atsChecks = useATSCheckedVersions().count;
+  const steps = [
+    { id: "cv" as const, done: documents.some((doc) => doc.kind === "cv"), onSelect: actions.create },
+    // An ATS check run on this device, or one saved with an application.
+    { id: "ats" as const, done: atsChecks > 0 || store.items.some((item) => !!item.audit), onSelect: () => actions.view("ats") },
+    { id: "export" as const, done: !!gettingStarted?.exported, onSelect: actions.exportDocument },
+    { id: "application" as const, done: store.items.length > 0, onSelect: actions.newApplication },
+  ];
+  const showGettingStarted = ready && !loading && gettingStarted && !gettingStarted.dismissed && steps.some((step) => !step.done);
 
   return (
     <div className="mx-auto flex w-full max-w-[920px] flex-col gap-5 px-4 py-6 sm:px-7 lg:gap-6 lg:py-9">
@@ -81,6 +96,8 @@ export function Dashboard({ actions, documents, store, loading, libraryError }: 
           <Button onClick={actions.create}><Plus />{t("new_cv")}</Button>
         </div>
       </header>
+
+      {showGettingStarted && <GettingStarted steps={steps} />}
 
       <div className="flex flex-col gap-8">
         <section className="min-w-0 border-t border-divider pt-3">
@@ -141,7 +158,11 @@ export function Dashboard({ actions, documents, store, loading, libraryError }: 
             const date = new Date(at ?? row.updated_at ?? row.created_at ?? "");
             const Icon = kind === "cv" ? FileText : Mail;
             return (
-              <button type="button" key={row.id + kind} onClick={() => actions.open(doc)} className={rowClass}>
+              <button type="button" key={row.id + kind} onClick={() => actions.open(doc)} className={rowClass}
+                {...bindMenu([
+                  { label: t("open_document"), icon: Icon, onSelect: () => actions.open(doc) },
+                  { label: t("show_in_library"), icon: FolderOpen, onSelect: actions.library },
+                ])}>
                 <span className="grid w-8 shrink-0 place-items-center text-muted-foreground"><Icon size={18} /></span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5 text-sm font-medium">
@@ -159,7 +180,7 @@ export function Dashboard({ actions, documents, store, loading, libraryError }: 
           }))}
         </section>
       </div>
-
+      {menuElement}
     </div>
   );
 }

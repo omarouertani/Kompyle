@@ -49,7 +49,6 @@ export function SegmentedControl<T extends string>({
               "relative inline-flex h-full min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors",
               fullWidth && "flex-1",
               opt.disabled && "cursor-not-allowed opacity-40",
-              "has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-focus",
               active
                 ? "bg-selected text-foreground"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground",

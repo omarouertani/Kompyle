@@ -17,6 +17,7 @@ import { routing } from "@/i18n/routing";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
+import chrome from "../../../desktop/chrome.json";
 import "../globals.css";
 
 const inter = Inter({
@@ -28,6 +29,7 @@ const inter = Inter({
 const playfair = Playfair_Display({
   subsets: ["latin"],
   variable: "--font-serif",
+  preload: false,
   display: "swap",
 });
 
@@ -35,13 +37,13 @@ const playfair = Playfair_Display({
 //    next/font auto-héberge les .ttf ; les .ttf gstatic équivalents sont
 //    enregistrés côté PDF. Poids 400/700 + italiques pour couvrir gras/italique.
 //    NOTE: next/font exige des tableaux LITTÉRAUX pour weight/style (pas de spread). ──
-const lato = Lato({ subsets: ["latin"], weight: ["400", "700"], style: ["normal", "italic"], variable: "--font-lato", display: "swap" });
-const montserrat = Montserrat({ subsets: ["latin"], weight: ["400", "600", "700"], style: ["normal", "italic"], variable: "--font-montserrat", display: "swap" });
-const poppins = Poppins({ subsets: ["latin"], weight: ["400", "600", "700"], style: ["normal", "italic"], variable: "--font-poppins", display: "swap" });
-const openSans = Open_Sans({ subsets: ["latin"], weight: ["400", "600", "700"], style: ["normal", "italic"], variable: "--font-opensans", display: "swap" });
-const sourceSans = Source_Sans_3({ subsets: ["latin"], weight: ["400", "600", "700"], style: ["normal", "italic"], variable: "--font-sourcesans", display: "swap" });
-const merriweather = Merriweather({ subsets: ["latin"], weight: ["400", "600", "700"], style: ["normal", "italic"], variable: "--font-merriweather", display: "swap" });
-const gelasio = Gelasio({ subsets: ["latin"], weight: ["400", "600", "700"], style: ["normal", "italic"], variable: "--font-gelasio", display: "swap" });
+const lato = Lato({ preload: false, subsets: ["latin"], weight: ["400", "700"], style: ["normal", "italic"], variable: "--font-lato", display: "swap" });
+const montserrat = Montserrat({ preload: false, subsets: ["latin"], weight: ["400", "600", "700"], style: ["normal", "italic"], variable: "--font-montserrat", display: "swap" });
+const poppins = Poppins({ preload: false, subsets: ["latin"], weight: ["400", "600", "700"], style: ["normal", "italic"], variable: "--font-poppins", display: "swap" });
+const openSans = Open_Sans({ preload: false, subsets: ["latin"], weight: ["400", "600", "700"], style: ["normal", "italic"], variable: "--font-opensans", display: "swap" });
+const sourceSans = Source_Sans_3({ preload: false, subsets: ["latin"], weight: ["400", "600", "700"], style: ["normal", "italic"], variable: "--font-sourcesans", display: "swap" });
+const merriweather = Merriweather({ preload: false, subsets: ["latin"], weight: ["400", "600", "700"], style: ["normal", "italic"], variable: "--font-merriweather", display: "swap" });
+const gelasio = Gelasio({ preload: false, subsets: ["latin"], weight: ["400", "600", "700"], style: ["normal", "italic"], variable: "--font-gelasio", display: "swap" });
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
@@ -89,6 +91,12 @@ export default async function LocaleLayout({
 
   return (
     <html
+      style={{
+        "--chrome-light": chrome.light.color,
+        "--chrome-dark": chrome.dark.color,
+        "--ink-light": chrome.light.symbolColor,
+        "--ink-dark": chrome.dark.symbolColor,
+      } as React.CSSProperties}
       lang={locale}
       className={[
         inter.variable,
@@ -105,7 +113,7 @@ export default async function LocaleLayout({
     >
       <body className="font-sans antialiased" suppressHydrationWarning>
         <NextIntlClientProvider messages={messages}>
-          <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+          <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
             <TooltipProvider>
               {children}
               <Toaster />

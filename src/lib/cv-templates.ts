@@ -30,7 +30,7 @@ export const TEMPLATES: readonly TemplateDef[] = [
   { id: "cap", engine: "canadian",
     order: ["experience", "summary", "skills", "education", "projects"],
     theme: { primaryColor: "#20242b", fontFamily: "serif", skillMode: "text",
-      fontSize: 11, headingSize: 13, sectionMargin: 14, lineHeight: 1.2 } },
+      fontSize: 10.5, headingSize: 12.5, sectionMargin: 10, lineHeight: 1.15 } },
   { id: "plume", engine: "canadian",
     order: ["summary", "projects", "experience", "skills", "education"],
     theme: { primaryColor: "#883b21", fontFamily: "opensans", skillMode: "text",

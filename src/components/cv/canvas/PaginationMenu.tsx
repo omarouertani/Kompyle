@@ -1,8 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { useDismiss } from "@/hooks/use-dismiss";
+import {
+  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuGroup,
+  DropdownMenuCheckboxItem, DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
 import { SeparatorHorizontal, Check } from "@/components/icons";
 import type { CVData } from "@/types/cv";
 import { defaultLayout, fragmentBase, getParentSectionId, paginationChoiceOf, setPaginationChoice, type PaginationChoice } from "@/lib/cv-layout";
@@ -31,8 +34,6 @@ interface PaginationMenuProps {
 export function PaginationMenu({ data, selectedIds, pageCount, pageOf, onChange, onReflow }: PaginationMenuProps) {
   const t = useTranslations("Canvas");
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useDismiss(open, () => setOpen(false), ref);
 
   // One block, or one whole section (Layers selects all its blocks): its title, else its first block.
   const bases = [...new Set(selectedIds.map(fragmentBase))];
@@ -53,42 +54,38 @@ export function PaginationMenu({ data, selectedIds, pageCount, pageOf, onChange,
   };
 
   const item = (label: string, active: boolean, onClick: () => void, hint?: string) => (
-    <button
-      type="button"
-      role="menuitemcheckbox"
-      aria-checked={active}
+    <DropdownMenuCheckboxItem
+      checked={active}
+      closeOnClick={false}
       title={hint}
       onMouseDown={(e) => e.preventDefault()}
-      onClick={onClick}
-      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-foreground hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      onCheckedChange={onClick}
+      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-foreground data-highlighted:bg-surface-hover"
     >
       <span className="flex size-3.5 shrink-0 items-center justify-center">{active && <Check size={12} />}</span>
       <span>{label}</span>
-    </button>
+    </DropdownMenuCheckboxItem>
   );
 
   return (
-    <div ref={ref} className="relative shrink-0">
-      <button
+    <DropdownMenu open={open && !!blockId} onOpenChange={setOpen}>
+      <DropdownMenuTrigger
         type="button"
         onMouseDown={(e) => e.preventDefault()}
-        onClick={() => setOpen((o) => !o)}
         disabled={!blockId}
-        aria-expanded={open}
-        aria-haspopup="menu"
         aria-label={blockId ? t("pagination_menu") : t("pagination_menu_disabled")}
         title={blockId ? t("pagination_menu") : t("pagination_menu_disabled")}
         className={cn(
-          "flex h-7 min-w-7 items-center justify-center rounded px-1 text-foreground/80 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "flex h-7 min-w-7 items-center justify-center rounded px-1 text-foreground/80 transition-colors hover:bg-muted hover:text-foreground",
           "disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent",
           open && "bg-selected text-foreground",
         )}
       >
         <SeparatorHorizontal size={13} />
-      </button>
-      {open && blockId && (
-        <div role="menu" aria-label={t("pagination_menu")} className="absolute right-0 top-8 z-40 w-64 popover-surface motion-pop p-1">
-          <div className="px-2 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+      </DropdownMenuTrigger>
+      <DropdownMenuContent data-canvas-toolbar aria-label={t("pagination_menu")} className="w-64">
+        <DropdownMenuGroup>
+          <div className="px-2 pt-1 pb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             {t("pagination_title")}
           </div>
           {item(t("pagination_break_before"), !!choice.breakBefore, () => update({ breakBefore: choice.breakBefore ? undefined : true }))}
@@ -100,34 +97,33 @@ export function PaginationMenu({ data, selectedIds, pageCount, pageOf, onChange,
             t("pagination_keep_next_hint"),
           )}
           <div className="my-1 h-px bg-border/60" />
-          <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t("pagination_move_to")}</div>
+          <div className="px-2 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("pagination_move_to")}</div>
           <div className="flex flex-wrap gap-1 px-2 pb-1.5">
             {Array.from({ length: pageCount + 1 }, (_, p) => (
-              <button
+              <DropdownMenuItem
                 key={p}
-                type="button"
                 onMouseDown={(e) => e.preventDefault()}
-                aria-pressed={choice.startPage === p}
+                aria-current={choice.startPage === p ? "page" : undefined}
                 aria-label={t("pagination_move_to_page", { page: p + 1 })}
                 // A flowing layout cannot move a block above earlier content: earlier pages
                 // are only offered to undo a previous choice or in a layout placed by hand.
                 disabled={(p === current && choice.startPage === undefined) || (layout.autoPaginated && p < current && choice.startPage === undefined)}
                 onClick={() => update({ startPage: p === 0 ? undefined : p, ...(p === 0 ? { breakBefore: undefined } : {}) })}
                 className={cn(
-                  "h-6 min-w-6 rounded-md border border-border/70 px-1.5 text-[11px] font-semibold disabled:opacity-40",
+                  "h-6 min-w-6 rounded-md border border-border/70 px-1.5 text-xs font-semibold disabled:opacity-40",
                   choice.startPage === p || (p === current && choice.startPage === undefined) ? "bg-selected" : "hover:bg-muted",
                 )}
               >
                 {p + 1}
-              </button>
+              </DropdownMenuItem>
             ))}
           </div>
           {choice.startPage !== undefined && item(t("pagination_auto"), false, () => update({ startPage: undefined }))}
           {!layout.autoPaginated && (
-            <p className="px-2 pb-1.5 text-[10px] leading-snug text-muted-foreground">{t("pagination_manual_hint")}</p>
+            <p className="px-2 pb-1.5 text-xs leading-snug text-muted-foreground">{t("pagination_manual_hint")}</p>
           )}
-        </div>
-      )}
-    </div>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

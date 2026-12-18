@@ -51,7 +51,7 @@ export function WhatsNewNotice({ plan, onClose }: { plan: Extract<OnboardingPlan
           href={releaseNotesUrl(RELEASE_MANIFEST.repository, plan.version)}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 rounded-sm text-xs font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex items-center gap-1 rounded-sm text-xs font-medium text-primary underline-offset-2 hover:underline"
         >
           {t("whats_new_notes")}
           <ExternalLink size={12} aria-hidden />

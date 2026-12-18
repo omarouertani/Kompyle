@@ -75,7 +75,7 @@ function LetterField({
       className={cn(
         "rounded-sm outline-none whitespace-pre-wrap break-words transition-shadow",
         "hover:ring-1 hover:ring-primary/30 focus:ring-2 focus:ring-primary/50",
-        "empty:before:content-[attr(data-placeholder)] empty:before:text-zinc-400 empty:before:italic",
+        "empty:before:content-[attr(data-placeholder)] empty:before:text-paper-muted empty:before:italic",
         className
       )}
       style={style}
@@ -203,7 +203,7 @@ export function CoverLetterCanvas({ data, onChange, personalInfo, theme, locale,
             <button
               type="button"
               onClick={() => set("signature", undefined)}
-              className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
               title={t("signature_remove")}
               aria-label={t("signature_remove")}
             >
@@ -254,10 +254,10 @@ export function CoverLetterCanvas({ data, onChange, personalInfo, theme, locale,
               <div
                 key={i}
                 aria-hidden
-                className="pointer-events-none absolute inset-x-0 border-t border-dashed border-zinc-400/70"
+                className="pointer-events-none absolute inset-x-0 border-t border-dashed border-paper-muted/70"
                 style={{ top: L.margin.top * PT + usable * (i + 1) }}
               >
-                <span className="absolute right-2 -top-2.5 rounded bg-zinc-100 px-1.5 text-[10px] font-medium text-zinc-500">{t("page_break", { page: i + 2 })}</span>
+                <span className="absolute right-2 -top-2.5 rounded bg-panel px-1.5 text-xs font-medium text-muted-foreground">{t("page_break", { page: i + 2 })}</span>
               </div>
             ))}
 
@@ -338,7 +338,7 @@ export function CoverLetterCanvas({ data, onChange, personalInfo, theme, locale,
                 <button
                   type="button"
                   onClick={() => set("paragraphs", data.paragraphs.filter((_, j) => j !== i))}
-                  className="absolute -right-7 top-0 rounded p-1 text-zinc-400 opacity-0 transition-opacity hover:bg-red-50 hover:text-red-600 group-hover/para:opacity-100"
+                  className="absolute -right-7 top-0 rounded p-1 text-paper-muted opacity-0 transition-opacity hover:bg-error-bg hover:text-error group-hover/para:opacity-100"
                   title={t("remove_paragraph")}
                   aria-label={t("remove_paragraph")}
                 >
