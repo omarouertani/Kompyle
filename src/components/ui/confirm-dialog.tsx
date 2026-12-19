@@ -28,7 +28,7 @@ interface ConfirmDialogProps {
 }
 
 /**
- * Boîte de confirmation Oui/Non au thème de l'app (shadcn / Radix AlertDialog),
+ * Boîte de confirmation Oui/Non au thème de l'app (Base UI),
  * en remplacement de `window.confirm` (style natif du navigateur).
  */
 export function ConfirmDialog({
@@ -43,7 +43,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent role="alertdialog">
         <AlertDialogHeader>
           <div className="flex items-start gap-3">
             {destructive && (

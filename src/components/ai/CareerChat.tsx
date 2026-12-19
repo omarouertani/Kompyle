@@ -241,12 +241,12 @@ function ChatWorkspace(props: Props & { archive: Archive | null; failed: boolean
           <h3 className="text-lg font-semibold tracking-tight text-balance">{t("title_" + mode)}</h3>
           <p className="text-xs leading-relaxed text-pretty text-muted-foreground">{t("intro_" + mode)}</p>
         </div>
-        {mode === "chat" ? <div className="grid gap-2">
+        {mode === "chat" ? <div className="-mx-1 grid gap-1">
           {modes.slice(1).map(k => {
             const Tool = icons[k];
             return <button key={k} data-icon-trigger disabled={busy} onClick={() => changeMode(k)}
-              className="group flex items-center gap-3 rounded-xl border border-divider bg-elevated p-2.5 text-left transition-colors hover:border-primary/40 hover:bg-selected focus-visible:ring-2 focus-visible:ring-ring">
-              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><Tool size={16} /></span>
+              className="group flex items-center gap-3 rounded-xl p-2 text-left transition-colors hover:bg-surface-hover active:bg-surface-active">
+              <span className="grid size-8 shrink-0 place-items-center rounded-xl border border-border-subtle bg-elevated text-primary"><Tool size={16} /></span>
               <span className="min-w-0 flex-1"><span className="block text-[13px] font-medium">{t(k)}</span><span className="block text-xs text-muted-foreground">{t("hint_" + k)}</span></span>
               <ChevronRight className="size-3.5 text-muted-foreground group-hover:text-primary" />
             </button>;
@@ -305,8 +305,8 @@ function ChatWorkspace(props: Props & { archive: Archive | null; failed: boolean
           items={settings[mode].filter(k => k !== "letter" || !!letter)} change={option => patch({ option })} />
         {mode === "email" && <Choice value={tone} items={tones} label={t("tone")} disabled={busy} change={v => patch({ tone: v as Session["tone"] })} />}
       </div>
-      <PromptInput className="shrink-0 rounded-2xl bg-elevated shadow-sm">
-        {mode !== "translate" && <div className="flex items-center gap-1 px-2 pt-2 text-[11px]">
+      <PromptInput className="shrink-0 rounded-2xl bg-elevated">
+        {mode !== "translate" && <div className="flex items-center gap-1 px-2 pt-2 text-xs">
           <button className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground hover:bg-muted aria-pressed:bg-selected aria-pressed:text-primary" aria-pressed={attachCV} disabled={busy} title={t("context_cv")} onClick={() => patch({ attachCV: !attachCV })}>
             <FileText size={13} className="shrink-0" /><span className="truncate">{attachCV ? versionLabel : t("add_cv")}</span>
           </button>
@@ -319,7 +319,7 @@ function ChatWorkspace(props: Props & { archive: Archive | null; failed: boolean
         {preview && <div className="mx-2 my-1 max-h-40 space-y-2 overflow-auto rounded-lg border border-divider bg-panel p-2 text-xs leading-relaxed [overflow-wrap:anywhere]">
           <p>{t("privacy", { provider: providerLabel(provider) })}</p>
           {!!turns.length && <Button size="xs" variant="outline" aria-pressed={session.includeHistory} disabled={busy}
-            className="max-w-full whitespace-normal aria-pressed:bg-selected" onClick={() => patch({ includeHistory: !session.includeHistory })}>
+            className="max-w-full whitespace-normal" onClick={() => patch({ includeHistory: !session.includeHistory })}>
             {session.includeHistory && <Check />}{t("include_history")}
           </Button>}
           {attachCV && cvText.length > context.length && <p className="text-warning">{t("cv_limit")}</p>}
@@ -347,7 +347,7 @@ function ChatWorkspace(props: Props & { archive: Archive | null; failed: boolean
         </PromptInputToolbar>
       </PromptInput>
       {!apiKey ? <button className="text-xs font-medium text-primary hover:underline" onClick={props.onOpenKeys}>{t("configure")}</button> :
-        <p className="px-1 text-[11px] leading-snug text-muted-foreground">{mode === "suggest" ? t(fields.length ? "fields_sent" : "no_fields", { count: fields.length })
+        <p className="px-1 text-xs leading-snug text-muted-foreground">{mode === "suggest" ? t(fields.length ? "fields_sent" : "no_fields", { count: fields.length })
           : mode === "translate" ? t("translate_notice") : t("footer", { count: history.length })}</p>}
     </div>
   </>;

@@ -66,6 +66,10 @@ export function AbsoluteBlock({
     <div
       data-block-id={id}
       data-free-kind={freeKind}
+      // Reçoit le focus quand Échap sélectionne le bloc depuis un de ses champs.
+      tabIndex={-1}
+      role="group"
+      aria-label={isSelected ? tu("block_keyboard_hint") : undefined}
       style={{
         position: "absolute",
         left: ptsToPx(pos.x),
@@ -84,7 +88,7 @@ export function AbsoluteBlock({
         boxShadow: isSelected ? `0 0 0 1px ${SELECTION_COLOR}` : undefined,
       }}
       className={cn(
-        "group/abs rounded-[3px] transition-shadow duration-100",
+        "group/abs rounded-[3px] outline-none transition-shadow duration-100",
         isSelected
           ? "shadow-md"
           : "border border-transparent hover:shadow-sm",
@@ -105,7 +109,7 @@ export function AbsoluteBlock({
       {label && !isInteracting && (
         <div
           className={cn(
-            "absolute -top-4 left-0 px-1 py-px rounded-sm text-[8px] font-semibold tracking-wide text-primary-foreground pointer-events-none whitespace-nowrap z-50 transition-opacity flex items-center gap-0.5",
+            "absolute -top-4 left-0 px-1 py-px rounded-sm text-xs font-semibold tracking-wide text-primary-foreground pointer-events-none whitespace-nowrap z-50 transition-opacity flex items-center gap-0.5",
             isSelected ? "opacity-100" : "opacity-0 group-hover/abs:opacity-100"
           )}
           style={{ backgroundColor: SELECTION_COLOR }}

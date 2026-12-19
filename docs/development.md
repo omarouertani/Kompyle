@@ -21,7 +21,7 @@ npm ci
 npm run dev                 # http://localhost:3000
 ```
 
-No environment variable and no AI key is needed to start. To try AI features, add a key in **Settings › AI keys** (Gemini and Groq have free tiers). Optional settings are in [Configuration](install.md#configuration).
+No environment variable and no AI key is needed to start. To try AI features, add a key in **Settings â€º AI keys** (Gemini and Groq have free tiers). Optional settings are in [Configuration](install.md#configuration).
 
 ## Database
 
@@ -30,13 +30,15 @@ The backend is chosen by `DATABASE_URL` ([`src/lib/db.ts`](../src/lib/db.ts)):
 - **Not set**: embedded PostgreSQL ([PGlite](https://pglite.dev/), WebAssembly) in the server process, stored in `.kompyle-data/` (or `KOMPYLE_DATA_DIR`). Nothing to install. The desktop app uses this.
 - **Set**: a regular PostgreSQL server, for example `npm run db:up` with `DATABASE_URL` from [`.env.example`](../.env.example) in `.env.local`. `npm run db:seed` loads the fictional "Jane Doe" profile.
 
-Both run the same schema ([`scripts/init.sql`](../scripts/init.sql)) and the same SQL. Docker applies `init.sql` only to a new database, so the revisions and application routes also create their tables on first use. Keep those statements idempotent. [Revisions storage](../src/lib/revisions-db.ts) · [Application storage](../src/lib/applications-db.ts)
+Both run the same schema ([`scripts/init.sql`](../scripts/init.sql)) and the same SQL. Docker applies `init.sql` only to a new database, so the revisions and application routes also create their tables on first use. Keep those statements idempotent. [Revisions storage](../src/lib/revisions-db.ts) Â· [Application storage](../src/lib/applications-db.ts)
 
 ## Desktop app
 
 The Electron shell lives in [`desktop/`](../desktop/) (its own `package.json`). It starts the Next.js standalone server with Electron's Node runtime and opens a window on it.
 
-On Windows, the header renders the window controls using the app theme and cursor. The preload bridge exposes minimize, maximize/restore and close to the main window. Closing still uses the normal save and background reminder handlers. Linux keeps its native overlay and macOS keeps its traffic lights.
+Windows and Linux use Electronâ€™s native title bar overlay (`titleBarOverlay`), recoloured with the theme (`desktop/chrome.json`): on Windows 11 it brings Snap Layouts on hover of Maximize, the system menu and native accessibility. The header leaves room for it with the `titlebar-area-*` environment variables. macOS keeps its traffic lights. Closing still uses the normal save and background reminder handlers.
+
+To try desktop changes without a production build, point the shell at a running `next dev`: `KOMPYLE_DEV_URL=http://localhost:3000 npm --prefix desktop start` (ignored by the packaged app; no local server is started).
 
 ```bash
 npm run build && (cd desktop && npm install)
@@ -50,15 +52,17 @@ npm run desktop:dist        # build + installer for the current OS in desktop/di
 
 **Installer texts and launch intents.** Installer and shell texts live in [`desktop/locales/`](../desktop/locales/) (`en.json`, `fr.json`, same keys, checked by `npm --prefix desktop run ui`). The languages and **Get started** actions are in [`desktop/launch-options.json`](../desktop/launch-options.json). The app receives the chosen action as `--start=<id>` and `?start=<id>` ([`src/lib/launch-intent.ts`](../src/lib/launch-intent.ts)); a launch intent takes priority over the automatic tour.
 
-**In-app updates.** [`desktop/updater.cjs`](../desktop/updater.cjs) wraps [electron-updater](https://www.electron.build/auto-update) in the main process and keeps one update state for the banner, Settings › Updates and the title-bar indicator. The page reaches it through a narrow preload API (`kompyleDesktop.updates`: state, check, download, install, open the release page) and never passes a path, URL or command. The feed is the latest published GitHub release (`publish` in [`desktop/electron-builder.config.cjs`](../desktop/electron-builder.config.cjs)); the notes shown in the app are read from `release.json` at the version's tag. How these files are produced and checked is in [Releasing](releasing.md#what-the-desktop-workflow-does). On Windows the classic NSIS installer runs with `--updated` and without `/S`, so its progress window shows while files are replaced; [`desktop/build/installer.nsh`](../desktop/build/installer.nsh) skips its install-mode and finish pages in that mode and relaunches Kompyle. To keep installs short, the package ships only the `en-US`, `en-GB` and `fr` Chromium locales, and [`desktop/scripts/after-pack.cjs`](../desktop/scripts/after-pack.cjs) drops a `node_modules` package that Turbopack already copied under a hashed name in `.next/node_modules`.
+**In-app updates.** [`desktop/updater.cjs`](../desktop/updater.cjs) wraps [electron-updater](https://www.electron.build/auto-update) in the main process and keeps one update state for the banner, Settings â€º Updates and the title-bar indicator. The page reaches it through a narrow preload API (`kompyleDesktop.updates`: state, check, download, install, open the release page) and never passes a path, URL or command. The feed is the latest published GitHub release (`publish` in [`desktop/electron-builder.config.cjs`](../desktop/electron-builder.config.cjs)); the notes shown in the app are read from `release.json` at the version's tag. How these files are produced and checked is in [Releasing](releasing.md#what-the-desktop-workflow-does). On Windows the classic NSIS installer runs with `--updated` and without `/S`, so its progress window shows while files are replaced; [`desktop/build/installer.nsh`](../desktop/build/installer.nsh) skips its install-mode and finish pages in that mode and relaunches Kompyle. To keep installs short, the package ships only the `en-US`, `en-GB` and `fr` Chromium locales, and [`desktop/scripts/after-pack.cjs`](../desktop/scripts/after-pack.cjs) drops a `node_modules` package that Turbopack already copied under a hashed name in `.next/node_modules`.
 
 **Testing an update locally.** Build two isolated versions with `KOMPYLE_DESKTOP_TEST_ID=1 KOMPYLE_DESKTOP_TEST_VERSION=<x.y.z>`. They use another name, app id, install folder, app-data folder and shortcut, so they never touch an installed Kompyle. Serve the newer build's `latest.yml`, installer, blockmap and a `release.json` from a local folder, then start the older build with `KOMPYLE_DESKTOP_UPDATE_FEED=http://127.0.0.1:<port>/`.
 
-Use npm for both the app and the desktop shell. Keep each package’s `package-lock.json` in sync with its dependencies.
+Use npm for both the app and the desktop shell. Keep each packageâ€™s `package-lock.json` in sync with its dependencies.
 
 ## Workspace navigation
 
-`SidebarProvider` tracks the active view or overlay. At 64rem and above, `SidebarPanel` renders the active view’s controls in the header’s `SidebarSlot` through a React portal. The view owns its state and sets the sidebar width. Narrow windows render those controls inline.
+`SidebarProvider` tracks the active view or overlay. At 64rem and above, `SidebarPanel` renders the active viewâ€™s controls in a `SidebarSlot` beside the navigation rail through a React portal. The view owns its state and sets the panel width. The rail has its own compact setting shared by all views. Narrow windows render those controls inline.
+
+Use the wrappers in `src/components/ui/` for Base UI controls. Use DropdownMenu for commands, Select for choosing a value, PopoverContent for interactive panels and IconButton for labelled icon actions. The alert-dialog module manages modal focus and the shared sticky footer. ApplicationFormDialog keeps actions in a separate row and scrolls the fields and heading together. Clip the form, leaving the popup free to display its calendar and select menus outside the scrolling fields. ApplicationForm groups tracking fields in a disclosure on creation and expands it for preset tracking data. Keep document colors separate from theme colors with the paper tokens in `globals.css`. The layout and Electron both read the window colors from `desktop/chrome.json`. The layout injects the four light and dark chrome and ink values on `html`. Navigation, contextual sidebars and the assistant share `bg-chrome`. The central view uses `workspace-frame` for its single rounded edge. Only the overlapping assistant drawer needs a separate border and shadow. Define surface and focus tokens in `globals.css` and keep Tailwind shadow names separate from their elevation values. Text inputs and textareas keep their background on focus and show the native caret. Other controls and forced colors use a single `:focus-visible` outline. Use `aria-pressed` or `aria-expanded` for persistent button states. Base UI tooltips also set `data-popup-open` on hover.
 
 Home and the command palette share actions from the page and derive results from the existing profile metadata and application store. `src/lib/workspace.ts` holds the shared filters, agenda and document ordering. `useWorkspaceDocuments` tracks visits locally without persisting CV text. Keyboard commands use the same bindings as the Electron menu.
 
@@ -110,7 +114,7 @@ The snapshot reads all five workspace tables in a single statement. Restore lock
 | `npm run letter:check` | Cover letter PDF, DOCX and TXT exports for the three layouts |
 | `npm run pdf-ats:check` | ATS check of the final PDF: every template passes, synthetic files trigger each problem (missing contact, columns, order, dates, glyphs) |
 | `npm run predev` / `npm run prebuild` | Stage the Tesseract worker, LSTM WebAssembly variants and compressed English and French models in ignored `public/ocr`. npm runs this automatically before dev and build. Desktop and Docker copy the same public directory. |
-| `npm run import:check` | Local CV import including offline French and English OCR on a fictional scan, ODT, RTF, HTML, JSON Resume, uneven lighting, OCR line grouping, contact separators, 12 consecutive jobs, page order, size limits, two-column PDFs, link URLs, contact recovery and section mapping (`local-parser.ts`): PDF/DOCX/TXT export → reimport round trip of every template in both languages, synthetic CVs, date formats, layout regressions (`check-cv-import-regressions.ts`: columns under a header, Europass forms via `form-cv.ts`, Word tables, running page headers, Markdown, non-CV rejection) |
+| `npm run import:check` | Local CV import including offline French and English OCR on a fictional scan, ODT, RTF, HTML, JSON Resume, uneven lighting, OCR line grouping, contact separators, 12 consecutive jobs, page order, size limits, two-column PDFs, link URLs, contact recovery and section mapping (`local-parser.ts`): PDF/DOCX/TXT export â†’ reimport round trip of every template in both languages, synthetic CVs, date formats, layout regressions (`check-cv-import-regressions.ts`: columns under a header, Europass forms via `form-cv.ts`, Word tables, running page headers, Markdown, non-CV rejection) |
 | `npm run sparse-cv:check` | CVs without professional experience, end to end with a simulated AI; nothing is invented |
 | `npm run ai:fallback-check` | AI fallback logic with a simulated network (no keys needed) |
 | `npm run models:check` | Every free AI model in `src/lib/ai-models.ts` still exists and is still free (needs network) |
@@ -122,29 +126,29 @@ Type-check with `npx tsc --noEmit`. Screenshots and the demo video have their ow
 
 ```
 src/
-├─ app/
-│  ├─ [locale]/            The workspace (English / French): title bar, document views,
-│  │                       Assistant dock, Import and Settings views
-│  └─ api/                 Route handlers: adapt-cv, refine-cv, ats-check,
-│                          generate-cover-letter, refine-cover-letter, cv-profiles, cv-revisions,
-│                          render-pdf, render-docx, update-check
-├─ components/
-│  ├─ cv/                  Canvas editor, templates (PDF), import, ATS, cover letter editor
-│  ├─ ai-elements/         Chat building blocks of the Assistant
-│  ├─ icons/               App icons (lucide-animated + generated index, one import point)
-│  ├─ OnboardingTour.tsx   Four-step guided tour (Driver.js) and the What's new trigger
-│  ├─ WhatsNewNotice.tsx   What's new summary card
-│  ├─ UpdateNotice.tsx     "Update available" badge of self-hosted instances
-│  ├─ DesktopUpdateBanner.tsx  Desktop update notice under the title bar
-│  ├─ Header.tsx           Title bar and responsive navigation
-│  ├─ settings/            Settings view
-│  └─ ui/                  shadcn/ui primitives
-├─ lib/                    Layout engine, AI providers and orchestration, CV import, CV language,
-│  │                       experience evidence, releases, onboarding plan, DOCX export,
-│  │                       database access, desktop bridge, shortcuts, launch intents
-│  └─ ats/                 Hybrid ATS engine: rules, posting parser, matching, scoring, AI reconciliation
-├─ schemas/                Zod schemas for CV, cover letter and ATS results
-└─ hooks/                  Profile manager, AI submission, outside-click dismiss
+â”œâ”€ app/
+â”‚  â”œâ”€ [locale]/            The workspace (English / French): title bar, document views,
+â”‚  â”‚                       Assistant dock, Import and Settings views
+â”‚  â””â”€ api/                 Route handlers: adapt-cv, refine-cv, ats-check,
+â”‚                          generate-cover-letter, refine-cover-letter, cv-profiles, cv-revisions,
+â”‚                          render-pdf, render-docx, update-check
+â”œâ”€ components/
+â”‚  â”œâ”€ cv/                  Canvas editor, templates (PDF), import, ATS, cover letter editor
+â”‚  â”œâ”€ ai-elements/         Chat building blocks of the Assistant
+â”‚  â”œâ”€ icons/               App icons (lucide-animated + generated index, one import point)
+â”‚  â”œâ”€ OnboardingTour.tsx   Four-step guided tour (Driver.js) and the What's new trigger
+â”‚  â”œâ”€ WhatsNewNotice.tsx   What's new summary card
+â”‚  â”œâ”€ UpdateNotice.tsx     "Update available" badge of self-hosted instances
+â”‚  â”œâ”€ DesktopUpdateBanner.tsx  Desktop update notice under the title bar
+â”‚  â”œâ”€ Header.tsx           Title bar and responsive navigation
+â”‚  â”œâ”€ settings/            Settings view
+â”‚  â””â”€ ui/                  shadcn/ui primitives
+â”œâ”€ lib/                    Layout engine, AI providers and orchestration, CV import, CV language,
+â”‚  â”‚                       experience evidence, releases, onboarding plan, DOCX export,
+â”‚  â”‚                       database access, desktop bridge, shortcuts, launch intents
+â”‚  â””â”€ ats/                 Hybrid ATS engine: rules, posting parser, matching, scoring, AI reconciliation
+â”œâ”€ schemas/                Zod schemas for CV, cover letter and ATS results
+â””â”€ hooks/                  Profile manager, AI submission, outside-click dismiss
 messages/                  en.json / fr.json (UI, CV labels, tour)
 scripts/                   Schema, seed data, release and regression checks
 demo-video/                Reproducible screenshots and demo video (Playwright + ffmpeg)
@@ -168,7 +172,7 @@ release.json               Versions, release notes and What's new highlights
 | Layer | Technology |
 | --- | --- |
 | Framework | [Next.js 16](https://nextjs.org/) (App Router), [React 19](https://react.dev/), TypeScript |
-| UI | [Tailwind CSS v4](https://tailwindcss.com/), [shadcn/ui](https://ui.shadcn.com/), Radix UI, Base UI |
+| UI | [Tailwind CSS v4](https://tailwindcss.com/), [shadcn/ui](https://ui.shadcn.com/), Base UI |
 | Editor | [Tiptap](https://tiptap.dev/), [dnd-kit](https://dndkit.com/) |
 | Guided tour | [Driver.js](https://driverjs.com/) |
 | Icons | [Lucide](https://lucide.dev/), [lucide-animated](https://lucide-animated.com/) ([Motion](https://motion.dev/)) |

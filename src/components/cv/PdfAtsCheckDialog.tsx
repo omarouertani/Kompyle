@@ -84,13 +84,13 @@ export function PdfAtsCheckDialog({ open, onOpenChange, data, template, onDownlo
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="max-w-3xl max-h-[90vh] grid-rows-[auto_1fr_auto] overflow-hidden">
+      <AlertDialogContent className="max-w-3xl grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden">
         <AlertDialogHeader>
           <AlertDialogTitle className="text-base">{t("title")}</AlertDialogTitle>
           <AlertDialogDescription>{t("description")}</AlertDialogDescription>
         </AlertDialogHeader>
 
-        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto pr-1" aria-busy={state.status === "loading"}>
+        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain pr-1" aria-busy={state.status === "loading"}>
           {state.status === "loading" && (
             <p role="status" className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
               <Spinner size={14} />
@@ -175,7 +175,7 @@ export function PdfAtsCheckDialog({ open, onOpenChange, data, template, onDownlo
                 </section>
               )}
 
-              <section aria-labelledby="pdf-ats-text" className="flex min-h-0 flex-col gap-2">
+              <section aria-labelledby="pdf-ats-text" className="flex shrink-0 flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 id="pdf-ats-text" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t("text_title")}</h3>
                   {report.rowText && (
@@ -189,7 +189,7 @@ export function PdfAtsCheckDialog({ open, onOpenChange, data, template, onDownlo
                           aria-controls="pdf-ats-text-panel"
                           onClick={() => setView(v)}
                           className={cn(
-                            "h-6 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            "h-6 rounded-md px-2.5 text-xs font-medium transition-colors",
                             view === v ? "bg-selected text-foreground" : "text-muted-foreground hover:text-foreground",
                           )}
                         >
@@ -203,12 +203,12 @@ export function PdfAtsCheckDialog({ open, onOpenChange, data, template, onDownlo
                     {t("copy")}
                   </Button>
                 </div>
-                <p className="text-[11px] text-muted-foreground">{view === "rows" && report.rowText ? t("tab_rows_help") : t("tab_file_help")}</p>
+                <p className="text-xs text-muted-foreground">{view === "rows" && report.rowText ? t("tab_rows_help") : t("tab_file_help")}</p>
                 <pre
                   id="pdf-ats-text-panel"
                   role={report.rowText ? "tabpanel" : undefined}
                   tabIndex={0}
-                  className="max-h-80 min-h-24 overflow-auto whitespace-pre-wrap break-words rounded-md border border-divider bg-white p-4 font-mono text-[11px] leading-relaxed text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="min-h-24 whitespace-pre-wrap wrap-anywhere rounded-md border border-divider bg-paper p-4 font-mono text-xs leading-relaxed text-paper-ink"
                 >
                   {shownText || t("text_empty")}
                 </pre>

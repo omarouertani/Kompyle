@@ -20,11 +20,11 @@ How to build, tailor and export a CV with Kompyle. To install the app, see [Inst
 
 ## The workspace
 
-Use the left sidebar to switch between Home, CV, Cover letter, ATS check, the CV library and Applications. Settings, profiles, import, ATS, CV sections, the application list and the calendar agenda open below the shortcuts in that same sidebar. Hover over an icon to see its name.
+Use the left sidebar to switch between Home, CV, Cover letter, ATS check, the CV library and Applications. Settings, profiles, import, ATS, CV sections, the application list and the calendar agenda open in a panel beside the navigation. Hover over an icon to see its name.
 
-When no panel is open, use the button beside Settings to collapse the sidebar to icons. In compact mode, the button sits below Settings. Editing has its own compact setting. On smaller screens, navigation moves into the title bar and panels appear within the page.
+Use the button beside Settings to collapse the sidebar to icons. In compact mode, the button sits below Settings. The sidebar keeps the same width as you switch views. On smaller screens, navigation moves into the title bar and panels appear within the page.
 
-**Home** opens at launch. **To do** shows the first five follow-ups and interviews in date order, including overdue follow-ups. Select an event to see its application. Closed applications are excluded from the agenda.
+**Home** opens at launch. Until you dismiss it, **Getting started** lists four steps (create a CV, match it against a job posting, export it, track an application) that tick themselves as you do them. **To do** shows the first five follow-ups and interviews in date order, including overdue follow-ups. Select an event to see its application. Closed applications are excluded from the agenda.
 
 ![Home with fictional applications, upcoming interviews and recent CVs](screenshots/home.png)
 
@@ -32,7 +32,7 @@ When no panel is open, use the button beside Settings to collapse the sidebar to
 
 Open the [command palette](screenshots/commands.png) with the magnifying glass or **Ctrl+K** (**⌘+K** on macOS) to search for commands, documents and applications. Type part of a name, role or company, then use the arrow keys and Enter. Escape closes the palette. Close any open dialog or return from Settings, Import or the library before opening the palette.
 
-The first time you open Kompyle, a four-step tour shows the essentials. You can skip it, and replay it anytime with **?**.
+The first time you open Kompyle, a four-step tour shows the essentials. You can skip it, and replay it from **? → Quick tour**.
 
 <p align="center">
   <img src="screenshots/tour-edit-step.png" alt="The guided tour's Edit right on the page step highlighting part of the sample CV" width="760">
@@ -49,7 +49,7 @@ On Home, select **Explore the sample CV** to try the editor with fictional data 
 - Kompyle extracts and organizes the text locally. Choose **Extract information** to check the result before saving it to your profile.
 - You see a **review screen** before anything replaces the current CV: open each job to correct its title, employer, dates and bullets, edit the contact details, education, skills, languages, projects, certifications and free sections (title and content), add or remove entries, and check the **CV language** (detected automatically, French or English). Lines of the document that ended up in no field are listed (for example a GPA, honours or coursework line under a degree: the school field keeps only the school name and its location): copy them into the right field, keep them in a *To sort* section, or open the source text where they are highlighted. You can cancel at any time, and undo a replacement of the open document with <kbd>Ctrl</kbd>+<kbd>Z</kbd> (<kbd>⌘</kbd>+<kbd>Z</kbd> on macOS).
 - Two-column PDFs are read column by column, link URLs (LinkedIn, GitHub, portfolio) are kept, and unplaced lines appear in the review.
-- Import saves the language selected on the review screen. Choose **Open my CV** to finish without AI or set up an AI key and select **Translate into English with AI** or **Translate into French with AI**. Review and edit the translation before saving. Kompyle adds the other language to your profile or offers a new profile if that language already exists. Cancelling keeps the imported CV.
+- Import saves the language selected on the review screen. The editor opens immediately. To translate the imported CV, click **Translate CV**, set up an AI key and select **Translate into English with AI** or **Translate into French with AI**. Review and edit the translation before saving. Kompyle adds the other language to your profile or offers a new profile if that language already exists. Cancelling keeps the imported CV.
 - A CV with **no professional experience** (first internship, projects, volunteering) imports fine. Empty sections stay empty: nothing is invented.
 
 <p align="center">
@@ -63,6 +63,7 @@ On wide screens the Inspector opens beside the page. Select an experience to edi
 The page you edit is the PDF you export.
 
 - **Click any text** to type. The formatting controls set bold, semibold, italic, lists, links, alignment, fonts, sizes and spacing. The scope label says what the formatting will change: the selected **text**, the selected **blocks** or the **whole CV** (theme). Commands with nothing to change are greyed out. Sizes accept `10.5` or `10,5`.
+- **Edit with the keyboard.** While typing in a CV field, press <kbd>Esc</kbd> to select its block. Use the arrow keys to move it, hold <kbd>Shift</kbd> for 10 pt steps, then press <kbd>Enter</kbd> to edit text again.
 - **Drag, resize and align** blocks; guides help them snap. Select several with a lasso or <kbd>Shift</kbd>-click. Zoom and pan freely.
 - **Right-click** an item to add a new one, duplicate it, move it up or down, delete it or hide its section. The page re-arranges itself: no overlaps, no gaps.
 - **Delete** removes every selected element in one step (one Undo brings them back). Locked elements and section titles are kept; to remove whole sections, use **Hide section**.
@@ -84,7 +85,7 @@ The page you edit is the PDF you export.
 
 ## The Assistant
 
-Open the **Assistant** bubble in the bottom-right corner of the workspace (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> (<kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> on macOS)). The bubble hides while the panel is open. Close the panel with **×** to bring it back. Use the expand icon for a larger workspace. Escape returns to the sidebar.
+Open the [**Assistant** bubble](screenshots/assistant.png) in the bottom-right corner of the workspace (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> (<kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> on macOS)). The bubble hides while the panel is open. Close the panel with **×** to bring it back. Use the expand icon for a larger workspace. Escape returns to the sidebar.
 
 ### Chat
 
@@ -116,7 +117,7 @@ Open the **ATS** view, paste the job posting and click **Run audit**.
 - Experience requirements (for example *3+ years with Node.js*) are compared in months against your dated roles.
 - Scores are shown separately (requirement coverage, keyword coverage, readability, overall) with how they are calculated. Missing critical requirements cap the score.
 - **Works without an AI key**: the rule-based analysis runs on its own. With a key, an AI review adds context and advice; an AI claim counts only if its quote is found in your CV.
-- From the report, mark gaps you can confirm with *I have it* and click **Adapt this CV**.
+- From the report, mark gaps you can confirm with *I have it*, choose the destination and run the adaptation. **New version** (default) creates an adapted copy linked to the CV and keeps the original, like the assistant; **Replace this version** changes the analysed CV in place (<kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes it).
 - **Check the PDF** (under *Final PDF*, or **ATS** in the Export menu) reads the exported PDF file itself, as a parser does. It shows the extracted text in file order, and line by line when a page has two columns, and flags what a parser can get wrong: contact details missing from the text or only in a link, columns read out of order, jobs out of order, dates far from their job, unread headings and unreadable characters. The text is extracted on your device; no job posting or AI key is needed.
 
 <p align="center">
@@ -125,9 +126,13 @@ Open the **ATS** view, paste the job posting and click **Run audit**.
 
 ## Track your applications
 
-Paste an offer in **ATS** and click **Save application**, or use **New application** in the **Applications** view. Enter the role, company and optional original link. Kompyle keeps a copy of the posting and can reopen the linked CV and letter or run an ATS audit with the saved text.
+Switch between the board, list, calendar and statistics at the top of **Applications**. Overdue follow-ups show a clock and a text label.
 
-**Kanban** groups your applications by stage. Search by role or company. Quick filters apply only to List. Drag the handle on a card, or use the Move menu with the keyboard or on a touch screen. Scroll horizontally or use the arrows to reach all seven stages. The plus button creates a new application in that stage. Moving a card changes its status and records the transition. It never sends an email or archives files.
+Paste an offer in **ATS** and click **Save application**, or use **New application** in the **Applications** view. Only the [job title and company](screenshots/quick-application.png) are required. Press <kbd>N</kbd> in Applications to open this form when you are outside a text field. Expand **Application tracking** to add a contact, dates or notes, or change the stage. The section opens automatically for a preset follow-up or a stage other than the default. Add the posting in **Edit** before running an ATS check. Lines starting with **Job title:** or **Company:** fill in empty fields when you paste the posting. Review the suggested values before saving. The original link is optional. Kompyle keeps a copy of the posting and can reopen the linked CV and letter or run an ATS audit with the saved text.
+
+**Kanban** groups your applications by stage. Search by role or company. Quick filters apply only to List. Drag the handle on a card, or use the Move menu with the keyboard or on a touch screen. Scroll horizontally or use the arrows to reach all seven stages. The plus button creates a new application in that stage. Moving a card changes its status and records the transition. It never sends an email or archives files. To [act on several applications](screenshots/bulk-applications.png), tick them in **List** (Shift+click selects a range) or Ctrl+click cards on the board; **X** selects the focused one and **Esc** clears the selection. The bar that appears moves them to a stage or deletes them. Both offer **Undo** for a few seconds; a deletion is only sent once that toast closes.
+
+[Right-click a card](screenshots/application-menu.png) or press <kbd>Shift</kbd>+<kbd>F10</kbd> on a focused item to open its actions. Use <kbd>[</kbd> and <kbd>]</kbd> to move a focused card or row one stage back or forward. Open [Statistics](screenshots/statistics.png) to compare stages and see how many applications you created each month.
 
 ![Kanban board with fictional applications](screenshots/kanban.png)
 
@@ -191,6 +196,8 @@ Letters export to PDF, DOCX (signature included) and TXT. In the desktop app, **
 
 Open **CV library** from the app header to manage your profiles. Start with a blank CV, import an existing one, or duplicate a profile. Search by profile name or role, sort by last modified or name, and use **Favorites** to keep frequently used profiles close. **Resume** opens the last document you worked on for that profile on this device.
 
+In the [CV library](screenshots/cv-library.png), right-click a profile for actions or press <kbd>F2</kbd> to rename the focused profile.
+
 A profile can have a French and an English base CV, with a separate cover letter for each. Open the language you need from the library or the header’s CV menu. Change the interface language independently from the globe in the header. Adapting a CV to a job offer in the Assistant creates a separate CV you can compare with the original, rename, and link to an existing application from the library.
 
 **Archive profile** moves it out of the active list and keeps its documents available from linked applications. Use **Archived** to find it or restore it. Permanent deletion removes the profile's CVs, letters and revisions. The confirmation lists any applications that will lose their CV link. Those applications and their submitted files remain available.
@@ -211,7 +218,7 @@ Choose the interface language and the CV language independently. Section titles 
 
 The title bar shows the active CV or tailored version and its save status. Use **File**, **View** and **Help** in the desktop menu to reach the same commands as the workspace. On Windows or Linux, press <kbd>Alt</kbd> to reveal the menu.
 
-Open the Assistant next to the document in a wide window, or below it in a narrow one. Drag the divider to resize it, or focus the divider and use the arrow keys. <kbd>F6</kbd> switches focus between the document and the Assistant. In the library and application lists, use the arrow keys to move between entries and <kbd>Enter</kbd> to open one.
+The inspector starts closed. Opening the Assistant hides the inspector. In narrow windows the active panel floats on the right and the CV fits the available width. In wide windows, drag the divider to resize the Assistant, or focus the divider and use the arrow keys. <kbd>F6</kbd> switches focus between the document and the Assistant. In the library and application lists, use the arrow keys to move between entries and <kbd>Enter</kbd> to open one.
 
 The CV’s **Inspector** holds formatting and layout settings. Use the bar below the page to change the page or zoom level. The CV and cover letter both offer a preview of Word and text content from **Export**.
 
@@ -234,7 +241,7 @@ Free tiers have rate and daily limits. When one is reached, Kompyle says so: wai
 
 Open **Settings › Backups**, or press **Ctrl+K** (**⌘+K** on macOS) and search for “restore”.
 
-1. Choose **Download backup**. Save the `.kompyle` file somewhere separate from your computer. Backups are manual. Without a password, anyone with the file can read its contents.
+1. Choose **Download backup**. Save the `.kompyle` file somewhere separate from your computer. Backups are manual: Backups shows when you last downloaded one on this device, highlighted after 30 days. Without a password, anyone with the file can read its contents.
 2. To protect the file, enable **Protect the file with a password** before downloading. Enter the password twice and keep it separately. Lost passwords cannot be reset. This option requires the desktop app, localhost or HTTPS.
 3. On the destination, finish any edits and close other Kompyle tabs. Select **Choose a .kompyle file** and unlock it if needed. Only open backups you trust. Review the date, version and counts. Cancelling leaves the workspace intact.
 4. **Replace and restore** replaces the entire workspace for this instance. The app reloads. To undo, use **Recover previous workspace** in Backups. One recovery copy is kept in the same database until the next restore. It is independent of the file password and does not protect against device loss.
@@ -255,9 +262,11 @@ In self-hosted mode, your own Kompyle server prepares and validates backups. Pas
 
 ## Settings and shortcuts
 
-**Settings** (gear icon) holds the interface language and theme, AI keys, backups, the CV library link, desktop data and log folders, keyboard shortcuts, and updates. **Back** or <kbd>Esc</kbd> returns to the document.
+Outside text fields, press <kbd>?</kbd> for the shortcut list. Press <kbd>G</kbd> followed by <kbd>H</kbd> for Home, <kbd>C</kbd> for CV, <kbd>L</kbd> for Cover letter, <kbd>A</kbd> for ATS check or <kbd>K</kbd> for Applications.
 
-Open **Settings › Keyboard shortcuts** for the application, Assistant, and CV editor shortcuts. Kompyle detects your system automatically. For example, <kbd>⌘</kbd>+<kbd>,</kbd> opens Settings on macOS and <kbd>Ctrl</kbd>+<kbd>,</kbd> opens it on Windows and Linux.
+**Settings** (gear icon) holds the interface language and theme, optional editor toolbar labels, AI keys, backups, the CV library link, desktop data and log folders, keyboard shortcuts, and updates. **Back** or <kbd>Esc</kbd> returns to the document.
+
+Open [**Settings › Keyboard shortcuts**](screenshots/shortcuts.png) for the application, Assistant, and CV editor shortcuts. Kompyle detects your system automatically. For example, <kbd>⌘</kbd>+<kbd>,</kbd> opens Settings on macOS and <kbd>Ctrl</kbd>+<kbd>,</kbd> opens it on Windows and Linux.
 
 | Action | Windows | macOS | Linux |
 | --- | --- | --- | --- |
@@ -274,5 +283,11 @@ Open **Settings › Keyboard shortcuts** for the application, Assistant, and CV 
 
 ## Guided tour and What's new
 
-- **Guided tour**: four steps (start with a CV, edit the page, check against a job offer, export). It opens on first launch, and you can skip it. Replay it with **?**, <kbd>F1</kbd> or **Settings › About**.
-- **What's new**: after an update that adds features, a small card lists up to three highlights with a link to the full release notes. It appears once, even if you skipped several versions. Bug-fix updates stay silent.
+The tour opens on first launch. Skip it at any time or replay it from **? → Quick tour**, <kbd>F1</kbd> or **Settings › About**.
+
+1. [Start with your CV](screenshots/tour-start-step.png). Import a document or try the sample.
+2. [Edit on the page](screenshots/tour-edit-step.png). Click text to type, then select a block and open the Inspector to adjust its style.
+3. [Check a job posting](screenshots/tour-tailor-step.png). Paste the offer into ATS check and run the local audit.
+4. [Export your CV](screenshots/tour-export-step.png). Download the PDF or preview the Word or text version.
+
+**What's new** appears once after a feature update. It shows up to three highlights and links to the full release notes, even if you skipped several versions. Fix-only updates leave this card hidden.

@@ -5,11 +5,12 @@ import { SidebarPanel, useSidebarHost } from "@/components/workspace/Sidebar";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { ArrowLeft, Briefcase, Copy, FileText, FileUp, Plus, Search, SlidersHorizontal, UsersRound } from "@/components/icons";
+import { Archive, ArrowLeft, Briefcase, Copy, FileText, FileUp, FolderOpen, PenLine, Plus, Search, SlidersHorizontal, Star, Trash2, UsersRound } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useContextMenu, type ContextAction } from "@/components/ui/context-menu";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
@@ -123,6 +124,23 @@ export function ProfileLibrary({ createOnOpen, manager, applications, refreshApp
     if (!(await onOpenDocument(row.id))) setError(t("document_missing"));
   });
 
+  // Right click / Menu key on a row: the detail panel's "Actions" menu, for that CV.
+  const { bind: bindMenu, element: menuElement } = useContextMenu();
+  const menuFor = (group: Pick<(typeof visible)[number], "root" | "bases" | "adaptations">) => bindMenu((): ContextAction[] => {
+    const { root, bases, adaptations } = group;
+    const recent = manager.resumeDocument(root.slug);
+    const target = [...bases, ...adaptations].find((row) => row.id === recent) ?? bases.find((row) => row.locale === locale) ?? bases[0] ?? adaptations[0];
+    const act = (fn: () => void) => () => { setSelected(root.slug); setError(""); fn(); };
+    return [
+      ...(target ? [{ label: t("resume"), icon: FolderOpen, disabled: busy, onSelect: () => void open(target) }] : []),
+      { label: t("rename"), icon: PenLine, disabled: busy, separator: !!target, onSelect: act(() => setForm({ kind: "profile", target: root })) },
+      { label: t("duplicate"), icon: Copy, disabled: busy, onSelect: act(() => setForm({ kind: "duplicate", target: root })) },
+      { label: t(root.favorite ? "unfavorite" : "favorite"), icon: Star, disabled: busy, onSelect: () => void run(() => manager.setProfilePreferences(root.slug, { favorite: !root.favorite })) },
+      { label: t(root.archived ? "restore" : "archive"), icon: Archive, disabled: busy, onSelect: () => void run(() => manager.setProfilePreferences(root.slug, { archived: !root.archived })) },
+      { label: t("delete"), icon: Trash2, danger: true, separator: true, disabled: busy, onSelect: () => void requestDeletion(root) },
+    ];
+  });
+
   const nameSubmit = (name: string, language: CVLang) => run(async () => {
     if (!form) return;
     switch (form.kind) {
@@ -188,14 +206,14 @@ export function ProfileLibrary({ createOnOpen, manager, applications, refreshApp
   };
 
   return (
-    <section aria-labelledby="profile-library-title" className="absolute inset-0 z-40 flex min-h-0 bg-panel"
+    <section aria-labelledby="profile-library-title" className="workspace-frame absolute inset-0 z-40 flex min-h-0 bg-workspace"
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented || deletion) return;
         event.preventDefault();
         if (form || linkTarget) { setForm(null); setLinkTarget(null); setError(""); }
         else onClose();
       }}>
-      <div className="@container flex min-h-0 w-full flex-col overflow-hidden bg-elevated">
+      <div className="@container flex min-h-0 w-full flex-col overflow-hidden bg-workspace">
         <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-divider bg-chrome px-2 py-1.5 sm:px-3">
           <div className="flex min-w-0 items-center gap-2">
             <Button variant="ghost" size="sm" onClick={onClose}><ArrowLeft data-icon="inline-start" />{t("back")}</Button>
@@ -223,13 +241,20 @@ export function ProfileLibrary({ createOnOpen, manager, applications, refreshApp
           }}>
             <Field className="min-w-48 flex-1">
               <FieldLabel htmlFor="profile-application-link">{t("application_choice", { name: stripMarkup(linkTarget.name) })}</FieldLabel>
-              <select id="profile-application-link" autoFocus value={linkId} onChange={(event) => setLinkId(event.target.value)}
-                className="h-9 rounded-lg border border-input bg-elevated px-2 text-sm" disabled={busy}>
-                <option value="">{t("choose_application")}</option>
-                {applications.filter((entry) => entry.documentId !== linkTarget.id).map((entry) =>
-                  <option key={entry.id} value={entry.id}>{entry.title} · {entry.company}</option>
-                )}
-              </select>
+              <Select value={linkId || null} disabled={busy} onValueChange={value => setLinkId(value ?? "")}>
+                <SelectTrigger id="profile-application-link" autoFocus className="w-full">
+                  <SelectValue placeholder={t("choose_application")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {applications.filter(entry => entry.documentId !== linkTarget.id).map(entry => (
+                      <SelectItem key={entry.id} value={entry.id} label={entry.title + " · " + entry.company}>
+                        {entry.title} · {entry.company}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
               {applications.some((entry) => entry.id === linkId && entry.documentId) &&
                 <p className="text-xs text-muted-foreground">{t("replace_application_document")}</p>}
             </Field>
@@ -250,7 +275,7 @@ export function ProfileLibrary({ createOnOpen, manager, applications, refreshApp
             <div className="flex flex-col gap-2 border-b border-divider p-3">
               <div className="relative">
                 <Search size={15} className="pointer-events-none absolute left-3 top-3 text-muted-foreground" aria-hidden />
-                <Input className="pl-9" type="search" aria-label={t("search")} placeholder={t("search")} value={query} onChange={(event) => setQuery(event.target.value)} />
+                <Input className="bg-elevated pl-9" type="search" aria-label={t("search")} placeholder={t("search")} value={query} onChange={(event) => setQuery(event.target.value)} />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <SegmentedControl value={filter} onChange={changeFilter} aria-label={t("filter")}
@@ -274,13 +299,21 @@ export function ProfileLibrary({ createOnOpen, manager, applications, refreshApp
                 {visible.map(({ root, bases, adaptations, updatedAt }) => (
                   <li key={root.slug}>
                     <button type="button" data-list-row tabIndex={root.slug === detail?.root.slug ? 0 : -1} aria-current={root.slug === detail?.root.slug || undefined}
+                      {...menuFor({ root, bases, adaptations })}
+                      onKeyDown={(event) => {
+                        if (event.key !== "F2" || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || busy) return;
+                        event.preventDefault();
+                        setSelected(root.slug);
+                        setError("");
+                        setForm({ kind: "profile", target: root });
+                      }}
                       onClick={(event) => {
                         const narrow = !sidebar && (event.currentTarget.closest(".workspace-list-split")?.clientWidth ?? 0) < 768;
                         setSelected(root.slug);
                         setMobileDetail(true);
                         if (narrow) requestAnimationFrame(() => detailTitle.current?.focus());
                       }}
-                      className={cn("flex w-full flex-col gap-1 rounded-md px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      className={cn("flex w-full flex-col gap-1 rounded-xl px-3 py-2.5 text-left",
                         root.slug === detail?.root.slug ? "bg-selected" : "hover:bg-muted")}>
                       <span className="flex w-full items-center gap-2 text-sm font-semibold">
                         <span className="min-w-0 flex-1 truncate">{root.name}</span>
@@ -364,6 +397,7 @@ export function ProfileLibrary({ createOnOpen, manager, applications, refreshApp
           )}
         </div>
       </div>
+      {menuElement}
       <ConfirmDialog open={!!deletion} onOpenChange={(next) => { if (!next) setDeletion(null); }} destructive
         title={t("delete_title")} cancelLabel={t("cancel")} confirmLabel={t("delete")}
         description={deletion && <>
@@ -404,13 +438,14 @@ function ProfileNameForm({ form, locale, busy, onSubmit, onCancel }: {
   const [name, setName] = useState(form.kind === "create" ? "" : form.kind === "duplicate" ? t("copy_name", { name: form.target.name }) : form.target.name);
   const [language, setLanguage] = useState(locale);
   return (
-    <form className="flex flex-wrap items-end gap-2 border-b border-divider bg-panel px-4 py-3" onSubmit={(event) => {
+    // noValidate: no browser bubble in the browser's language; the submit button stays disabled until a name exists.
+    <form noValidate className="flex flex-wrap items-end gap-2 border-b border-divider bg-panel px-4 py-3" onSubmit={(event) => {
       event.preventDefault();
       if (name.trim() && !busy) onSubmit(name.trim(), language);
     }}>
       <Field className="min-w-48 flex-1">
         <FieldLabel htmlFor={id}>{t(form.kind === "version" ? "adaptation_name" : "profile_name")}</FieldLabel>
-        <Input id={id} autoFocus value={name} onChange={(event) => setName(event.target.value)} disabled={busy} required />
+        <Input id={id} autoFocus value={name} onChange={(event) => setName(event.target.value)} disabled={busy} aria-required />
       </Field>
       {form.kind === "create" && <Field className="w-40">
         <FieldLabel htmlFor={id + "-language"}>{t("document_language")}</FieldLabel>

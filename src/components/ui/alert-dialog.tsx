@@ -1,59 +1,39 @@
 "use client";
 
 import * as React from "react";
-import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
-
+import { Dialog } from "@base-ui/react/dialog";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 
-function AlertDialog({ ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />;
-}
+const AlertDialog = Dialog.Root;
+const AlertDialogTrigger = Dialog.Trigger;
+const AlertDialogPortal = Dialog.Portal;
+const AlertDialogOverlay = Dialog.Backdrop;
 
-function AlertDialogTrigger({ ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Trigger>) {
-  return <AlertDialogPrimitive.Trigger data-slot="alert-dialog-trigger" {...props} />;
-}
+type ContentProps = Omit<React.ComponentProps<typeof Dialog.Popup>, "className"> & { className?: string };
 
-function AlertDialogPortal({ ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Portal>) {
-  return <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" {...props} />;
-}
-
-function AlertDialogOverlay({ className, ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Overlay>) {
+function AlertDialogContent({ className, ...props }: ContentProps) {
+  const popupId = React.useId();
   return (
-    <AlertDialogPrimitive.Overlay
-      data-slot="alert-dialog-overlay"
-      className={cn(
-        "fixed inset-0 z-[100] bg-black/35 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
-        className
-      )}
-      {...props}
-    />
-  );
-}
-
-/** Clic sur le fond assombri = Échap : la fenêtre se ferme sans viser « × »,
- *  et un `onEscapeKeyDown` qui bloque la fermeture (action en cours) la bloque
- *  aussi ici. `dismissOnOutsideClick={false}` pour une confirmation critique. */
-const closeLikeEscape = () =>
-  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
-
-function AlertDialogContent({
-  className,
-  dismissOnOutsideClick = true,
-  ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Content> & { dismissOnOutsideClick?: boolean }) {
-  return (
-    <AlertDialogPortal>
-      <AlertDialogOverlay onClick={dismissOnOutsideClick ? closeLikeEscape : undefined} />
-      <AlertDialogPrimitive.Content
+    <Dialog.Portal>
+      <Dialog.Backdrop className="motion-fade fixed inset-0 z-[100] bg-overlay" />
+      <Dialog.Popup
+        data-focus-scope={popupId}
         data-slot="alert-dialog-content"
+        initialFocus={() => {
+          const popup = document.querySelector(`[data-focus-scope="${popupId}"]`);
+          return popup?.querySelector<HTMLElement>(
+            'input:not([type=hidden], [disabled], [tabindex="-1"]), textarea:enabled, select:enabled'
+          ) ?? popup?.querySelector<HTMLElement>('[data-dialog-cancel]') ?? true;
+        }}
+        finalFocus
         className={cn(
-          "fixed top-1/2 left-1/2 z-[100] grid w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border border-divider bg-elevated p-5 text-card-foreground shadow-lg duration-150 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
+          "motion-fade fixed top-1/2 left-1/2 z-[100] grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 grid-cols-1 gap-4 overflow-y-auto overscroll-contain rounded-2xl border border-divider bg-elevated p-5 text-card-foreground shadow-xl outline-none",
           className
         )}
         {...props}
       />
-    </AlertDialogPortal>
+    </Dialog.Portal>
   );
 }
 
@@ -65,39 +45,39 @@ function AlertDialogFooter({ className, ...props }: React.ComponentProps<"div">)
   return (
     <div
       data-slot="alert-dialog-footer"
-      className={cn("flex flex-col-reverse gap-2 sm:flex-row sm:justify-end", className)}
+      className={cn("sticky bottom-0 flex flex-wrap justify-end gap-2 bg-elevated py-1 *:h-auto *:min-h-8 *:max-w-full *:whitespace-normal *:py-1", className)}
       {...props}
     />
   );
 }
 
-function AlertDialogTitle({ className, ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Title>) {
+function AlertDialogTitle({ className, ...props }: Omit<React.ComponentProps<typeof Dialog.Title>, "className"> & { className?: string }) {
   return (
-    <AlertDialogPrimitive.Title
+    <Dialog.Title
       data-slot="alert-dialog-title"
-      className={cn("text-sm font-semibold text-foreground", className)}
+      className={cn("text-base leading-snug font-semibold tracking-tight text-foreground wrap-anywhere", className)}
       {...props}
     />
   );
 }
 
-function AlertDialogDescription({ className, ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Description>) {
+function AlertDialogDescription({ className, ...props }: Omit<React.ComponentProps<typeof Dialog.Description>, "className"> & { className?: string }) {
   return (
-    <AlertDialogPrimitive.Description
+    <Dialog.Description
       data-slot="alert-dialog-description"
-      className={cn("text-xs leading-relaxed text-muted-foreground", className)}
+      className={cn("text-[13px] leading-5 text-muted-foreground wrap-anywhere", className)}
       {...props}
     />
   );
 }
 
-function AlertDialogAction({ className, ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Action>) {
-  return <AlertDialogPrimitive.Action className={cn(buttonVariants(), "h-8 px-3 text-xs", className)} {...props} />;
+function AlertDialogAction({ className, ...props }: Omit<React.ComponentProps<typeof Dialog.Close>, "className"> & { className?: string }) {
+  return <Dialog.Close className={cn(buttonVariants(), "h-8 px-3 text-xs", className)} {...props} />;
 }
 
-function AlertDialogCancel({ className, ...props }: React.ComponentProps<typeof AlertDialogPrimitive.Cancel>) {
+function AlertDialogCancel({ className, ...props }: Omit<React.ComponentProps<typeof Dialog.Close>, "className"> & { className?: string }) {
   return (
-    <AlertDialogPrimitive.Cancel
+    <Dialog.Close data-dialog-cancel=""
       className={cn(buttonVariants({ variant: "outline" }), "h-8 px-3 text-xs", className)}
       {...props}
     />

@@ -50,9 +50,9 @@ function SliderField({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex justify-between items-center text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">
+      <div className="flex justify-between items-center text-xs font-semibold text-muted-foreground uppercase tracking-wide">
         <span>{label}</span>
-        <span className="font-mono text-[11px] font-bold text-foreground tabular-nums px-1.5 py-0.5 rounded bg-muted/60">
+        <span className="font-mono text-xs font-bold text-foreground tabular-nums px-1.5 py-0.5 rounded bg-muted/60">
           {value}
           {unit ? ` ${unit}` : ""}
         </span>
@@ -77,7 +77,7 @@ function SliderField({
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-2.5">
-      <span className="text-[10px] font-bold text-foreground/80 uppercase tracking-widest">{title}</span>
+      <span className="text-xs font-bold text-foreground/80 uppercase tracking-widest">{title}</span>
       {children}
     </div>
   );
@@ -117,7 +117,7 @@ export function ThemePanel({ children, selection, photoSelected, theme, onThemeC
   const activeSkillMode = theme.skillMode ?? "text";
 
   return (
-    <aside data-canvas-toolbar id="canvas-theme-inspector" aria-label={t("heading")} className="w-[min(300px,46%)] max-[760px]:absolute max-[760px]:inset-y-0 max-[760px]:right-0 max-[760px]:z-30 max-[760px]:w-[min(300px,100%)] shrink-0 overflow-y-auto border-l border-divider bg-panel p-4 scrollbar-thin"
+    <aside data-canvas-toolbar id="canvas-theme-inspector" aria-label={t("heading")} className="w-[min(300px,46%)] max-[760px]:absolute max-[760px]:inset-y-0 max-[760px]:right-0 max-[760px]:z-30 max-[760px]:w-[min(300px,100%)] shrink-0 overflow-y-auto border-l border-divider bg-chrome p-4 scrollbar-thin"
       onKeyDown={(event) => {
         if (event.key === "Escape" && !event.defaultPrevented) {
           event.preventDefault();
@@ -132,7 +132,7 @@ export function ThemePanel({ children, selection, photoSelected, theme, onThemeC
             </span>
             <h2 tabIndex={-1} className="min-w-0 flex-1 text-sm font-semibold text-foreground outline-none">{selection || t("heading")}</h2>
             <button type="button" aria-label={t("close_inspector")} title={t("close_inspector")} onClick={onClose}
-              className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-focus"><X size={15} /></button>
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"><X size={15} /></button>
           </div>
 
           {children}
@@ -140,8 +140,8 @@ export function ThemePanel({ children, selection, photoSelected, theme, onThemeC
           <div role="group" aria-label={t("heading")} className="grid grid-cols-3 rounded-lg border border-divider bg-muted/40 p-0.5">
             {(["colors", "type_tab", "layout_tab"] as const).map(id =>
               <button type="button" key={id} aria-pressed={tab === id} onClick={() => setTab(id)}
-                className={cn("h-8 rounded-md text-xs font-medium focus-visible:outline-focus",
-                  tab === id ? "bg-panel text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                className={cn("h-8 rounded-md text-xs font-medium",
+                  tab === id ? "bg-selected text-primary" : "text-muted-foreground hover:text-foreground")}>
                 {t(id)}
               </button>)}
           </div>
@@ -152,8 +152,8 @@ export function ThemePanel({ children, selection, photoSelected, theme, onThemeC
                   const active = accent === primaryColor && text === textColor && page === pageBg;
                   return (
                     <button type="button" key={name} title={t(name)} aria-label={t(name)} aria-pressed={active}
-                      className={cn("relative rounded-lg border border-divider p-2 hover:border-primary focus-visible:outline-focus",
-                        active && "ring-2 ring-primary")} style={{ backgroundColor: pageBg }}
+                      className={cn("relative rounded-lg border border-divider p-2 hover:border-primary",
+                        active && "border-primary")} style={{ backgroundColor: pageBg }}
                       onClick={() => onThemeChange({ primaryColor, textColor, pageBg })}>
                       <span className="flex items-center gap-2" aria-hidden>
                         <span className="text-lg font-bold" style={{ color: primaryColor }}>Aa</span>
@@ -185,12 +185,12 @@ export function ThemePanel({ children, selection, photoSelected, theme, onThemeC
                     aria-pressed={activeFont === key}
                     onClick={() => onThemeChange({ fontFamily: key }, { reflow: true })}
                     className={cn(
-                      "flex flex-col items-center gap-1 px-1 py-2 rounded-xl border transition-all",
-                      activeFont === key ? "border-primary bg-primary/5 text-foreground shadow-sm" : "border-border/60 bg-card hover:border-border hover:bg-muted/40 text-muted-foreground"
+                      "flex flex-col items-center gap-1 px-1 py-2 rounded-xl border transition-colors",
+                      activeFont === key ? "border-primary bg-selected text-foreground" : "border-border/60 bg-card hover:border-border hover:bg-muted/40 text-muted-foreground"
                     )}
                   >
                     <span className="text-base leading-none" style={{ fontFamily: font.stack }}>Aa</span>
-                    <span className="text-[9px] font-medium">{font.label}</span>
+                    <span className="text-xs font-medium">{font.label}</span>
                   </button>
                 ))}
               </div>
@@ -221,19 +221,19 @@ export function ThemePanel({ children, selection, photoSelected, theme, onThemeC
                       aria-pressed={active}
                       onClick={() => onThemeChange({ photoShape: value })}
                       className={cn(
-                        "flex flex-col items-center gap-1.5 px-1 py-2.5 rounded-xl border transition-all",
-                        active ? "border-primary bg-primary/5 text-foreground shadow-sm" : "border-border/60 bg-card hover:border-border hover:bg-muted/40 text-muted-foreground"
+                        "flex flex-col items-center gap-1.5 px-1 py-2.5 rounded-xl border transition-colors",
+                        active ? "border-primary bg-selected text-foreground" : "border-border/60 bg-card hover:border-border hover:bg-muted/40 text-muted-foreground"
                       )}
                       title={t(label)}
                     >
                       <span className={cn("size-6 border-2", active ? "border-primary bg-primary/10" : "border-muted-foreground/50 bg-muted/60")} style={{ borderRadius: radius }} />
-                      <span className="text-[9px] font-medium">{t(label)}</span>
+                      <span className="text-xs font-medium">{t(label)}</span>
                     </button>
                   );
                 })}
               </div>
               <div className="flex flex-col gap-1.5">
-                <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">{t("border")}</span>
+                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t("border")}</span>
                 <div className="flex gap-1">
                   {PHOTO_BORDER_WIDTHS.map((w) => {
                     const active = (theme.photoBorderWidth ?? DEFAULT_PHOTO_BORDER_WIDTH) === w;
@@ -244,7 +244,7 @@ export function ThemePanel({ children, selection, photoSelected, theme, onThemeC
                         aria-pressed={active}
                         onClick={() => onThemeChange({ photoBorderWidth: w })}
                         className={cn(
-                          "h-7 flex-1 rounded-md border text-[10px] font-mono transition-colors",
+                          "h-7 flex-1 rounded-md border text-xs font-mono transition-colors",
                           active ? "border-primary bg-primary/10 text-foreground" : "border-border/60 hover:bg-muted/60 text-muted-foreground"
                         )}
                       >
@@ -319,8 +319,8 @@ export function ThemePanel({ children, selection, photoSelected, theme, onThemeC
                     aria-pressed={active}
                     onClick={() => onThemeChange({ skillMode: value }, { reflow: true })}
                     className={cn(
-                      "flex flex-col items-center gap-1.5 px-1 py-2.5 rounded-xl border transition-all",
-                      active ? "border-primary bg-primary/5 text-foreground shadow-sm" : "border-border/60 bg-card hover:border-border hover:bg-muted/40 text-muted-foreground"
+                      "flex flex-col items-center gap-1.5 px-1 py-2.5 rounded-xl border transition-colors",
+                      active ? "border-primary bg-selected text-foreground" : "border-border/60 bg-card hover:border-border hover:bg-muted/40 text-muted-foreground"
                     )}
                     title={t(label)}
                   >
@@ -328,7 +328,7 @@ export function ThemePanel({ children, selection, photoSelected, theme, onThemeC
                     <span className={cn("flex items-center justify-center size-7 rounded-lg", active ? "bg-primary/10 text-primary" : "bg-muted/60")}>
                       <Icon size={15} />
                     </span>
-                    <span className="text-[9px] font-medium">{t(label)}</span>
+                    <span className="text-xs font-medium">{t(label)}</span>
                   </button>
                 );
               })}
@@ -355,27 +355,27 @@ export function ThemePanel({ children, selection, photoSelected, theme, onThemeC
                       aria-pressed={active}
                       onClick={() => onThemeChange({ itemSeparator: value }, { reflow: true })}
                       className={cn(
-                        "flex flex-col items-center gap-1.5 px-2 py-2.5 rounded-xl border transition-all",
-                        active ? "border-primary bg-primary/5 text-foreground shadow-sm" : "border-border/60 bg-card hover:border-border hover:bg-muted/40 text-muted-foreground"
+                        "flex flex-col items-center gap-1.5 px-2 py-2.5 rounded-xl border transition-colors",
+                        active ? "border-primary bg-selected text-foreground" : "border-border/60 bg-card hover:border-border hover:bg-muted/40 text-muted-foreground"
                       )}
                       title={t(`sep_${value}`)}
                     >
-                      <span className="flex h-6 w-full flex-col justify-center gap-[2px] rounded-md bg-white px-1.5">
+                      <span className="flex h-6 w-full flex-col justify-center gap-[2px] rounded-md bg-paper px-1.5">
                         {line ? (
                           <>
                             <span className="block" style={line} />
                             {spec.double && <span className="block" style={line} />}
                           </>
                         ) : (
-                          <span className="block text-center text-[9px] text-zinc-400">—</span>
+                          <span className="block text-center text-xs text-paper-muted">—</span>
                         )}
                       </span>
-                      <span className="text-[9px] font-medium">{t(`sep_${value}`)}</span>
+                      <span className="text-xs font-medium">{t(`sep_${value}`)}</span>
                     </button>
                   );
                 })}
               </div>
-              <span className="text-[10px] text-muted-foreground">{t("separator_hint")}</span>
+              <span className="text-xs text-muted-foreground">{t("separator_hint")}</span>
             </div>
           </Section>}
 

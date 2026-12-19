@@ -75,7 +75,7 @@ export function MessageChip({
     <button
       type="button"
       className={cn(
-        "ml-1 flex h-6 items-center gap-1 rounded-full border border-border px-2 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3",
+        "ml-1 flex h-6 items-center gap-1 rounded-full border border-border px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-3",
         className,
       )}
       {...props}

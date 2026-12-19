@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { driver, type DriveStep, type Driver } from "driver.js";
-import "driver.js/dist/driver.css";
 import { APP_VERSION, RELEASE_MANIFEST } from "@/lib/release";
 import { peekLaunchIntent, takeLaunchIntent } from "@/lib/launch-intent";
 import { getDesktop } from "@/lib/desktop";
@@ -90,20 +89,28 @@ export function OnboardingTour({ ready, prepare }: OnboardingTourProps) {
   });
   const [news, setNews] = useState<Extract<OnboardingPlan, { kind: "whats-new" }> | null>(null);
 
+  const pending = useRef<number | null>(null);
+  useEffect(() => () => { if (pending.current !== null) cancelAnimationFrame(pending.current); }, []);
   const startTour = useCallback(() => {
-    if (tourRef.current?.isActive()) return;
+    if (pending.current !== null || tourRef.current?.isActive()) return;
     setNews(null);
     const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const restoreView = prepareRef.current();
-    // Let the document view settle (tab, closed layers) before measuring.
-    window.setTimeout(() => {
+    // The editor can still be mounting after a view change or a lazy import.
+    const deadline = performance.now() + 2500;
+    const startWhenReady = () => {
+      if (performance.now() < deadline && ESSENTIAL_STEPS.some(step => !resolveTarget(step))) {
+        pending.current = requestAnimationFrame(startWhenReady);
+        return;
+      }
+      pending.current = null;
       const steps: DriveStep[] = [];
       for (const step of ESSENTIAL_STEPS) {
         const target = resolveTarget(step);
-        if (!target) continue;
-        const bodyKey = step.id === "start" && target.name !== "import-cv" ? "start_body_menu" : `${step.id}_body`;
+        // Driver centers a step when its target is unavailable (e.g. PDF preview).
+        const bodyKey = step.id === "start" && target?.name !== "import-cv" ? "start_body_menu" : `${step.id}_body`;
         steps.push({
-          element: target.el,
+          element: target?.el,
           popover: {
             title: t(`${step.id}_title`),
             // Rich text (bold) from OUR catalogs, never from the user.
@@ -131,7 +138,7 @@ export function OnboardingTour({ ready, prepare }: OnboardingTourProps) {
         doneBtnText: t("finish"),
         showButtons: ["next", "previous"],
         popoverClass: "kompyle-tour",
-        overlayColor: "rgb(20 16 12)",
+        overlayColor: "rgb(0 0 0)",
         overlayOpacity: 0.5,
         stagePadding: 6,
         stageRadius: 10,
@@ -172,7 +179,8 @@ export function OnboardingTour({ ready, prepare }: OnboardingTourProps) {
       });
       tourRef.current = tour;
       tour.drive();
-    }, 350);
+    };
+    pending.current = requestAnimationFrame(startWhenReady);
   }, [t]);
 
   // At startup: the tour (first run) or the "What's new" summary (after a feature update).

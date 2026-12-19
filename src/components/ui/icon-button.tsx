@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { Kbd } from "./kbd";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -28,7 +29,8 @@ export function IconButton({ label, shortcut, size = "xs", variant = "ghost", cl
             size={size === "xs" ? "icon-xs" : "icon-sm"}
             aria-label={label}
             className={cn(
-              "text-muted-foreground hover:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground [&_svg:not([class*='size-'])]:size-3.5",
+              "[&_svg:not([class*='size-'])]:size-3.5",
+              variant === "ghost" && "text-muted-foreground hover:text-foreground",
               className,
             )}
             {...props}
@@ -39,7 +41,7 @@ export function IconButton({ label, shortcut, size = "xs", variant = "ghost", cl
       />
       <TooltipContent>
         {label}
-        {shortcut && <kbd className="ml-1 font-sans text-[10px] opacity-70">{shortcut}</kbd>}
+        {shortcut && <Kbd className="ml-1">{shortcut}</Kbd>}
       </TooltipContent>
     </Tooltip>
   );

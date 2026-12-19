@@ -11,17 +11,6 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("kompyleDesktop", {
   platform: process.platform,
-  caption: process.platform === "win32" ? {
-    minimize: () => ipcRenderer.send("kompyle:caption", "minimize"),
-    toggle: () => ipcRenderer.send("kompyle:caption", "toggle"),
-    close: () => ipcRenderer.send("kompyle:caption", "close"),
-    subscribe: (callback) => {
-      const listener = (_event, maximized) => callback(maximized);
-      ipcRenderer.on("kompyle:caption-state", listener);
-      ipcRenderer.send("kompyle:caption", "state");
-      return () => ipcRenderer.removeListener("kompyle:caption-state", listener);
-    },
-  } : undefined,
   reminders: {
     background: (enabled, language) => ipcRenderer.invoke("kompyle:background-reminders", !!enabled, language),
     notify: (title, body) => ipcRenderer.send("kompyle:notify", title, body),

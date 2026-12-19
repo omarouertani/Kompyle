@@ -59,7 +59,7 @@ export function ExportPreviewDialog({ open, onOpenChange, data, format, onFormat
   return (
     <ExportPreviewFrame open={open} onOpenChange={onOpenChange} format={format} onFormatChange={onFormatChange}
       onDownload={onDownload} busy={busy} notice={omitted.length > 0 ? (
-            <div role="note" className="rounded-md border border-warning/30 bg-warning/5 px-3 py-2 text-[11px] leading-relaxed text-foreground">
+            <div role="note" className="rounded-md border border-warning/30 bg-warning/5 px-3 py-2 text-xs leading-relaxed text-foreground">
               <span className="font-semibold">{t("omitted_title")}</span>{" "}
               {omitted
                 .map((g) => t("omitted_item", { count: g.count, kind: t(`kind_${g.kind}`), page: g.page + 1 }))
@@ -67,22 +67,22 @@ export function ExportPreviewDialog({ open, onOpenChange, data, format, onFormat
               .
             </div>
           ) : (
-            <p className="text-[11px] text-muted-foreground">{t("omitted_none")}</p>
+            <p className="text-xs text-muted-foreground">{t("omitted_none")}</p>
           )}>
 {format === "txt" ? (
-            <pre className="whitespace-pre-wrap break-words p-4 font-mono text-[11px] leading-relaxed">{plain}</pre>
+            <pre className="whitespace-pre-wrap break-words p-4 font-mono text-xs leading-relaxed">{plain}</pre>
           ) : (
             <div className="space-y-3 p-5 font-serif text-[12px] leading-snug">
               {parts.map((part) =>
                 part.kind === "header" ? (
                   <div key={part.id} className="space-y-0.5">
                     {part.body.split("\n").map((line, i) => (
-                      <p key={i} className={i === 0 ? "text-lg font-bold" : "text-zinc-600"}>{line}</p>
+                      <p key={i} className={i === 0 ? "text-lg font-bold" : "text-paper-secondary"}>{line}</p>
                     ))}
                   </div>
                 ) : (
                   <section key={part.id} className="space-y-1">
-                    {part.title && <h3 className="border-b border-zinc-300 pb-0.5 text-[13px] font-bold uppercase tracking-wide">{part.title}</h3>}
+                    {part.title && <h3 className="border-b border-paper-rule pb-0.5 text-[13px] font-bold uppercase tracking-wide">{part.title}</h3>}
                     <p className="whitespace-pre-wrap">{part.body}</p>
                   </section>
                 ),
@@ -112,7 +112,7 @@ export function ExportPreviewFrame({ open, onOpenChange, format, onFormatChange,
           {notice}
         </div>
         <div tabIndex={0} role="region" aria-label={format === "docx" ? t("tab_docx") : t("tab_txt")}
-          className="min-h-0 overflow-auto rounded-md border border-divider bg-white text-zinc-900 focus-visible:outline-focus">
+          className="min-h-0 overflow-auto rounded-md border border-divider bg-paper text-paper-ink">
           {children}
         </div>
         <AlertDialogFooter>

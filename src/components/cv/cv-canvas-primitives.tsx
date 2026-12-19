@@ -116,7 +116,7 @@ export function CVPageScaleWrapper({
       <div
         data-page-index={pageIndex}
         data-tour={pageIndex === 0 ? "cv-page" : undefined}
-        className="cv-page-shadow bg-white text-zinc-900 shrink-0 cv-a4-page relative mx-auto overflow-hidden"
+        className="cv-page-shadow bg-paper text-paper-ink shrink-0 cv-a4-page relative mx-auto overflow-hidden"
         style={{
           width: `${PAGE_WIDTH_PX * finalScale}px`,
           height: `${pageHeightPx * finalScale}px`,

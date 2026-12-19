@@ -152,7 +152,7 @@ export function ColorDrawer({ trigger, open, value, recent, brand = [], onPick, 
             }}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("color_search_placeholder")}
-            className="w-full h-9 pl-8 pr-3 rounded-md border border-input bg-elevated focus:bg-elevated focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/40 transition-all text-xs"
+            className="w-full h-9 pl-8 pr-3 rounded-md border border-input bg-elevated transition-colors text-xs"
           />
           {typedColor && (
             <button type="button" className="absolute right-2 top-1.5 size-6 rounded-md border border-divider"
@@ -168,7 +168,7 @@ export function ColorDrawer({ trigger, open, value, recent, brand = [], onPick, 
         <section>
           <div className="flex items-center gap-2 mb-2">
             <Pipette size={13} className="text-muted-foreground" />
-            <span className="text-[11px] font-semibold text-foreground">{t("color_section_text")}</span>
+            <span className="text-xs font-semibold text-foreground">{t("color_section_text")}</span>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <ColorPicker rainbow label={t("free_custom_color")} onPick={onPick} value={value ?? undefined} />
@@ -182,13 +182,13 @@ export function ColorDrawer({ trigger, open, value, recent, brand = [], onPick, 
         {/* Brand kit */}
         <section>
           <div className="flex items-center justify-between gap-2 mb-2">
-            <span className="text-[11px] font-semibold text-foreground">{t("color_section_brand")}</span>
+            <span className="text-xs font-semibold text-foreground">{t("color_section_brand")}</span>
             {onAddBrand && !isInBrand && (
               <button
                 type="button"
                 onClick={() => onAddBrand(currentColor)}
                 onMouseDown={(e) => e.preventDefault()}
-                className="text-[11px] text-primary hover:underline flex items-center gap-0.5"
+                className="text-xs text-primary hover:underline flex items-center gap-0.5"
                 title={t("color_brand_pin")}
               >
                 <Plus size={11} />
@@ -201,7 +201,7 @@ export function ColorDrawer({ trigger, open, value, recent, brand = [], onPick, 
               type="button"
               onClick={() => onAddBrand?.(currentColor)}
               onMouseDown={(e) => e.preventDefault()}
-              className="w-full h-9 flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-border/80 text-[11px] font-medium transition-colors"
+              className="w-full h-9 flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-border text-muted-foreground hover:text-foreground hover:border-border/80 text-xs font-medium transition-colors"
             >
               <Plus size={13} />
               {t("color_section_brand_add")}
@@ -225,12 +225,12 @@ export function ColorDrawer({ trigger, open, value, recent, brand = [], onPick, 
         {/* Default solid colors */}
         <section>
           <div className="flex items-center justify-between gap-2 mb-2">
-            <span className="text-[11px] font-semibold text-foreground">{t("color_section_default")}</span>
+            <span className="text-xs font-semibold text-foreground">{t("color_section_default")}</span>
             <button
               type="button"
               onClick={() => setShowAll((v) => !v)}
               onMouseDown={(e) => e.preventDefault()}
-              className="text-[11px] text-primary hover:underline"
+              className="text-xs text-primary hover:underline"
             >
               {showAll ? t("color_section_default_show_less") : t("color_section_default_show_all")}
             </button>
@@ -256,9 +256,9 @@ function Swatch({ color, active, onClick }: { color: string; active?: boolean; o
       onMouseDown={(e) => e.preventDefault()}
       title={color}
       className={cn(
-        "size-7 rounded-full border transition-transform hover:scale-110 shrink-0",
+        "color-swatch size-7 rounded-full border transition-transform hover:scale-110 shrink-0",
         active
-          ? "border-foreground ring-2 ring-offset-2 ring-offset-popover ring-primary"
+          ? "border-2 border-foreground"
           : color.toLowerCase() === "#ffffff"
             ? "border-border"
             : "border-black/10",
@@ -292,7 +292,7 @@ function BrandSwatch({
           onClick={(e) => { e.stopPropagation(); onRemove(); }}
           onMouseDown={(e) => e.preventDefault()}
           title={removeTitle}
-          className="absolute -top-1 -right-1 size-3.5 rounded-full bg-foreground text-background flex items-center justify-center opacity-0 group-hover/brand:opacity-100 transition-opacity shadow-sm"
+          className="absolute -top-1 -right-1 size-3.5 rounded-full bg-foreground text-background flex items-center justify-center opacity-0 group-hover/brand:opacity-100 focus-visible:opacity-100 transition-opacity"
         >
           <X size={9} strokeWidth={3} />
         </button>

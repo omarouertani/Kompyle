@@ -15,6 +15,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { Popover, PopoverContent } from "@/components/ui/popover";
+import { useDismiss } from "@/hooks/use-dismiss";
+import { useRef } from "react";
 import { useApiKeys } from "@/hooks/use-api-keys";
 import { PROVIDER_META } from "@/hooks/use-ai-provider-config";
 import { FREE_PROVIDERS, PROVIDERS, PROVIDER_KEY_URLS } from "@/lib/ai-models";
@@ -37,13 +40,13 @@ function KeyRow({ provider }: { provider: AIProvider }) {
           <span className="size-2.5 rounded-full shrink-0" style={{ backgroundColor: meta.color }} />
           <label htmlFor={inputId}>{meta.label}</label>
           {meta.free && (
-            <span className="rounded-full bg-primary/10 px-1.5 py-px text-[10px] font-semibold text-primary">
+            <span className="rounded-full bg-primary/10 px-1.5 py-px text-xs font-semibold text-primary">
               {t("free_badge")}
             </span>
           )}
         </span>
         {value ? (
-          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-success">
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-success">
             <Check size={12} /> {t("session_only")}
           </span>
         ) : (
@@ -51,7 +54,7 @@ function KeyRow({ provider }: { provider: AIProvider }) {
             href={PROVIDER_KEY_URLS[provider]}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
           >
             {t("get_key")} <ExternalLink size={11} />
           </a>
@@ -67,8 +70,8 @@ function KeyRow({ provider }: { provider: AIProvider }) {
           autoComplete="off"
           spellCheck={false}
           className={cn(
-            "w-full h-10 rounded-lg border border-border bg-card pl-3 pr-9 text-sm",
-            "focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary/50 transition-colors",
+            "w-full h-10 rounded-lg border border-input bg-card pl-3 pr-9 text-sm",
+            "transition-colors",
             "font-mono",
           )}
         />
@@ -114,7 +117,7 @@ function FallbackToggle() {
       />
       <span className="flex flex-col gap-0.5">
         <span className="text-xs font-semibold text-foreground">{t("fallback_title")}</span>
-        <span className="text-[11px] leading-relaxed text-muted-foreground">
+        <span className="text-xs leading-relaxed text-muted-foreground">
           {usable
             ? t("fallback_desc", { providers: freeWithKey.map((p) => PROVIDER_META[p].label).join(", ") })
             : t("fallback_need_keys")}
@@ -127,6 +130,26 @@ function FallbackToggle() {
 /**
  * API key settings shared by the AI settings page and the key dialog.
  */
+export function ProviderKeyPopover({ provider }: { provider: AIProvider }) {
+  const t = useTranslations("ApiKeys");
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useDismiss(open, () => setOpen(false), trigger, panel);
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger ref={trigger} render={<Button variant="outline" size="sm" className="self-start" />}>
+        <KeyRound size={14} />{t("manage_button")}
+      </Popover.Trigger>
+      <PopoverContent ref={panel} className="flex w-80 flex-col gap-3 p-3" aria-label={t("manage_button")}>
+        <KeyRow key={provider} provider={provider} />
+        <p className="text-xs leading-relaxed text-muted-foreground">{t("security_note")}</p>
+        <Popover.Close render={<Button size="sm" className="self-end" />}>{t("done")}</Popover.Close>
+      </PopoverContent>
+    </Popover.Root>
+  );
+}
+
 export function ApiKeysPanel() {
   const t = useTranslations("ApiKeys");
   return (
@@ -154,8 +177,7 @@ export function ApiKeysDialog({ className, iconOnly }: { className?: string; ico
 
   return (
     <AlertDialog>
-      <AlertDialogTrigger asChild>
-        {iconOnly ? (
+      <AlertDialogTrigger render={iconOnly ? (
           <Button
             variant="ghost"
             size="icon-sm"
@@ -165,7 +187,7 @@ export function ApiKeysDialog({ className, iconOnly }: { className?: string; ico
           >
             <KeyRound size={15} />
             {configuredCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary ring-2 ring-sidebar" />
+              <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary" />
             )}
           </Button>
         ) : (
@@ -173,13 +195,12 @@ export function ApiKeysDialog({ className, iconOnly }: { className?: string; ico
             <KeyRound size={14} />
             {t("manage_button")}
             {configuredCount > 0 && (
-              <span className="ml-0.5 inline-flex items-center justify-center rounded-full bg-primary/10 px-1.5 text-[10px] font-semibold text-primary">
+              <span className="ml-0.5 inline-flex items-center justify-center rounded-full bg-primary/10 px-1.5 text-xs font-semibold text-primary">
                 {configuredCount}
               </span>
             )}
           </Button>
-        )}
-      </AlertDialogTrigger>
+        )} />
       <AlertDialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
         <AlertDialogHeader>
           <AlertDialogTitle className="flex items-center gap-2 text-base">

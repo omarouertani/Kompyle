@@ -2,9 +2,9 @@ import bindings from "../../desktop/shortcuts.json";
 
 export const SHORTCUT_GROUPS = bindings;
 export type ShortcutPlatform = "win32" | "darwin" | "linux";
-export type ShortcutId = keyof typeof bindings.global | keyof typeof bindings.assistant | keyof typeof bindings.canvas;
+export type ShortcutId = keyof typeof bindings.global | keyof typeof bindings.navigation | keyof typeof bindings.assistant | keyof typeof bindings.canvas;
 
-const shortcuts = { ...bindings.global, ...bindings.assistant, ...bindings.canvas };
+const shortcuts = { ...bindings.global, ...bindings.navigation, ...bindings.assistant, ...bindings.canvas };
 
 export function shortcutPlatform(value: string): ShortcutPlatform {
   if (/^(darwin|mac|iphone|ipad)/i.test(value)) return "darwin";

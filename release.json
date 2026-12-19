@@ -33,6 +33,113 @@
   },
   "releases": [
     {
+      "version": "0.19.0",
+      "date": "2026-12-18",
+      "type": "feature",
+      "summary": {
+        "fr": "La navigation et l’assistant partagent un fond neutre, et le poste et l’entreprise suffisent pour enregistrer une candidature.",
+        "en": "Navigation and the assistant share a neutral background, and you can save an application with just the role and company."
+      },
+      "features": [
+        {
+          "id": "quick-application",
+          "target": "applications",
+          "title": { "fr": "Candidature rapide", "en": "Quick application" },
+          "body": {
+            "fr": "Dans <b>Candidatures</b>, créez une fiche avec le poste et l’entreprise. Ajoutez ensuite l’annonce pour lancer l’analyse ATS. Dépliez le suivi pour ajouter une relance ou un entretien. Les boutons restent visibles sur petit écran.",
+            "en": "In <b>Applications</b>, create an entry with the role and company. Add the posting later to run an ATS check. Expand application tracking to add a follow-up or interview. The buttons stay visible on small screens."
+          }
+        },
+        {
+          "id": "shared-font-search",
+          "title": { "fr": "Recherche de police pour plusieurs blocs", "en": "Font search for multiple blocks" },
+          "body": {
+            "fr": "Sélectionnez plusieurs blocs de texte, ouvrez <b>Aa</b> et recherchez une police pour toute la sélection.",
+            "en": "Select multiple text blocks, open <b>Aa</b> and search for a font to apply to the selection."
+          }
+        },
+        {
+          "id": "context-menus",
+          "target": "applications",
+          "title": { "fr": "Menus au clic droit", "en": "Right-click menus" },
+          "body": {
+            "fr": "Faites un clic droit sur une candidature, un CV de la bibliothèque ou un document récent pour l’ouvrir, le déplacer, le renommer ou le supprimer. Au clavier : touche <b>Menu</b> ou <b>Maj+F10</b>.",
+            "en": "Right-click an application, a CV in the library or a recent document to open, move, rename or delete it. From the keyboard: the <b>Menu</b> key or <b>Shift+F10</b>."
+          }
+        },
+        {
+          "id": "canvas-keyboard",
+          "target": "cv-page",
+          "title": { "fr": "Mise en page au clavier", "en": "Keyboard layout editing" },
+          "body": {
+            "fr": "Dans un champ du CV, <b>Échap</b> sélectionne son bloc : déplacez-le avec les <b>flèches</b> (Maj : 10 pt), supprimez-le avec <b>Suppr</b>, ou revenez au texte avec <b>Entrée</b>.",
+            "en": "In a CV field, <b>Escape</b> selects its block: move it with the <b>arrow keys</b> (Shift: 10 pt), delete it with <b>Delete</b>, or go back to the text with <b>Enter</b>."
+          }
+        },
+        {
+          "id": "single-key-shortcuts",
+          "target": "help",
+          "title": { "fr": "Raccourcis d’une touche", "en": "Single-key shortcuts" },
+          "body": {
+            "fr": "Hors d’un champ de texte : <b>G</b> puis <b>H</b>, <b>C</b>, <b>L</b>, <b>A</b> ou <b>K</b> pour changer de vue, <b>N</b> pour une nouvelle candidature, <b>[</b> et <b>]</b> pour changer l’étape d’une candidature, <b>F2</b> pour renommer un CV de la bibliothèque. Liste complète : touche <b>?</b>.",
+            "en": "Outside text fields: <b>G</b> then <b>H</b>, <b>C</b>, <b>L</b>, <b>A</b> or <b>K</b> to switch views, <b>N</b> for a new application, <b>[</b> and <b>]</b> to change an application's stage, <b>F2</b> to rename a CV in the library. Full list: press <b>?</b>."
+          }
+        },
+        {
+          "id": "ats-adapt-destination",
+          "target": "ats-tab",
+          "title": { "fr": "Adaptation ATS sans écraser l’original", "en": "ATS adaptation keeps your original" },
+          "body": {
+            "fr": "Avant d’adapter le CV depuis l’analyse ATS, choisissez la destination : <b>Nouvelle version</b> (par défaut, l’original est conservé) ou <b>Remplacer cette version</b>.",
+            "en": "Before adapting the CV from the ATS report, choose where it goes: <b>New version</b> (default, the original is kept) or <b>Replace this version</b>."
+          }
+        },
+        {
+          "id": "snap-layouts",
+          "desktopOnly": true,
+          "title": { "fr": "Dispositions d’ancrage Windows", "en": "Windows Snap Layouts" },
+          "body": {
+            "fr": "Sous Windows, la fenêtre utilise les boutons natifs : survolez <b>Agrandir</b> pour ranger Kompyle à côté d’une autre fenêtre.",
+            "en": "On Windows, the window uses the native buttons: hover over <b>Maximize</b> to place Kompyle next to another window."
+          }
+        },
+        {
+          "id": "bulk-applications",
+          "target": "applications",
+          "title": { "fr": "Actions groupées sur les candidatures", "en": "Bulk actions on applications" },
+          "body": {
+            "fr": "Cochez plusieurs candidatures dans la <b>Liste</b> (Maj+clic pour une plage), ou Ctrl+clic sur les cartes du <b>Kanban</b> ; la touche <b>X</b> sélectionne celle qui a le focus. Déplacez-les vers une étape ou supprimez-les en une fois, avec <b>Annuler</b> pendant quelques secondes.",
+            "en": "Tick several applications in the <b>List</b> (Shift+click for a range), or Ctrl+click cards on the <b>Kanban</b> board; <b>X</b> selects the focused one. Move them to a stage or delete them at once, with <b>Undo</b> for a few seconds."
+          }
+        },
+        {
+          "id": "getting-started",
+          "title": { "fr": "Carte « Premiers pas »", "en": "Getting started card" },
+          "body": {
+            "fr": "L’<b>Accueil</b> propose quatre étapes : créer votre CV, le comparer à une offre, l’exporter et suivre une candidature. Elles se cochent toutes seules ; masquez la carte avec la croix.",
+            "en": "<b>Home</b> lists four steps: create your CV, match it against a job posting, export it and track an application. They tick themselves; hide the card with the cross."
+          }
+        },
+        {
+          "id": "toolbar-labels",
+          "target": "canvas-toolbar",
+          "title": { "fr": "Libellés de la barre d’outils", "en": "Toolbar labels" },
+          "body": {
+            "fr": "<b>Paramètres › Général › Barre d’outils de l’éditeur</b> affiche le nom d’Annuler, Rétablir, Ajouter une page et Réaligner à côté de leur icône. Le bouton de langue montre aussi <b>FR · EN</b>, la langue active en gras.",
+            "en": "<b>Settings › General › Editor toolbar</b> shows the names of Undo, Redo, Add a page and Realign next to their icons. The language button now shows <b>FR · EN</b>, the active language in bold."
+          }
+        },
+        {
+          "id": "backup-age",
+          "title": { "fr": "Date de la dernière sauvegarde", "en": "Last backup date" },
+          "body": {
+            "fr": "<b>Paramètres › Sauvegardes</b> indique quand vous avez téléchargé votre dernière sauvegarde sur cet appareil, et le signale au-delà de 30 jours.",
+            "en": "<b>Settings › Backups</b> shows when you last downloaded a backup on this device and flags it after 30 days."
+          }
+        }
+      ]
+    },
+    {
       "version": "0.18.0",
       "date": "2026-12-15",
       "type": "feature",

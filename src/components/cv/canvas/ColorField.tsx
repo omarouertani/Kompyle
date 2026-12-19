@@ -24,7 +24,7 @@ export function ColorField({ label, value, colors, onChange }: {
         <div className="flex items-center gap-1 rounded-md border border-divider bg-background px-1">
           <ColorPicker value={value} label={label + " · " + t("pick_color")} onPick={onChange} />
           <input type="text" aria-label={label + " HEX"} spellCheck={false} value={draft ?? value}
-            className="h-7 w-16 rounded-sm font-mono text-xs focus-visible:outline-focus"
+            className="h-7 w-16 rounded-sm font-mono text-xs"
             onFocus={e => e.target.select()} onChange={e => setDraft(e.target.value)} onBlur={commit}
             onKeyDown={e => {
               if (e.key === "Enter") e.currentTarget.blur();
@@ -36,8 +36,8 @@ export function ColorField({ label, value, colors, onChange }: {
         {colors.slice(0, 8).map(color => (
           <button key={color} type="button" title={color} aria-label={label + " " + color}
             aria-pressed={value.toLowerCase() === color} onClick={() => onChange(color)}
-            className={cn("h-7 rounded-md border border-black/15 hover:scale-105 focus-visible:outline-focus",
-              value.toLowerCase() === color && "ring-2 ring-foreground ring-offset-1 ring-offset-panel")}
+            className={cn("color-swatch h-7 rounded-md border border-black/15 hover:scale-105",
+              value.toLowerCase() === color && "border-2 border-foreground")}
             style={{ backgroundColor: color }} />
         ))}
       </div>

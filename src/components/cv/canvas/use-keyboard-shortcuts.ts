@@ -59,7 +59,8 @@ export function useKeyboardShortcuts({
     const platform = getShortcutPlatform();
     const handler = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
-      if (e.defaultPrevented || e.isComposing || target.closest("[role=dialog], [role=alertdialog]")) return;
+      // Dans un menu (Insérer, menu du bloc…), Échap et les flèches appartiennent au menu.
+      if (e.defaultPrevented || e.isComposing || !(target instanceof Element) || target.closest("[role=dialog], [role=alertdialog], [role=menu]")) return;
       const isEditingText = target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA";
       const matches = (id: ShortcutId) => matchesShortcut(id, e, platform);
 
@@ -112,6 +113,15 @@ export function useKeyboardShortcuts({
       if (selectedIds.length === 0) return;
       if (isEditingText) return;
 
+      if (matches("editBlock") && target.dataset.blockId && selectedIds.includes(target.dataset.blockId)) {
+        const field = target.querySelector<HTMLElement>("[contenteditable=true]");
+        if (field) {
+          e.preventDefault();
+          field.focus();
+        }
+        return;
+      }
+
       // Ctrl/Cmd + G → grouper · Ctrl/Cmd + Shift + G → dégrouper
       if (matches("groupBlocks") || matches("ungroupBlocks")) {
         e.preventDefault();
@@ -120,12 +130,12 @@ export function useKeyboardShortcuts({
         return;
       }
 
-      if (e.key === "Escape") {
+      if (matches("selectBlock")) {
         clearSelection();
         return;
       }
 
-      if (e.key === "Delete" || e.key === "Backspace") {
+      if (matches("deleteBlock") || e.key === "Backspace") {
         // Tous les éléments éligibles de la sélection, en une étape d'annulation
         // (verrouillés et titres de section conservés, voir deleteSelected).
         e.preventDefault();
@@ -182,9 +192,27 @@ export function useKeyboardShortcuts({
         redo();
       }
     };
+    // Clavier seul (WCAG 2.1.1) : Échap dans un champ du CV quitte le champ et
+    // sélectionne son bloc (le focus passe au bloc, le texte est enregistré au
+    // blur). Ensuite : flèches = déplacer, Suppr = supprimer, Entrée = revenir
+    // dans le champ, Échap = désélectionner. En capture : ProseMirror associe
+    // Échap à « sélectionner le nœud parent » et consommerait la touche.
+    const onEscapeCapture = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (e.defaultPrevented || e.isComposing || !target.isContentEditable || !matchesShortcut("selectBlock", e, platform)) return;
+      const block = target.closest<HTMLElement>("[data-block-id]");
+      const id = block?.dataset.blockId;
+      if (!block || !id) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setSelectedIds([id]);
+      block.focus({ preventScroll: true });
+    };
+    window.addEventListener("keydown", onEscapeCapture, true);
     window.addEventListener("keydown", handler);
     window.addEventListener("beforeinput", onBeforeInput);
     return () => {
+      window.removeEventListener("keydown", onEscapeCapture, true);
       window.removeEventListener("keydown", handler);
       window.removeEventListener("beforeinput", onBeforeInput);
     };

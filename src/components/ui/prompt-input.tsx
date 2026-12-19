@@ -9,7 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 /**
  * PromptInput — champ de saisie type "chatbot" réutilisable.
  *
- * Bordure aux couleurs du thème (primary / orange), zone de texte qui grandit
+ * Bordure neutre, zone de texte qui grandit
  * automatiquement jusqu'à une hauteur max, et une barre d'actions où l'on place
  * des boutons icône-seule (libellé en infobulle).
  *
@@ -23,8 +23,7 @@ export function PromptInput({ className, ...props }: React.HTMLAttributes<HTMLDi
     <div
       data-slot="prompt-input"
       className={cn(
-        "flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs transition-colors",
-        "focus-within:border-ring/60 focus-within:ring-2 focus-within:ring-ring/15",
+        "flex flex-col overflow-hidden rounded-xl border border-input bg-card",
         className,
       )}
       {...props}
@@ -70,7 +69,7 @@ export const PromptInputTextarea = React.forwardRef<
       }}
       style={{ minHeight: `var(--prompt-min-height, ${minHeight}px)` }}
       className={cn(
-        "w-full resize-none overflow-y-auto bg-transparent px-3 py-2.5 text-[13px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-60",
+        "w-full resize-none rounded-lg overflow-y-auto bg-transparent px-3 py-2.5 text-[13px] leading-relaxed text-foreground placeholder:text-muted-foreground disabled:opacity-60",
         className,
       )}
       {...props}

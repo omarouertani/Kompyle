@@ -39,7 +39,7 @@ export function useSidebarHost(owner: Owner) {
 export function SidebarPanel({ host, width, title, children }: {
   host: HTMLDivElement | null;
   width: number;
-  title: string;
+  title?: string;
   children: ReactNode;
 }) {
   useLayoutEffect(() => {
@@ -51,7 +51,7 @@ export function SidebarPanel({ host, width, title, children }: {
   if (!host) return children;
   return createPortal(
     <div className="@container flex h-full min-h-0 flex-col">
-      <h2 className="shrink-0 px-4 pt-3 pb-2 text-sm font-semibold">{title}</h2>
+      {title && <h2 className="flex min-h-12 shrink-0 items-center px-4 text-sm font-semibold tracking-tight">{title}</h2>}
       {children}
     </div>, host);
 }

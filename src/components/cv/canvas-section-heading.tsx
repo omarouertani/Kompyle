@@ -30,7 +30,7 @@ export const CanvasSectionHeading = React.memo(function CanvasSectionHeading({
   const tu = useTranslations("UI");
   return (
     <h2
-      className="font-bold border-b border-zinc-300 uppercase tracking-wide group/h2 select-none relative flex items-center w-full"
+      className="font-bold border-b border-paper-rule uppercase tracking-wide group/h2 select-none relative flex items-center w-full"
       data-block-id={blockId}
       style={{
         fontSize: ptsToPx(headingFontSize),
@@ -63,13 +63,13 @@ export const CanvasSectionHeading = React.memo(function CanvasSectionHeading({
       <span
         data-no-print
         title={tu("heading_size")}
-        className="pointer-events-none absolute right-0 top-1/2 z-30 flex -translate-y-1/2 items-center gap-0.5 rounded-md border border-border bg-popover px-0.5 py-0.5 text-[10px] font-medium normal-case leading-none tracking-normal text-popover-foreground opacity-0 shadow-sm transition-opacity duration-150 select-none group-hover/h2:pointer-events-auto group-hover/h2:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
+        className="pointer-events-none absolute right-0 top-1/2 z-30 flex -translate-y-1/2 items-center gap-0.5 rounded-md border border-border bg-popover px-0.5 py-0.5 text-xs font-medium normal-case leading-none tracking-normal text-popover-foreground opacity-0 shadow-sm transition-opacity duration-150 select-none group-hover/h2:pointer-events-auto group-hover/h2:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
       >
         <button
           type="button"
           aria-label={tu("heading_smaller")}
           onClick={() => onFontSizeChange(Math.max(9, headingFontSize - 0.5))}
-          className="flex size-4 items-center justify-center rounded hover:bg-muted"
+          className="hit-target relative flex size-4 items-center justify-center rounded hover:bg-muted"
         >
           <Minus size={10} />
         </button>
@@ -78,7 +78,7 @@ export const CanvasSectionHeading = React.memo(function CanvasSectionHeading({
           type="button"
           aria-label={tu("heading_larger")}
           onClick={() => onFontSizeChange(Math.min(18, headingFontSize + 0.5))}
-          className="flex size-4 items-center justify-center rounded hover:bg-muted"
+          className="hit-target relative flex size-4 items-center justify-center rounded hover:bg-muted"
         >
           <Plus size={10} />
         </button>

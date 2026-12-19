@@ -129,6 +129,25 @@ export function ImportReview({ translation, result, sourceText, canCreateProfile
 
   return (
     <div className="flex flex-col gap-3">
+      {/* Où appliquer */}
+      <fieldset className="flex flex-col gap-1.5">
+        <legend className="mb-1 text-xs font-semibold text-muted-foreground">{t("target_title")}</legend>
+        {translation ? <p className="text-xs">{t(canCreateProfile ? "translation_separate" : "translation_language")}</p> :
+          <TargetOption checked={mode === "replace"} onSelect={() => setMode("replace")} title={t("target_replace")} hint={t("target_replace_hint")} />}
+        {canCreateProfile && (
+          <TargetOption checked={mode === "new"} onSelect={() => setMode("new")} title={t("target_new")} hint={t("target_new_hint")}>
+            {mode === "new" && (
+              <input
+                value={profileName}
+                onChange={(e) => setProfileName(e.target.value)}
+                placeholder={t("profile_name_placeholder")}
+                className="mt-2 h-8 w-full rounded-md border border-input bg-elevated px-2.5 text-xs"
+              />
+            )}
+          </TargetOption>
+        )}
+      </fieldset>
+
       <p className="px-0.5 text-xs text-muted-foreground">{t("edit_hint")}</p>
 
       {/* Identité */}
@@ -144,7 +163,7 @@ export function ImportReview({ translation, result, sourceText, canCreateProfile
         {pi.techLine && <TextField label={t("field_stack")} value={pi.techLine} onChange={(v) => setPi({ techLine: v })} />}
         {pi.summary && <TextArea label={t("field_summary")} value={pi.summary} rows={3} onChange={(v) => setPi({ summary: v })} />}
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <span className="text-[11px] font-medium text-muted-foreground">{t("review_lang_label")}</span>
+          <span className="text-xs font-medium text-muted-foreground">{t("review_lang_label")}</span>
           {translation ? t(lang === "en" ? "lang_en" : "lang_fr") : <>
             <SegmentedControl<CVLang>
               value={lang}
@@ -152,7 +171,7 @@ export function ImportReview({ translation, result, sourceText, canCreateProfile
               options={[{ value: "fr", label: t("lang_fr") }, { value: "en", label: t("lang_en") }]}
               aria-label={t("review_lang_label")}
             />
-            <span className="text-[11px] text-muted-foreground">{t("review_lang_hint", { lang: result.cv.language === "en" ? t("lang_en") : t("lang_fr") })}</span>
+            <span className="text-xs text-muted-foreground">{t("review_lang_hint", { lang: result.cv.language === "en" ? t("lang_en") : t("lang_fr") })}</span>
           </>}
         </div>
       </Card>
@@ -164,7 +183,7 @@ export function ImportReview({ translation, result, sourceText, canCreateProfile
         count={draft.experiences.length}
         action={<AddButton label={t("add_entry")} onClick={() => setDraft((d) => ({ ...d, experiences: [...d.experiences, { id: newId(), title: "", org: "", date: "", bullets: [] }] }))} />}
       >
-        {draft.experiences.length === 0 && <p className="text-[11px] text-muted-foreground">{t("none_found")}</p>}
+        {draft.experiences.length === 0 && <p className="text-xs text-muted-foreground">{t("none_found")}</p>}
         {draft.experiences.map((e, i) => (
           <Entry
             key={e.id}
@@ -191,7 +210,7 @@ export function ImportReview({ translation, result, sourceText, canCreateProfile
         count={draft.education.length}
         action={<AddButton label={t("add_entry")} onClick={() => setDraft((d) => ({ ...d, education: [...d.education, { id: newId(), degree: "", institution: "", date: "" }] }))} />}
       >
-        {draft.education.length === 0 && <p className="text-[11px] text-muted-foreground">{t("none_found")}</p>}
+        {draft.education.length === 0 && <p className="text-xs text-muted-foreground">{t("none_found")}</p>}
         {draft.education.map((e, i) => (
           <Entry
             key={e.id}
@@ -218,7 +237,7 @@ export function ImportReview({ translation, result, sourceText, canCreateProfile
           count={draft.skills.length}
           action={<AddButton label={t("add_entry")} onClick={() => setDraft((d) => ({ ...d, skills: [...d.skills, { id: newId(), category: "", items: "" }] }))} />}
         >
-          {draft.skills.length === 0 && <p className="text-[11px] text-muted-foreground">{t("none_found")}</p>}
+          {draft.skills.length === 0 && <p className="text-xs text-muted-foreground">{t("none_found")}</p>}
           {draft.skills.map((s, i) => (
             <div key={s.id} className="flex items-end gap-1.5">
               <TextField className="w-2/5" label={t("field_category")} value={s.category} onChange={(v) => setSkill(i, { category: v })} />
@@ -239,7 +258,7 @@ export function ImportReview({ translation, result, sourceText, canCreateProfile
         count={draft.projects.length}
         action={<AddButton label={t("add_entry")} onClick={() => setDraft((d) => ({ ...d, projects: [...d.projects, { id: newId(), title: "", description: "", stack: "" }] }))} />}
       >
-        {draft.projects.length === 0 && <p className="text-[11px] text-muted-foreground">{t("none_found")}</p>}
+        {draft.projects.length === 0 && <p className="text-xs text-muted-foreground">{t("none_found")}</p>}
         {draft.projects.map((p, i) => (
           <Entry
             key={p.id}
@@ -273,7 +292,7 @@ export function ImportReview({ translation, result, sourceText, canCreateProfile
         count={custom.length}
         action={<AddButton label={t("add_entry")} onClick={() => setDraft((d) => ({ ...d, customSections: [...(d.customSections ?? []), { id: newId(), title: "", content: "" }] }))} />}
       >
-        {custom.length === 0 && <p className="text-[11px] text-muted-foreground">{t("none_found")}</p>}
+        {custom.length === 0 && <p className="text-xs text-muted-foreground">{t("none_found")}</p>}
         {custom.map((c, i) => {
           const unsorted = unsortedIds.includes(c.id);
           const fallback = unsorted ? cvDocText(lang).unsorted_section_title : "";
@@ -305,26 +324,26 @@ export function ImportReview({ translation, result, sourceText, canCreateProfile
               {unplaced.length ? <AlertTriangle size={13} /> : <Check size={13} />}
               {unplaced.length ? t("unplaced_title", { count: unplaced.length }) : t("unplaced_none")}
             </p>
-            <Button variant="ghost" size="sm" className="ml-auto h-7 gap-1.5 px-2 text-[11px] text-muted-foreground" onClick={() => setShowSource((s) => !s)} aria-expanded={showSource}>
+            <Button variant="ghost" size="sm" className="ml-auto h-7 gap-1.5 px-2 text-xs text-muted-foreground" onClick={() => setShowSource((s) => !s)} aria-expanded={showSource}>
               <Eye size={13} />
               {showSource ? t("source_hide") : t("source_show")}
             </Button>
           </div>
           {unplaced.length > 0 && (
             <>
-              <p className="mt-1 text-[11px] leading-snug text-muted-foreground">{t("unplaced_hint")}</p>
+              <p className="mt-1 text-xs leading-snug text-muted-foreground">{t("unplaced_hint")}</p>
               <ul className="mt-2 flex flex-col gap-1">
                 {unplaced.map((line, i) => (
                   <li key={`${i}-${line}`} className="flex items-start gap-2 rounded-md border border-divider bg-elevated px-2 py-1">
-                    <span className="min-w-0 flex-1 select-text break-words text-[11px] leading-relaxed">{line}</span>
-                    <Button variant="ghost" size="sm" className="h-6 shrink-0 gap-1 px-1.5 text-[11px] text-muted-foreground" onClick={() => copyLine(line, i)}>
+                    <span className="min-w-0 flex-1 select-text break-words text-xs leading-relaxed">{line}</span>
+                    <Button variant="ghost" size="sm" className="h-6 shrink-0 gap-1 px-1.5 text-xs text-muted-foreground" onClick={() => copyLine(line, i)}>
                       {copied === i ? <Check size={12} /> : <Copy size={12} />}
                       {copied === i ? t("unplaced_copied") : t("unplaced_copy")}
                     </Button>
                   </li>
                 ))}
               </ul>
-              <Button variant="outline" size="sm" className="mt-2 h-7 gap-1.5 text-[11px]" onClick={keepUnplaced}>
+              <Button variant="outline" size="sm" className="mt-2 h-7 gap-1.5 text-xs" onClick={keepUnplaced}>
                 <Plus size={13} />
                 {t("unplaced_add")}
               </Button>
@@ -332,8 +351,8 @@ export function ImportReview({ translation, result, sourceText, canCreateProfile
           )}
           {showSource && (
             <div className="mt-2 max-h-80 overflow-y-auto rounded-md border border-divider bg-elevated px-3 py-2">
-              {unplaced.length > 0 && <p className="mb-1.5 text-[10px] text-muted-foreground">{t("source_legend")}</p>}
-              <pre className="whitespace-pre-wrap break-words font-sans text-[11px] leading-relaxed text-foreground/85">
+              {unplaced.length > 0 && <p className="mb-1.5 text-xs text-muted-foreground">{t("source_legend")}</p>}
+              <pre className="whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-foreground/85">
                 {sourceText.split("\n").map((line, i) => (
                   <span key={i} className={cn("block", missing.has(i) && "rounded-sm bg-warning/15 text-foreground")}>
                     {line || " "}
@@ -358,26 +377,9 @@ export function ImportReview({ translation, result, sourceText, canCreateProfile
         </div>
       )}
 
-      {/* Où appliquer */}
-      <fieldset className="flex flex-col gap-1.5">
-        <legend className="mb-1 text-xs font-semibold text-muted-foreground">{t("target_title")}</legend>
-        {translation ? <p className="text-xs">{t(canCreateProfile ? "translation_separate" : "translation_language")}</p> :
-          <TargetOption checked={mode === "replace"} onSelect={() => setMode("replace")} title={t("target_replace")} hint={t("target_replace_hint")} />}
-        {canCreateProfile && (
-          <TargetOption checked={mode === "new"} onSelect={() => setMode("new")} title={t("target_new")} hint={t("target_new_hint")}>
-            {mode === "new" && (
-              <input
-                value={profileName}
-                onChange={(e) => setProfileName(e.target.value)}
-                placeholder={t("profile_name_placeholder")}
-                className="mt-2 h-8 w-full rounded-md border border-input bg-elevated px-2.5 text-xs focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-ring/30"
-              />
-            )}
-          </TargetOption>
-        )}
-      </fieldset>
 
-      <div className="flex justify-end gap-2">
+
+      <div className="sticky bottom-0 z-10 flex flex-wrap justify-end gap-2 border-t border-divider bg-panel py-3">
         <Button variant="ghost" size="sm" className="h-8 rounded-lg text-xs text-muted-foreground" onClick={onRestart} disabled={applying}>
           <RotateCcw size={13} />
           {t(translation ? "translation_cancel" : "restart")}
@@ -397,17 +399,26 @@ export function ImportReview({ translation, result, sourceText, canCreateProfile
 }
 
 function Card({ icon, title, count, action, children }: { icon: React.ReactNode; title: string; count?: number; action?: React.ReactNode; children: React.ReactNode }) {
+  const [expanded, setExpanded] = useState(count !== 0);
+  const visible = count === undefined || expanded || count > 0;
   return (
     <section className="flex flex-col gap-2 rounded-lg border border-divider bg-panel px-3.5 py-3">
-      <h3 className="flex items-center gap-1.5 text-xs font-semibold">
-        <span className="text-primary">{icon}</span>
-        {title}
-        {count !== undefined && (
-          <span className={cn("rounded-full border px-1.5 text-[10px] font-semibold tabular-nums", count ? "border-primary/30 text-primary" : "border-border text-muted-foreground")}>{count}</span>
-        )}
-        {action && <span className="ml-auto">{action}</span>}
-      </h3>
-      {children}
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="flex min-h-6 items-center gap-1.5 text-xs font-semibold">
+          <span className="text-primary">{icon}</span>
+          {count === 0 ? (
+            <button type="button" className="flex min-h-6 items-center gap-2 hover:text-primary"
+              aria-expanded={visible} onClick={() => setExpanded(value => !value)}>
+              {title}<span aria-hidden>{visible ? "−" : "+"}</span>
+            </button>
+          ) : title}
+          {count !== undefined && (
+            <span className="rounded-full border border-divider px-1.5 text-xs tabular-nums text-muted-foreground">{count}</span>
+          )}
+        </h3>
+        {action}
+      </div>
+      {visible && children}
     </section>
   );
 }
@@ -425,7 +436,7 @@ function Entry({
         <ChevronDown size={13} className="shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
         <span className="min-w-0 flex-1">
           <span className={cn("block truncate text-xs font-medium", flagged && "text-warning")}>{summary}</span>
-          {meta && <span className="block truncate text-[11px] text-muted-foreground">{meta}</span>}
+          {meta && <span className="block truncate text-xs text-muted-foreground">{meta}</span>}
         </span>
         <RemoveButton label={removeLabel} onClick={onRemove} />
       </summary>
@@ -437,7 +448,7 @@ function Entry({
 function TextField({ label, value, onChange, className, placeholder }: { label: string; value: string; onChange: (v: string) => void; className?: string; placeholder?: string }) {
   return (
     <label className={cn("flex min-w-0 flex-col gap-0.5", className)}>
-      <span className="text-[10px] font-medium text-muted-foreground">{label}</span>
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
       <Input value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className="h-8 bg-elevated text-xs" />
     </label>
   );
@@ -446,7 +457,7 @@ function TextField({ label, value, onChange, className, placeholder }: { label: 
 function TextArea({ label, value, rows, onChange }: { label: string; value: string; rows: number; onChange: (v: string) => void }) {
   return (
     <label className="flex flex-col gap-0.5">
-      <span className="text-[10px] font-medium text-muted-foreground">{label}</span>
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
       <Textarea value={value} rows={rows} onChange={(e) => onChange(e.target.value)} className="min-h-0 bg-elevated text-xs leading-relaxed" />
     </label>
   );
@@ -454,7 +465,7 @@ function TextArea({ label, value, rows, onChange }: { label: string; value: stri
 
 function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <Button variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-[11px] font-normal text-muted-foreground" onClick={onClick}>
+    <Button variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-xs font-normal text-muted-foreground" onClick={onClick}>
       <Plus size={12} />
       {label}
     </Button>
@@ -487,7 +498,7 @@ function TargetOption({ checked, onSelect, title, hint, children }: { checked: b
         <input type="radio" checked={checked} onChange={onSelect} className="mt-0.5 accent-[var(--primary)]" />
         <span className="flex-1">
           <span className="block text-xs font-semibold">{title}</span>
-          <span className="block text-[11px] leading-snug text-muted-foreground">{hint}</span>
+          <span className="block text-xs leading-snug text-muted-foreground">{hint}</span>
           {children}
         </span>
       </span>

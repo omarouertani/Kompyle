@@ -82,7 +82,7 @@ export function ExperienceDatePicker({
     <Popover.Root>
       <Popover.Trigger
         className={cn(
-          "inline-flex items-center gap-1.5 text-left outline-none rounded transition-colors",
+          "inline-flex items-center gap-1.5 text-left rounded transition-colors",
           !display && "text-muted-foreground/60 italic",
           triggerClassName,
         )}
@@ -103,7 +103,7 @@ export function ExperienceDatePicker({
           />
         </div>
         {rangeInvalid && (
-          <p className="-mt-1 rounded-md bg-destructive/10 px-2.5 py-1.5 text-[11px] font-medium text-destructive" role="alert">
+          <p className="-mt-1 rounded-md bg-destructive/10 px-2.5 py-1.5 text-xs font-medium text-destructive" role="alert">
             {t("invalid_range")}
           </p>
         )}
@@ -133,7 +133,7 @@ function MonthYearPanel({ label, value, onSelect, monthName, disabled = false }:
 
   return (
     <div className={cn("flex flex-col gap-2", disabled && "opacity-40 pointer-events-none")}>
-      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
+      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
       <DatePickerNavigation previous={() => setViewYear((y) => y - 1)} next={() => setViewYear((y) => y + 1)}
         previousLabel={t("previous_year")} nextLabel={t("next_year")}>
         {viewYear}

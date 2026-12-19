@@ -84,7 +84,7 @@ namespace KompyleSetup
             StartPosition = FormStartPosition.CenterScreen;
             AutoScaleMode = AutoScaleMode.None;
             BackColor = SystemInformation.HighContrast ? SystemColors.Window
-                : _dark ? Color.FromArgb(0x26, 0x26, 0x24) : Color.FromArgb(0xfa, 0xf9, 0xf5);
+                : _dark ? Color.FromArgb(0x12, 0x12, 0x12) : Color.FromArgb(0xfa, 0xfa, 0xfa);
 
             _web = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = BackColor };
             Controls.Add(_web);

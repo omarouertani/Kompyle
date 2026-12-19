@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Popover } from "@base-ui/react/popover";
+import { Popover, PopoverContent } from "@/components/ui/popover";
 import { toast } from "sonner";
 import { Bell, CalendarDays, CheckCheck, Clock3 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
@@ -104,13 +104,11 @@ export function ApplicationAlerts({ items, disabled, onOpen }: {
   return (
     <Popover.Root open={open && !disabled} onOpenChange={setOpen}>
       <Popover.Trigger ref={trigger} disabled={disabled} data-tour="application-alerts" title={t("bell")}
-        aria-label={t("unread", { count: unread.length })} className="relative grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-focus">
+        aria-label={t("unread", { count: unread.length })} className="relative grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted">
         <Bell size={15} />
-        {!!unread.length && <span className="absolute -right-0.5 -top-0.5 grid min-w-3.5 place-items-center rounded-full bg-primary px-0.5 text-[10px] font-semibold leading-[14px] text-primary-foreground">{unread.length}</span>}
+        {!!unread.length && <span className="absolute -right-0.5 -top-0.5 grid min-w-3.5 place-items-center rounded-full bg-primary px-0.5 text-xs font-semibold leading-[14px] text-primary-foreground">{unread.length}</span>}
       </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner align="end" sideOffset={8} className="z-[80]">
-          <Popover.Popup ref={panel} className="popover-surface flex max-h-[min(75dvh,var(--available-height))] w-[min(370px,94vw)] flex-col overflow-hidden">
+      <PopoverContent align="end" ref={panel} className="flex max-h-[min(75dvh,var(--available-height))] w-[min(370px,94vw)] flex-col overflow-hidden">
             <div className="flex items-center justify-between gap-2 border-b border-divider p-3">
               <Popover.Title className="text-sm font-semibold">{t("bell")}</Popover.Title>
               {!!unread.length && <Button size="sm" variant="ghost" onClick={() => mark(unread.map(e => e.key))}><CheckCheck />{t("mark")}</Button>}
@@ -139,13 +137,11 @@ export function ApplicationAlerts({ items, disabled, onOpen }: {
                 className="flex w-full items-center justify-between rounded-md py-1 text-xs font-medium">
                 {t("system")}
                 <span className={cn("flex h-5 w-9 items-center rounded-full bg-muted-foreground/40 p-0.5", enabled && "justify-end bg-primary")}>
-                  <span className="size-4 rounded-full bg-white shadow-sm" />
+                  <span className="size-4 rounded-full bg-primary-foreground shadow-sm" />
                 </span>
               </button>}
             </div>
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
+          </PopoverContent>
     </Popover.Root>
   );
 }

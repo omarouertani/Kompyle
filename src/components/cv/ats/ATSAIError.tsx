@@ -55,7 +55,7 @@ export function ATSAIError({ error, onRetry, onOpenKeys }: ATSAIErrorProps) {
                 <li key={`${f.model}-${i}`} className="flex items-center gap-3 text-sm">
                   <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: PROVIDER_META[provider]?.color }} aria-hidden />
                   <span className="font-semibold text-foreground">{getModelName(f.model)}</span>
-                  <span className="inline-flex items-center rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  <span className="inline-flex items-center rounded-md bg-muted px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     {t(`error_reason_${f.reason}` as const)}
                   </span>
                 </li>

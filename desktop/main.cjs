@@ -16,6 +16,9 @@ const net = require("net");
 const path = require("path");
 
 const DEFAULT_PORT = 47310;
+// Development only, ignored in the packaged app: load a running `next dev`
+// (KOMPYLE_DEV_URL=http://localhost:3000) instead of starting .next/standalone.
+const DEV_URL = !app.isPackaged && process.env.KOMPYLE_DEV_URL ? new URL(process.env.KOMPYLE_DEV_URL).origin : null;
 const START_TIMEOUT_MS = 90_000;
 
 // Texts of the desktop shell (locales/<lang>.json › shell; the app itself is
@@ -248,12 +251,8 @@ function openExternal(url) {
 
 const TITLEBAR_HEIGHT = 40; // = the title bar height (h-10) in src/components/Header.tsx
 // Window chrome colors = --chrome / --foreground in src/app/globals.css.
-const THEMES = {
-  light: { color: "#f7f7f5", symbolColor: "#20201f" },
-  dark: { color: "#262320", symbolColor: "#ece5dc" },
-};
+const THEMES = require("./chrome.json");
 const IS_MAC = process.platform === "darwin";
-const IS_WINDOWS = process.platform === "win32";
 const SUPPORTS_MICA = process.platform === "win32" && Number(process.getSystemVersion().split(".")[2]) >= 22621;
 const SPLASH_MIN_MS = 1900; // the logo sequence plays in full
 
@@ -318,10 +317,11 @@ function createMainWindow() {
     backgroundColor: theme.color,
     titleBarStyle: "hidden",
     autoHideMenuBar: !IS_MAC,
-    // Keep the native traffic lights on macOS and caption overlay on Linux.
+    // Native window controls: traffic lights on macOS, caption overlay on Windows
+    // (Snap Layouts on hover of Maximize, system menu, accessibility) and Linux.
     ...(IS_MAC
       ? { trafficLightPosition: { x: 14, y: 13 } }
-      : IS_WINDOWS ? {} : { titleBarOverlay: { ...theme, height: TITLEBAR_HEIGHT } }),
+      : { titleBarOverlay: { ...theme, height: TITLEBAR_HEIGHT } }),
     webPreferences: {
       contextIsolation: true,
       sandbox: true,
@@ -330,11 +330,6 @@ function createMainWindow() {
     },
   });
   win.on("page-title-updated", (event) => event.preventDefault());
-  if (IS_WINDOWS) {
-    for (const name of ["maximize", "unmaximize", "enter-full-screen", "leave-full-screen"]) {
-      win.on(name, () => sendCaptionState(win));
-    }
-  }
   if (saved?.maximized) win.once("show", () => win.maximize());
   // Closing with edits that are not saved yet: the page is asked to save them
   // first. The window closes only once the save is CONFIRMED, or when the user
@@ -349,7 +344,16 @@ function createMainWindow() {
   win.__allowClose = () => {
     forceClose = true;
   };
+  let boundsTimer;
+  const queueBoundsSave = () => {
+    clearTimeout(boundsTimer);
+    boundsTimer = setTimeout(() => rememberBounds(win), 350);
+  };
+  win.on("resize", queueBoundsSave);
+  win.on("move", queueBoundsSave);
+  win.on("closed", () => clearTimeout(boundsTimer));
   win.on("close", (event) => {
+    clearTimeout(boundsTimer);
     rememberBounds(win);
     if (forceClose || win.webContents.isCrashed()) return;
     if (reminderTray && !quitting && !unsaved) {
@@ -540,30 +544,9 @@ function syncWindowAppearance(win) {
   if (IS_MAC) win.setVibrancy(material ? "titlebar" : null);
   if (SUPPORTS_MICA) win.setBackgroundMaterial(material ? "mica" : "none");
   win.setBackgroundColor(material ? "#00000000" : theme.color);
-  if (!IS_MAC && !IS_WINDOWS) win.setTitleBarOverlay({ ...theme, color: material ? `${theme.color}d9` : theme.color, height: TITLEBAR_HEIGHT });
+  if (!IS_MAC) win.setTitleBarOverlay({ ...theme, color: material ? `${theme.color}d9` : theme.color, height: TITLEBAR_HEIGHT });
   return !!material;
 }
-
-function sendCaptionState(win) {
-  if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
-    win.webContents.send("kompyle:caption-state", win.isMaximized() || win.isFullScreen());
-  }
-}
-
-ipcMain.on("kompyle:caption", (event, action) => {
-  if (!IS_WINDOWS || !fromAppPage(event) || event.senderFrame !== mainWindow.webContents.mainFrame) return;
-  const win = mainWindow;
-  switch (action) {
-    case "state": sendCaptionState(win); break;
-    case "minimize": win.minimize(); break;
-    case "toggle":
-      if (win.isFullScreen()) win.setFullScreen(false);
-      else if (win.isMaximized()) win.unmaximize();
-      else win.maximize();
-      break;
-    case "close": win.close(); break;
-  }
-});
 
 ipcMain.handle("kompyle:materials", (event, enabled) => {
   if (!fromAppPage(event)) return false;
@@ -710,7 +693,7 @@ function createUpdates() {
     preflight: () => (platform === "linux" && process.env.APPIMAGE && !canWrite(path.dirname(process.env.APPIMAGE)) ? "permission" : null),
     onInstallAborted: () => {
       // The server was stopped for the install, which did not start: bring it back.
-      if (!serverProcess && appOrigin && mainWindow) {
+      if (!serverProcess && !DEV_URL && appOrigin && mainWindow) {
         serverProcess = startServer(Number(new URL(appOrigin).port), path.join(logsDir(), "server.log"));
         waitForServer(appOrigin, START_TIMEOUT_MS).then(() => mainWindow?.webContents.reload(), () => {});
       }
@@ -763,8 +746,8 @@ async function start() {
     mainWindow = null;
   });
 
-  const port = await pickPort();
-  const origin = `http://127.0.0.1:${port}`;
+  const port = DEV_URL ? null : await pickPort();
+  const origin = DEV_URL ?? `http://127.0.0.1:${port}`;
   appOrigin = origin;
 
   updates = createUpdates();
@@ -777,7 +760,7 @@ async function start() {
   });
   setInterval(reminderTick, 30_000).unref();
   const logFile = path.join(logsDir(), "server.log");
-  serverProcess = startServer(port, logFile);
+  if (!DEV_URL) serverProcess = startServer(port, logFile);
 
   // Links to other sites open in the user's browser, not in the app window.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {

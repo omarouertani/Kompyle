@@ -19,8 +19,11 @@ async function workspace(browser, url, { tour = false, scheme = 'light' } = {}) 
   await page.goto(new URL('/en', url).href, { waitUntil: 'domcontentloaded', timeout: 180_000 });
   await polish(page);
   page.setDefaultTimeout(8000);
-  if (!tour) await nav(page, 'CV');
-  if (!tour) await page.locator('[data-tour=cv-page]').first().waitFor({ timeout: 30_000 });
+  if (!tour) {
+    await page.locator('[data-tour=profiles] button').waitFor({ timeout: 30_000 });
+    await nav(page, 'CV');
+    await page.locator('[data-tour=cv-page]').first().waitFor({ timeout: 30_000 });
+  }
   await page.evaluate(() => document.fonts.ready);
   return { ctx, page };
 }
@@ -49,20 +52,23 @@ async function runAudit(page) {
 async function captureWorkspace(browser) {
   const { ctx, page } = await workspace(browser, BASE_URL);
   try {
+    await page.locator('[data-toggle-inspector]').click();
     await capture(page, 'editor-overview.png');
     const dark = await workspace(browser, BASE_URL, { scheme: 'dark' });
     try {
+      await dark.page.locator('[data-toggle-inspector]').click();
       await capture(dark.page, 'editor-overview-dark.png');
     } finally {
       await dark.ctx.close();
     }
+    await page.locator('#canvas-theme-inspector [aria-label="Close Inspector"]').click();
     await page.locator('[data-tour=import-cv]').first().click();
     await page.getByText('Paste text', { exact: true }).waitFor();
     await capture(page, 'import-view.png');
     await page.keyboard.press('Escape');
 
     await page.locator('[data-tour=export] button').click();
-    await capture(page, 'export-menu.png', page.getByRole('menu', { name: 'Export' }));
+    await capture(page, 'export-menu.png', page.getByRole('menu'));
     await page.keyboard.press('Escape');
 
     await nav(page, 'Cover letter');
@@ -77,9 +83,13 @@ async function captureWorkspace(browser) {
 
   const tour = await workspace(browser, BASE_URL, { tour: true });
   try {
-    await tour.page.getByRole('button', { name: 'Next', exact: true }).click();
-    await tour.page.getByText('Edit right on the page', { exact: true }).waitFor();
-    await capture(tour.page, 'tour-edit-step.png');
+    for (const step of ['start', 'edit', 'tailor', 'export']) {
+      const next = tour.page.locator('.driver-popover-next-btn');
+      await next.waitFor();
+      await tour.page.locator('.driver-active-element').first().waitFor();
+      await capture(tour.page, `tour-${step}-step.png`);
+      await next.click();
+    }
   } finally {
     await tour.ctx.close();
   }
@@ -92,15 +102,16 @@ async function captureEditor(browser) {
     await page.getByRole('combobox', { name: 'Template' }).click();
     await page.getByRole('option', { name: /Prisme/ }).click();
     await page.getByText('Jane Doe', { exact: true }).first().waitFor();
+    await page.locator('[data-toggle-inspector]').click();
     await capture(page, 'editor.png');
     await inspector.getByRole('button', { name: /^Accent ·/ }).click();
     await page.getByLabel('Close colour picker').waitFor();
     await capture(page, 'color-picker.png');
-    await page.keyboard.press('Escape');
+    await page.getByLabel('Close colour picker').click();
     await inspector.getByText('Type', { exact: true }).first().click();
-    await page.getByText('Styles', { exact: true }).scrollIntoViewIfNeeded();
+    await inspector.getByText('Styles', { exact: true }).scrollIntoViewIfNeeded();
     await capture(page, 'cv-styles.png');
-    await page.keyboard.press('Escape');
+    await inspector.getByLabel('Close Inspector').click();
 
     await page.getByRole('button', { name: 'Revisions', exact: true }).click();
     const panel = page.getByRole('dialog', { name: 'Revisions', exact: true });
@@ -116,7 +127,7 @@ async function captureEditor(browser) {
 
     await page.locator('[data-tour=export] button').click();
     await page.getByRole('menuitem', { name: /Preview Word and TXT/ }).click();
-    const preview = page.getByRole('alertdialog');
+    const preview = page.getByRole('dialog');
     await preview.getByRole('region', { name: 'Word (DOCX)', exact: true }).waitFor();
     await capture(page, 'export-preview.png', preview);
   } finally {
@@ -150,13 +161,13 @@ async function captureApplications(browser) {
 
     await runAudit(page);
     await page.getByRole('button', { name: 'Save application', exact: true }).click();
-    const dialog = page.getByRole('alertdialog');
+    const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Job title').fill('Full-Stack Engineer');
     await dialog.getByLabel('Company').fill('Northwind Pay');
     await dialog.getByLabel('Posting URL').fill('https://example.com/jobs/full-stack');
     const created = page.waitForResponse((response) =>
       response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/applications');
-    await dialog.getByRole('button', { name: 'Save application', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     const application = await (await created).json();
     assert.ok(application.id);
     const applicationUrl = new URL(`/api/applications/${application.id}`, BASE_URL).href;
@@ -188,18 +199,27 @@ async function captureTracking(browser) {
     await page.getByRole('listbox').waitFor();
     await capture(page, 'commands.png');
     await page.keyboard.press('Escape');
-    await nav(page, 'Kanban');
+    await nav(page, 'Applications');
+    const view = name => page.locator('[data-application-views]').getByRole('button', { name, exact: true }).click();
+    await view('Kanban');
     await page.locator('#tracking-board').waitFor();
     await capture(page, 'kanban.png');
-    await nav(page, 'Calendar');
+    await view('Calendar');
     await page.locator('[id^=tracking-][aria-pressed=true]').first().waitFor();
     await capture(page, 'calendar.png');
-    await nav(page, 'List');
+    await view('Statistics');
+    await capture(page, 'statistics.png');
+    await view('List');
+    const boxes = page.locator('#applications-list').getByRole('checkbox');
+    await boxes.nth(0).click();
+    await boxes.nth(1).click();
+    await capture(page, 'bulk-applications.png');
+    await page.getByRole('button', { name: 'Clear selection', exact: true }).click();
     await page.locator('#applications-list').getByText('Northwind Pay', { exact: false }).first().click();
     await page.getByRole('button', { name: 'Edit tracking' }).waitFor();
     await capture(page, 'applications.png');
     await page.getByRole('button', { name: 'Edit tracking' }).click();
-    await page.getByRole('alertdialog', { name: 'Edit tracking' }).waitFor();
+    await page.getByRole('dialog', { name: 'Edit tracking' }).waitFor();
     await capture(page, 'application-tracking.png');
     await page.keyboard.press('Escape');
     await nav(page, 'Settings');
@@ -210,8 +230,38 @@ async function captureTracking(browser) {
     await page.locator('input[accept=".kompyle"]').setInputFiles({
       name: 'Jane-Doe.kompyle', mimeType: 'application/octet-stream', buffer: fs.readFileSync(await file.path()),
     });
-    await page.getByRole('alertdialog', { name: 'Review restore' }).waitFor();
+    await page.getByRole('dialog', { name: 'Review restore' }).waitFor();
     await capture(page, 'backup.png');
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function captureTools(browser) {
+  const { ctx, page } = await workspace(browser, BASE_URL);
+  try {
+    await page.locator('[data-tour=assistant-toggle]').click();
+    await page.locator('#assistant-dock textarea:visible').first().waitFor();
+    await capture(page, 'assistant.png');
+    await page.keyboard.press('Escape');
+    await nav(page, 'CV library');
+    await page.locator('#profile-library-list').waitFor();
+    await capture(page, 'cv-library.png');
+    await page.keyboard.press('Escape');
+    await nav(page, 'Settings');
+    await page.getByRole('button', { name: 'Keyboard shortcuts', exact: true }).click();
+    await capture(page, 'shortcuts.png');
+    await page.keyboard.press('Escape');
+    await nav(page, 'Applications');
+    await page.getByRole('button', { name: 'New application', exact: true }).first().click();
+    const form = page.getByRole('dialog', { name: 'New application' });
+    await form.getByLabel('Job title').fill('Product Designer');
+    await form.getByLabel('Company').fill('Atelier Nova');
+    await capture(page, 'quick-application.png');
+    await page.keyboard.press('Escape');
+    await page.locator('#tracking-board article').first().click({ button: 'right' });
+    await page.getByRole('menu').waitFor();
+    await capture(page, 'application-menu.png');
   } finally {
     await ctx.close();
   }
@@ -228,6 +278,7 @@ async function main() {
     if (!scene || scene === 'editor') await captureEditor(browser);
     if (!scene || scene === 'applications') await captureApplications(browser);
     if (!scene || scene === 'tracking') await captureTracking(browser);
+    if (!scene || scene === 'tools') await captureTools(browser);
   } finally {
     await browser.close();
   }

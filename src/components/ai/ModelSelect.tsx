@@ -65,7 +65,7 @@ export function ModelSelect({ model, onModelChange, disabled, label, className, 
           <span className="size-1.5 rounded-full" style={{ backgroundColor: PROVIDER_META[prov].color }} />
           {PROVIDER_META[prov].label}
           {PROVIDER_META[prov].free && (
-            <span className="ml-auto rounded px-1 text-[10px] font-normal text-muted-foreground">
+            <span className="ml-auto rounded px-1 text-xs font-normal text-muted-foreground">
               {tKeys("free_badge")}
             </span>
           )}
@@ -118,7 +118,7 @@ export function ModelSelect({ model, onModelChange, disabled, label, className, 
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
       {label && (
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground pl-0.5">
+        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground pl-0.5">
           {label}
         </span>
       )}
@@ -131,7 +131,7 @@ export function ModelSelect({ model, onModelChange, disabled, label, className, 
               style={{ backgroundColor: PROVIDER_META[provider].color }}
             />}
             <span className="flex flex-col items-start min-w-0 leading-tight">
-              {selectedModel && <span className="text-[10px] text-muted-foreground truncate">{PROVIDER_META[provider].label}</span>}
+              {selectedModel && <span className="text-xs text-muted-foreground truncate">{PROVIDER_META[provider].label}</span>}
               <SelectValue className="text-[13px] font-medium" placeholder={chooseModel} />
             </span>
           </span>

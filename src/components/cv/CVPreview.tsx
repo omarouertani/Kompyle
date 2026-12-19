@@ -15,7 +15,7 @@ import { normalizeTemplate } from "@/lib/cv-layout";
 import { TEMPLATES } from "@/lib/cv-templates";
 import { TemplateThumbnail } from "./TemplateThumbnail";
 import { safeFileName, stripHtml } from "@/utils/strip-html";
-import { LayoutPanelLeft, History, AlertTriangle, LayoutTemplate, Trash2, ShieldCheck, Info } from "@/components/icons";
+import { LayoutPanelLeft, History, LayoutTemplate, Trash2, ShieldCheck, Info, Languages } from "@/components/icons";
 import { DocumentCommandBar, DocumentModeControl } from "./DocumentCommandBar";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction, AlertDialogCancel } from "@/components/ui/alert-dialog";
@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/select";
 
 import { downloadFile } from "@/lib/download-file";
+import { markExported } from "@/lib/getting-started";
 
 const emptySubscribe = () => () => {};
 
@@ -64,6 +65,7 @@ interface CVPreviewProps {
    *  (jamais audité pour cette version de CV). */
   atsButtonShine?: boolean;
   /** CV d'exemple affiché : ouvre l'import (pastille « CV d'exemple · Importer le mien »). */
+  onTranslate?: () => void;
   onImportSample?: () => void;
   /** Status of the AI operation on the documents, shown in the command row. */
   statusSlot?: React.ReactNode;
@@ -85,11 +87,13 @@ function useServerPdfUrl(
   enabled: boolean,
   originalData?: CVData | null,
   sideBySide?: boolean
-): { url: string | null; loading: boolean } {
+) {
+  const [attempt, setAttempt] = useState(0);
   const [url, setUrl] = useState<string | null>(null);
   // Inputs of the last request that settled (success or failure). "Loading"
   // is derived from it instead of being set synchronously inside the effect.
   const [settled, setSettled] = useState<{
+    attempt: number;
     data: CVData | null;
     template: string;
     originalData?: CVData | null;
@@ -103,7 +107,7 @@ function useServerPdfUrl(
     if (!enabled || !data) return;
 
     let cancelled = false;
-    const inputs = { data, template, originalData, sideBySide };
+    const inputs = { data, template, originalData, sideBySide, attempt };
 
     const timer = setTimeout(async () => {
       try {
@@ -132,7 +136,7 @@ function useServerPdfUrl(
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [enabled, data, template, originalData, sideBySide]);
+  }, [enabled, data, template, originalData, sideBySide, attempt]);
 
   useEffect(() => {
     return () => {
@@ -142,12 +146,12 @@ function useServerPdfUrl(
 
   const active = enabled && !!data;
   const pending =
-    !settled ||
+    !settled || settled.attempt !== attempt ||
     settled.data !== data ||
     settled.template !== template ||
     settled.originalData !== originalData ||
     settled.sideBySide !== sideBySide;
-  return { url: active ? url : null, loading: active && pending };
+  return { url: active ? url : null, loading: active && pending, retry: () => setAttempt(n => n + 1) };
 }
 
 export default function CVPreview({
@@ -165,6 +169,7 @@ export default function CVPreview({
   onReplaceAssistant,
   onOpenATS,
   atsButtonShine = false,
+  onTranslate,
   onImportSample,
   statusSlot,
   revisions,
@@ -176,9 +181,10 @@ export default function CVPreview({
   const [commandHost, setCommandHost] = useState<HTMLDivElement | null>(null);
   const [sideBySide, setSideBySide] = useState(false);
   const [mode, setMode] = useState<"canvas" | "pdf">("canvas");
+  // First export ticks the "Getting started" card on Home.
+  const exported = useCallback((file: File) => { markExported(); onExport?.(file); }, [onExport]);
   const [pendingPdf, setPendingPdf] = useState<{ blob: Blob; filename: string; pages: number; onExport?: (file: File) => void } | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
-  const [isOverflowing, setIsOverflowing] = useState(false);
   const [exportError, setExportError] = useState<ExportFailure | null>(null);
   const [isDownloadingDocx, setIsDownloadingDocx] = useState(false);
   // Word / TXT preview (same projection as the files), opened from Export.
@@ -208,10 +214,10 @@ export default function CVPreview({
   // adaptation IA, un changement de modèle) : voir le canvas caché plus bas.
   const needsLayout = Object.keys(data.layout?.absolutePositions ?? {}).length === 0;
 
-  const { url: originalUrl, loading: originalLoading } = useServerPdfUrl(
+  const { url: originalUrl, loading: originalLoading, retry: originalRetry } = useServerPdfUrl(
     originalData ?? null, template, needsOriginalPdf
   );
-  const { url: adaptedUrl, loading: adaptedLoading } = useServerPdfUrl(
+  const { url: adaptedUrl, loading: adaptedLoading, retry: adaptedRetry } = useServerPdfUrl(
     data, template, isPdf, originalData, sideBySide
   );
 
@@ -221,14 +227,14 @@ export default function CVPreview({
     try {
       const { blob, pages } = await renderCvPdf(data, template);
       const filename = `${safeFileName(["CV", data.personalInfo.name, data.personalInfo.role])}.pdf`;
-      if (pages > 1) setPendingPdf({ blob, filename, pages, onExport });
-      else downloadFile(blob, filename, onExport);
+      if (pages > 1) setPendingPdf({ blob, filename, pages, onExport: exported });
+      else downloadFile(blob, filename, exported);
     } catch (err) {
       setExportError(exportFailure("pdf", err));
     } finally {
       setIsDownloading(false);
     }
-  }, [data, template, onExport]);
+  }, [data, template, exported]);
 
   // DOCX (une colonne, ordre de lecture) généré côté serveur par /api/render-docx.
   const handleDownloadDocx = useCallback(async () => {
@@ -243,24 +249,24 @@ export default function CVPreview({
       if (!res.ok) throw await readApiError(res);
       const blob = await res.blob();
       if (blob.size === 0) throw new ApiError("render_failed");
-      downloadFile(blob, `${safeFileName(["CV", data.personalInfo.name, data.personalInfo.role])}.docx`, onExport);
+      downloadFile(blob, `${safeFileName(["CV", data.personalInfo.name, data.personalInfo.role])}.docx`, exported);
     } catch (err) {
       setExportError(exportFailure("docx", err));
     } finally {
       setIsDownloadingDocx(false);
     }
-  }, [data, template, onExport]);
+  }, [data, template, exported]);
 
   const handleDownloadText = useCallback(() => {
     setExportError(null);
     try {
       // BOM UTF-8 : les accents s'affichent correctement dans le Bloc-notes Windows.
       const blob = new Blob(["﻿", cvToPlainText(data)], { type: "text/plain;charset=utf-8" });
-      downloadFile(blob, `${safeFileName(["CV", data.personalInfo.name, data.personalInfo.role])}.txt`, onExport);
+      downloadFile(blob, `${safeFileName(["CV", data.personalInfo.name, data.personalInfo.role])}.txt`, exported);
     } catch (err) {
       setExportError(exportFailure("txt", err));
     }
-  }, [data, onExport]);
+  }, [data, exported]);
 
   return (
     <div className="@container flex min-h-0 min-w-0 flex-col flex-1 h-full w-full">
@@ -278,7 +284,7 @@ export default function CVPreview({
         onOpenChange={setPdfCheckOpen}
         data={data}
         template={template}
-        onDownload={(blob) => downloadFile(blob, `${safeFileName(["CV", data.personalInfo.name, data.personalInfo.role])}.pdf`, onExport)}
+        onDownload={(blob) => downloadFile(blob, `${safeFileName(["CV", data.personalInfo.name, data.personalInfo.role])}.pdf`, exported)}
       />
       <AlertDialog open={!!pendingPdf} onOpenChange={open => { if (!open) setPendingPdf(null); }}>
         <AlertDialogContent>
@@ -348,7 +354,7 @@ export default function CVPreview({
                       <div className="flex w-full min-w-0 flex-col items-center gap-1">
                         <TemplateThumbnail templateId={opt.id} className="!h-auto !w-full max-w-24 rounded-sm shadow-sm" />
                         <span className="w-full truncate text-center">{opt.label}</span>
-                        <span className="text-center text-[10px] leading-tight text-muted-foreground">{t(`use_${opt.id}`)}</span>
+                        <span className="text-center text-xs leading-tight text-muted-foreground">{t(`use_${opt.id}`)}</span>
                       </div>
                     </SelectItem>
                   ))}
@@ -416,14 +422,15 @@ export default function CVPreview({
 
             {onOpenATS && (
               <Button
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 onClick={onOpenATS}
                 className={cn(CONTROL, "relative px-2.5")}
                 title={atsButtonShine ? `${t("ats_button_tooltip")} · ${t("ats_not_checked")}` : t("ats_button_tooltip")}
               >
                 <ShieldCheck size={14} />
-                <span className="@max-5xl:sr-only">{t("ats_button")}</span>
+                {/* One of the three first-CV actions (edit, compare, export): labelled down to narrow windows. */}
+                <span className="@max-3xl:sr-only">{t("ats_button")}</span>
                 {/* Not audited yet for this version: a quiet mark, no animation. */}
                 {atsButtonShine && <span className="size-1.5 rounded-full bg-primary" aria-hidden />}
               </Button>
@@ -433,6 +440,12 @@ export default function CVPreview({
           <div data-canvas-commands ref={setCommandHost} className="empty:hidden" />
           {mounted && (
             <div className="ml-auto flex shrink-0 items-center gap-2">
+              {onTranslate && (
+                <Button variant="outline" size="sm" onClick={onTranslate} aria-label={ti("translate_import")}>
+                  <Languages size={14} />
+                  <span className="@max-3xl:sr-only">{ti("translate_import")}</span>
+                </Button>
+              )}
               {/* Sample CV: a quiet link that opens the import */}
               {onImportSample && (
                 <button
@@ -440,18 +453,12 @@ export default function CVPreview({
                   data-tour="import-cv"
                   onClick={onImportSample}
                   title={ti("sample_banner_text")}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
                   <Info size={13} className="shrink-0" />
                   <span className="@max-[1400px]:hidden">{ti("sample_chip_label")} ·</span>
                   <span className="font-semibold text-primary @max-3xl:sr-only">{ti("sample_chip_cta")}</span>
                 </button>
-              )}
-              {isOverflowing && (
-                <span className="flex items-center gap-1.5 text-xs font-medium text-warning" title={t("overflow_warning")}>
-                  <AlertTriangle size={13} />
-                  <span className="@max-5xl:sr-only">{t("overflow_warning")}</span>
-                </span>
               )}
               {exportError && (
                 <ExportErrorNotice
@@ -494,7 +501,7 @@ export default function CVPreview({
                     <div className="pt-2 text-xs font-medium text-muted-foreground text-center">
                       {t("cv_original")}
                     </div>
-                    <PdfIframe url={originalUrl} loading={originalLoading} />
+                    <PdfIframe url={originalUrl} loading={originalLoading} retry={originalRetry} />
                   </div>
 
                   <div className="flex-1 flex flex-col gap-2 min-h-0 min-w-0">
@@ -510,7 +517,6 @@ export default function CVPreview({
                         documentKey={documentKey}
                         template={template}
                         originalData={originalData}
-                        onOverflowChange={setIsOverflowing}
                       />
                     </div>
                   </div>
@@ -525,7 +531,6 @@ export default function CVPreview({
                     documentKey={documentKey}
                     template={template}
                     originalData={originalData}
-                    onOverflowChange={setIsOverflowing}
                   />
                 </div>
               )}
@@ -546,7 +551,6 @@ export default function CVPreview({
                 onChange={handleCanvasChange}
                 documentKey={documentKey}
                 template={template}
-                onOverflowChange={setIsOverflowing}
               />
             </div>
           )}
@@ -558,7 +562,7 @@ export default function CVPreview({
                   <div className="pt-2 text-xs font-medium text-muted-foreground text-center">
                     {t("cv_original")}
                   </div>
-                  <PdfIframe url={originalUrl} loading={originalLoading} />
+                  <PdfIframe url={originalUrl} loading={originalLoading} retry={originalRetry} />
                 </div>
               )}
 
@@ -568,7 +572,7 @@ export default function CVPreview({
                     {t("cv_adapted_highlighted")}
                   </div>
                 )}
-                <PdfIframe url={adaptedUrl} loading={adaptedLoading} />
+                <PdfIframe url={adaptedUrl} loading={adaptedLoading} retry={adaptedRetry} />
               </div>
             </div>
           )}
@@ -615,12 +619,20 @@ function MarqueeText({ text }: { text: string }) {
   );
 }
 
-function PdfIframe({ url, loading }: { url: string | null; loading: boolean }) {
+function PdfIframe({ url, loading, retry }: ReturnType<typeof useServerPdfUrl>) {
+  const [loaded, setLoaded] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const error = !loading && (!url || failed === url);
   const tu = useTranslations("UI");
   const t = useTranslations("CVPreview");
   return (
     <div className="flex-1 overflow-hidden bg-workspace min-h-0 relative">
-      {(loading || !url) && (
+      {error ? (
+        <div role="alert" className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-workspace text-sm">
+          <p>{t("preview_failed")}</p>
+          <Button variant="outline" onClick={retry}>{t("preview_retry")}</Button>
+        </div>
+      ) : (loading || loaded !== url) && (
         <div role="status" className="absolute inset-0 flex items-center justify-center gap-2 z-10 bg-workspace">
           <Spinner size={14} className="text-primary" />
           <span className="text-xs text-muted-foreground">{t("generating_pdf")}</span>
@@ -628,6 +640,9 @@ function PdfIframe({ url, loading }: { url: string | null; loading: boolean }) {
       )}
       {url && (
         <iframe
+          key={url}
+          onLoad={() => setLoaded(url)}
+          onError={() => setFailed(url)}
           src={url}
           className="w-full h-full border-none"
           title={tu("pdf_preview")}

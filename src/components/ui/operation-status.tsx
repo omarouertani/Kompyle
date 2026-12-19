@@ -87,7 +87,7 @@ export function OperationStatus({
               {state.label}
             </span>
             {state.detail && (
-              <span className="truncate text-[11px] text-muted-foreground" title={state.detail}>
+              <span className="truncate text-xs text-muted-foreground" title={state.detail}>
                 {state.detail}
               </span>
             )}

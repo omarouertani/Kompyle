@@ -43,7 +43,7 @@ export function SelectionFields({ id, data, onChange }: Props) {
       {([["title", fields("position")], ["org", fields("company")], ["date", home("period")]] as const).map(([key,label]) =>
         <div key={key}>
           <p className="mb-1 text-xs text-muted-foreground">{label}</p>
-          <div className="rounded-md border border-divider px-2 py-1.5 focus-within:border-focus">
+          <div className="rounded-md border border-divider px-2 py-1.5">
             <EditableText value={entry[key]} placeholder={label} onChange={value => {
               const experiences = data.experiences.map((item, i) => i === index ? { ...item, [key]: value } : item);
               onChange({ ...data, experiences });

@@ -17,8 +17,8 @@ export function ErrorDetails({ lines, className }: { lines: string[]; className?
   if (lines.length === 0) return null;
   const text = lines.join("\n");
   return (
-    <details className={cn("group text-[11px] text-muted-foreground", className)}>
-      <summary className="flex cursor-pointer list-none items-center gap-1 rounded outline-none select-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+    <details className={cn("group text-xs text-muted-foreground", className)}>
+      <summary className="flex cursor-pointer list-none items-center gap-1 rounded select-none [&::-webkit-details-marker]:hidden">
         <ChevronRight size={12} className="transition-transform group-open:rotate-90" aria-hidden />
         {t("details")}
       </summary>
@@ -26,7 +26,7 @@ export function ErrorDetails({ lines, className }: { lines: string[]; className?
         <pre className="min-w-0 flex-1 overflow-auto rounded-md bg-muted/50 px-2 py-1.5 font-mono whitespace-pre-wrap">{text}</pre>
         <button
           type="button"
-          className="flex shrink-0 items-center gap-1 rounded px-1.5 py-1 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring outline-none"
+          className="flex shrink-0 items-center gap-1 rounded px-1.5 py-1 hover:bg-muted"
           onClick={async () => {
             if (await copyText(text)) toast.success(t("details_copied"));
             else toast.error(t("clipboard_failed"));

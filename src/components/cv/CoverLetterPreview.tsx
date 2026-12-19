@@ -18,6 +18,7 @@ import { letterContent, letterToPlainText } from "@/lib/letter-content";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 
 import { downloadFile } from "@/lib/download-file";
+import { markExported } from "@/lib/getting-started";
 
 const emptySubscribe = () => () => {};
 
@@ -46,6 +47,8 @@ export default function CoverLetterPreview({
   const locale = useLocale();
   const tExport = useTranslations("ExportPreview");
   const pagesText = useTranslations("CVPreview");
+  // First export ticks the "Getting started" card on Home.
+  const exported = useCallback((file: File) => { markExported(); onExport?.(file); }, [onExport]);
   const [pending, setPending] = useState<{ blob: Blob; filename: string; pages: number; onExport?: (file: File) => void } | null>(null);
 
   const [mode, setMode] = useState<"editor" | "pdf">(onChange ? "editor" : "pdf");
@@ -85,14 +88,14 @@ export default function CoverLetterPreview({
       const document = await getDocumentProxy(new Uint8Array(await blob.arrayBuffer()));
       const pages = document.numPages;
       await document.loadingTask.destroy();
-      if (pages > 1 && onChange) setPending({ blob, filename, pages, onExport });
-      else downloadFile(blob, filename, onExport);
+      if (pages > 1 && onChange) setPending({ blob, filename, pages, onExport: exported });
+      else downloadFile(blob, filename, exported);
     } catch (err) {
       setExportError(exportFailure("pdf", err));
     } finally {
       setIsDownloading(false);
     }
-  }, [data, personalInfo, labels, theme, t, onChange, onExport]);
+  }, [data, personalInfo, labels, theme, t, onChange, exported]);
 
   const fileBase = useCallback(() => safeFileName([t("file_prefix"), personalInfo.role]), [t, personalInfo.role]);
 
@@ -111,19 +114,19 @@ export default function CoverLetterPreview({
         title: content.sender.name ? `${labels.documentTitle} - ${content.sender.name}` : labels.documentTitle,
         locale,
       });
-      downloadFile(blob, `${fileBase()}.docx`, onExport);
+      downloadFile(blob, `${fileBase()}.docx`, exported);
     } catch (err) {
       setExportError(exportFailure("docx", err));
     } finally {
       setIsDownloadingDocx(false);
     }
-  }, [data, personalInfo, labels, theme, locale, fileBase, onExport]);
+  }, [data, personalInfo, labels, theme, locale, fileBase, exported]);
 
   const handleDownloadText = useCallback(() => {
     // BOM UTF-8 : les accents s'affichent correctement dans le Bloc-notes Windows.
     const text = letterToPlainText(letterContent(data, personalInfo, labels));
-    downloadFile(new Blob(["\uFEFF", text], { type: "text/plain;charset=utf-8" }), `${fileBase()}.txt`, onExport);
-  }, [data, personalInfo, labels, fileBase, onExport]);
+    downloadFile(new Blob(["\uFEFF", text], { type: "text/plain;charset=utf-8" }), `${fileBase()}.txt`, exported);
+  }, [data, personalInfo, labels, fileBase, exported]);
 
   return (
     <div className="flex min-h-0 flex-col flex-1 h-full w-full">

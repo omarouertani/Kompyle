@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { Download, History, Lock, Upload } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,20 @@ import { counts, MAX_BACKUP_BYTES, restorePreferences, type Preview } from "@/li
 
 type Candidate = { archive: Blob | null; preview: Preview; name: string };
 type Task = "exporting" | "checking" | "restoring";
+
+/** Date of the last backup downloaded from this device. Not part of backups (see PREFERENCE keys). */
+const LAST_BACKUP_KEY = "kompyle_last_backup";
+const STALE_BACKUP_DAYS = 30;
+const LAST_BACKUP_EVENT = "kompyle:last-backup";
+const subscribeLastBackup = (notify: () => void) => {
+  window.addEventListener("storage", notify);
+  window.addEventListener(LAST_BACKUP_EVENT, notify);
+  return () => {
+    window.removeEventListener("storage", notify);
+    window.removeEventListener(LAST_BACKUP_EVENT, notify);
+  };
+};
+const readLastBackup = () => { try { return localStorage.getItem(LAST_BACKUP_KEY); } catch { return null; } };
 
 export function BackupSection({ save, blocked }: { save: () => Promise<boolean>; blocked: boolean }) {
   const t = useTranslations("Backup");
@@ -32,6 +46,12 @@ export function BackupSection({ save, blocked }: { save: () => Promise<boolean>;
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const date = (iso: string) => new Date(iso).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
+  const format = useFormatter();
+  // undefined on the server: the line appears once the browser value is known.
+  const lastBackup = useSyncExternalStore(subscribeLastBackup, readLastBackup, () => undefined);
+  const [staleBefore] = useState(() => Date.now() - STALE_BACKUP_DAYS * 86_400_000);
+  const lastBackupDate = lastBackup ? new Date(lastBackup) : null;
+  const staleBackup = !lastBackupDate || lastBackupDate.getTime() < staleBefore;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -72,6 +92,8 @@ export function BackupSection({ save, blocked }: { save: () => Promise<boolean>;
     const blob = protect ? await encryptBackup(bytes, password) : new Blob([bytes], { type: "application/octet-stream" });
     const stamp = new Date().toISOString().slice(0, 19).replaceAll(":", "-");
     downloadFile(blob, "Kompyle-" + stamp + ".kompyle");
+    try { localStorage.setItem(LAST_BACKUP_KEY, new Date().toISOString()); } catch { /* Not remembered on this device. */ }
+    window.dispatchEvent(new Event(LAST_BACKUP_EVENT));
     setPassword("");
     setRepeat("");
     setNotice(t("requested"));
@@ -110,6 +132,11 @@ export function BackupSection({ save, blocked }: { save: () => Promise<boolean>;
     <div className="space-y-4">
       <fieldset disabled={disabled} className="space-y-3 rounded-xl border border-divider bg-panel p-4">
         <h4 className="flex items-center gap-2 text-sm font-semibold"><Download size={16} />{t("export")}</h4>
+        {lastBackup !== undefined && <p role="status" className={staleBackup ? "text-xs font-medium text-warning" : "text-xs text-muted-foreground"}>
+          {lastBackupDate
+            ? <span title={date(lastBackupDate.toISOString())}>{t("last_backup", { when: format.relativeTime(lastBackupDate) })}</span>
+            : t("never_backed_up")}
+        </p>}
         <p className="text-xs leading-relaxed text-muted-foreground">{t("includes")}</p>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={protect} className="accent-primary" onChange={(event) => {

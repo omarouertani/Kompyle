@@ -143,7 +143,7 @@ export function LayersPanel({
           <X size={12} />
         </button>
       </div>
-      <p className="px-2.5 pt-1.5 text-[10px] leading-snug text-muted-foreground">{t("sections_hint")}</p>
+      <p className="px-2.5 pt-1.5 text-xs leading-snug text-muted-foreground">{t("sections_hint")}</p>
       <div className="overflow-y-auto p-1 scrollbar-thin">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onSectionDragEnd}>
           <SortableContext items={sectionRows} strategy={verticalListSortingStrategy}>
@@ -161,8 +161,8 @@ export function LayersPanel({
 
         {free.length > 0 && (
           <>
-            <p className="mt-2 px-1.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t("free_elements")}</p>
-            <p className="px-1.5 pb-1 text-[10px] text-muted-foreground">{t("free_elements_hint")}</p>
+            <p className="mt-2 px-1.5 pb-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("free_elements")}</p>
+            <p className="px-1.5 pb-1 text-xs text-muted-foreground">{t("free_elements_hint")}</p>
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onFreeDragEnd}>
               <SortableContext items={free.map((f) => f.id)} strategy={verticalListSortingStrategy}>
                 <ul className="flex flex-col gap-px">
@@ -181,7 +181,7 @@ export function LayersPanel({
 function ColumnHeader({ id, label }: { id: string; label: string }) {
   const { setNodeRef } = useSortable({ id, disabled: true });
   return (
-    <li ref={setNodeRef} className="mt-1 first:mt-0 px-1.5 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+    <li ref={setNodeRef} className="mt-1 first:mt-0 px-1.5 pt-1 pb-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
       {label}
     </li>
   );

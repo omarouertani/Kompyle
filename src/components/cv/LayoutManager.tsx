@@ -19,7 +19,7 @@ import { cvDocText, cvLanguage } from "@/lib/cv-i18n";
 import {
   LANGUAGE_LEVELS,
   formatLanguage,
-  insertSectionInOrder,
+  revealSection,
   isPromptedSection,
   isSectionEmpty,
   languageSuggestions,
@@ -70,16 +70,7 @@ export default function LayoutManager({
   // colonnes). Réafficher l'une d'elles la remet dans la SIDEBAR plutôt qu'en
   // colonne principale — avant, tout revenait toujours en colonne principale,
   // même une section qui était en barre latérale.
-  const SIDEBAR_SECTIONS = new Set(["contact", "skills", "languages", "education", "certifications", "interests"]);
-  const hasSidebar = pages.some((p) => p.sidebar.length > 0);
-
-  // Réaffichage à la place naturelle de la section (ordre standard d'un CV) ;
-  // le canvas ré-empile ensuite les blocs à partir de leurs hauteurs mesurées.
-  const showWith = (id: string, next: CVData) => {
-    const toSidebar = hasSidebar && SIDEBAR_SECTIONS.has(id);
-    const nextPages = dedupePages(insertSectionInOrder(pages, id, toSidebar));
-    onChange({ ...next, layout: { ...layout, pages: nextPages } });
-  };
+  const showWith = (id: string, next: CVData) => onChange(revealSection(next, id));
 
   const show = (id: string) => {
     if (!isSectionEmpty(data, id)) return showWith(id, data);
@@ -96,7 +87,7 @@ export default function LayoutManager({
 
   return (
     <div className="flex flex-col gap-1">
-      <p className="mb-1.5 text-[11px] leading-snug text-muted-foreground">{tu("sections_hint")}</p>
+      <p className="mb-1.5 text-xs leading-snug text-muted-foreground">{tu("sections_hint")}</p>
       {sortedIds.map((id) => {
         const isVisible = visible.has(id);
         const isCustom = id.startsWith("custom_");
@@ -111,7 +102,7 @@ export default function LayoutManager({
             <input
               value={stripHtml(getSectionLabel(id, data))}
               onChange={(e) => onChange(renameSection(data, id, e.target.value))}
-              className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-0.5 text-xs font-medium transition-colors hover:border-border/70 focus:border-ring/40 focus:bg-input-bg focus:outline-none"
+              className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-0.5 text-xs font-medium transition-colors hover:border-border/70 focus:bg-elevated"
               title={tu("rename_section")}
               spellCheck={false}
             />
@@ -191,10 +182,10 @@ function FirstEntryForm({
     e.preventDefault();
     if (value) onSubmit(isLanguage ? formatLanguage(lang, value, level) : value);
   };
-  const field = "h-7 min-w-0 rounded-md border border-border/70 bg-input-bg px-2 text-xs focus:border-ring/40 focus:outline-none";
+  const field = "h-7 min-w-0 rounded-md border border-border/70 bg-elevated px-2 text-xs";
   return (
     <form onSubmit={submit} className="basis-full flex flex-col gap-1.5 border-t border-border/50 mt-1 pt-2 pb-1">
-      <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{tu("entry_title")}</span>
+      <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tu("entry_title")}</span>
       {isLanguage ? (
         <div className="flex gap-1.5">
           <input
