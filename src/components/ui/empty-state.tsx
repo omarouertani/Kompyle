@@ -10,7 +10,7 @@ interface EmptyStateProps {
 export function EmptyState({ title, description, children, className }: EmptyStateProps) {
   return (
     <div className={cn("flex flex-col items-center justify-center gap-2 px-5 py-8 text-center", className)}>
-      <h2 className="text-base font-semibold text-foreground">{title}</h2>
+      <h2 className="text-[15px] font-semibold text-foreground">{title}</h2>
       <p className="max-w-md text-sm leading-relaxed text-muted-foreground">{description}</p>
       {children && <div className="mt-2 flex flex-wrap justify-center gap-2">{children}</div>}
     </div>

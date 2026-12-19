@@ -3,13 +3,13 @@ import { cn } from "@/lib/utils";
 /** Shared building blocks of the ATS report (one visual language for every panel). */
 
 export function Panel({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <section className={cn("rounded-lg border border-divider bg-panel p-5 sm:p-6", className)}>{children}</section>;
+  return <section className={cn("rounded-xl bg-panel p-4 sm:p-6", className)}>{children}</section>;
 }
 
 export function PanelHeader({ title, meta }: { title: string; meta?: string }) {
   return (
     <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-      <h3 className="text-base font-semibold text-foreground">{title}</h3>
+      <h3 className="text-[15px] font-semibold text-foreground">{title}</h3>
       {meta && <span className="text-xs text-muted-foreground">{meta}</span>}
     </div>
   );

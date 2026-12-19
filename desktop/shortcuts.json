@@ -6,6 +6,7 @@
     "export": "Primary+Shift+E",
     "settings": "Primary+,",
     "togglePanel": "Primary+Shift+L",
+    "focusMode": "Shift+F11",
     "cyclePanes": "F6",
     "tour": "F1"
   },

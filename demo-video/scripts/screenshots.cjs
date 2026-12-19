@@ -10,7 +10,7 @@ const { BASE_URL, newAppContext, polish } = require('./lib/app.cjs');
 const DEST = path.join(__dirname, '..', '..', 'docs', 'screenshots');
 const OFFER = fs.readFileSync(path.join(__dirname, '..', 'data', 'job-offer.txt'), 'utf8');
 const VIEWPORT = { width: 1440, height: 900 };
-const nav = (page, name) => page.locator('#workspace-nav').getByRole('button', { name, exact: true }).click();
+const nav = (page, name) => page.locator('#workspace-nav').getByRole('button', { name, exact: true }).last().click();
 
 async function workspace(browser, url, { tour = false, scheme = 'light' } = {}) {
   const ctx = await newAppContext(browser, { ...VIEWPORT, scheme });
@@ -21,8 +21,13 @@ async function workspace(browser, url, { tour = false, scheme = 'light' } = {}) 
   page.setDefaultTimeout(8000);
   if (!tour) {
     await page.locator('[data-tour=profiles] button').waitFor({ timeout: 30_000 });
-    await nav(page, 'CV');
-    await page.locator('[data-tour=cv-page]').first().waitFor({ timeout: 30_000 });
+    const cvPage = page.locator('[data-tour=cv-page]').first();
+    // A click before hydration is ignored: retry until the editor shows.
+    for (let attempt = 0; attempt < 6 && !(await cvPage.isVisible()); attempt++) {
+      await nav(page, 'CV');
+      await cvPage.waitFor({ timeout: 5_000 }).catch(() => {});
+    }
+    await cvPage.waitFor({ timeout: 30_000 });
   }
   await page.evaluate(() => document.fonts.ready);
   return { ctx, page };
@@ -42,7 +47,7 @@ async function runAudit(page) {
   await nav(page, 'ATS check');
   await page.locator('#ats-posting').fill(OFFER);
   const audit = page.waitForResponse((response) =>
-    response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/ats-check');
+    response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/ats-check', { timeout: 120_000 });
   await page.getByRole('button', { name: 'Run audit', exact: true }).click();
   const response = await audit;
   assert.equal(response.status(), 200, await response.text());
@@ -101,7 +106,7 @@ async function captureEditor(browser) {
     const inspector = page.locator('#canvas-theme-inspector');
     await page.getByRole('combobox', { name: 'Template' }).click();
     await page.getByRole('option', { name: /Prisme/ }).click();
-    await page.getByText('Jane Doe', { exact: true }).first().waitFor();
+    await page.locator('[data-tour=cv-page]').getByText('Jane Doe', { exact: true }).first().waitFor();
     await page.locator('[data-toggle-inspector]').click();
     await capture(page, 'editor.png');
     await inspector.getByRole('button', { name: /^Accent ·/ }).click();

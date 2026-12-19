@@ -12,6 +12,9 @@ import { useWorkspaceDocuments } from "@/hooks/use-workspace-documents";
 import type { ApplicationFilter } from "@/lib/workspace";
 import { SidebarProvider, SidebarSlot } from "@/components/workspace/Sidebar";
 import Header, { type DocumentView } from "@/components/Header";
+import { useWorkspacePreference } from "@/lib/workspace-preferences";
+import { DocumentTabs } from "@/components/workspace/DocumentTabs";
+import { FocusMode } from "@/components/workspace/FocusMode";
 import { PaneDivider, usePaneSize } from "@/components/ui/pane-divider";
 import {
   CloudOff,
@@ -19,7 +22,7 @@ import {
   Mail,
   RotateCcw,
   ShieldCheck,
-  BotMessageSquare,
+  BotMessageSquare, ChevronLeft, ChevronRight, Maximize2,
   FileUp,
 } from "@/components/icons";
 import { ATSChecker } from "@/components/cv/ats/ATSChecker";
@@ -174,12 +177,26 @@ export default function AdaptPage() {
   const describeError = useErrorText();
   const locale = useLocale();
 
-  const [activeRightTab, setActiveRightTab] = useState<RightTab>("home");
+  const [applicationList, setApplicationList] = useState<{ filter: ApplicationFilter; view: ApplicationView; key: number }>({ filter: "all", view: "board", key: 0 });
+  const trackingView = applicationList.view;
+  const [preferredTracking, rememberTracking] = useWorkspacePreference("application_view", "board");
+  const defaultTracking = preferredTracking === "list" ? "list" : "board";
+  type Visit = { tab: RightTab; tracking?: ApplicationView };
+  const [history, setHistory] = useState<{ views: Visit[]; index: number }>({ views: [{ tab: "home" }], index: 0 });
+  const activeRightTab = history.views[history.index].tab;
+  const setActiveRightTab = (tab: RightTab, view = trackingView) => setHistory(old => {
+    const tracking = tab === "applications" ? view : undefined;
+    const current = old.views[old.index];
+    if (current.tab === tab && current.tracking === tracking) return old;
+    const views = [...old.views.slice(0, old.index + 1), { tab, tracking }].slice(-50);
+    return { views, index: views.length - 1 };
+  });
+  const railWidth = usePaneSize("kompyle_navigation_width", 232, 204, 320);
+  const [focusMode, setFocusMode] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [commandsOpen, setCommandsOpen] = useState(false);
   const [createOnOpen, setCreateOnOpen] = useState(false);
   const [tourActive, setTourActive] = useState(false);
-  const [applicationList, setApplicationList] = useState<{ filter: ApplicationFilter; view?: ApplicationView; key: number }>({ filter: "all", key: 0 });
   const onHome = activeRightTab === "home";
   const documentView = !onHome && activeRightTab !== "applications";
   const applications = useApplications(!documentView || commandsOpen);
@@ -227,11 +244,12 @@ export default function AdaptPage() {
   const router = useRouter();
   const pathname = usePathname();
 
-  // Le fil appartient à UN profil : on le vide quand on change de profil (pas de
-  // version : une adaptation crée une version et la conversation continue).
-  // Remis à zéro pendant le rendu quand la clé change, plutôt que dans un effet.
+  // Scope assistant replies to the document, including versions of a profile.
   const [chatKey, setChatKey] = useState(profile.documentKey);
-  if (!sameDocument(chatKey, profile.documentKey)) setChatKey(profile.documentKey);
+  if (!sameDocument(chatKey, profile.documentKey)) {
+    setChatKey(profile.documentKey);
+    setThread([]);
+  }
   const [threadOwner, setThreadOwner] = useState(profile.selectedProfile);
   if (threadOwner !== profile.selectedProfile) {
     setThreadOwner(profile.selectedProfile);
@@ -281,6 +299,7 @@ export default function AdaptPage() {
   }, [focusAssistantInput]);
   const toggleAssistant = () => setAssistantOpen(!assistantOpen);
   const handleAssistantCommand = () => {
+    if (focusMode) { setFocusMode(false); setAssistantOpen(true); return; }
     if (importOpen || settingsOpen || libraryOpen || !documentView) {
       goToRightTab(documentView ? activeRightTab : "cv");
       setAssistantOpen(true);
@@ -290,13 +309,26 @@ export default function AdaptPage() {
   };
 
   /** Shows a document view; closes Import/Settings if one covers the document. */
-  const goToRightTab = (tab: RightTab) => {
+  const goToRightTab = (tab: RightTab, index?: number, view = trackingView) => {
     setCommandsOpen(false);
-    setActiveRightTab(tab);
+    setFocusMode(false);
+    if (tab === "applications" && view !== trackingView) {
+      setApplicationList(previous => ({ ...previous, view }));
+      setSelectedApplicationId(null);
+    }
+    if (index === undefined) setActiveRightTab(tab, view);
+    else setHistory({ ...history, index });
     if ((tab === "applications" || tab === "ats") && assistantOpen) setAssistantOpen(false, false);
     if (importOpen) closeImport();
     if (settingsOpen) closeSettings();
     if (libraryOpen) closeLibrary();
+  };
+
+  // Calendar, statistics and filtered links are temporary destinations.
+  // Only an explicit choice of list or board changes the sidebar default.
+  const setTrackingView = (view?: ApplicationView) => {
+    if (view === "list" || view === "board") rememberTracking(view);
+    goToRightTab("applications", undefined, view ?? defaultTracking);
   };
 
   const profileList = profile.profiles.filter((row) => !row.archived || row.slug === profile.selectedProfile);
@@ -540,6 +572,13 @@ export default function AdaptPage() {
   };
   // Keyboard shortcuts (list and keys: src/lib/shortcuts.ts, shown in Settings).
   const layerOpen = importOpen || settingsOpen || libraryOpen;
+  const canFocus = (activeRightTab === "cv" || activeRightTab === "letter") && !layerOpen && !tourActive && !expanded;
+  const focused = canFocus && focusMode;
+  const dockVisible = assistantOpen && !layerOpen && documentView && !focused;
+  const toggleFocus = () => {
+    setFocusMode(previous => !previous);
+    documentRef.current?.focus({ preventScroll: true });
+  };
   const toggleCommands = () => {
     if (commandsOpen) setCommandsOpen(false);
     else if (!layerOpen && !tourActive && !document.querySelector('[role="alertdialog"], [role="dialog"]')) setCommandsOpen(true);
@@ -558,9 +597,12 @@ export default function AdaptPage() {
     export: exportDocument,
     settings: () => openSettings(),
     togglePanel: handleAssistantCommand,
+    focusMode: canFocus && !commandsOpen && !shortcutsOpen ? () => {
+      if (!document.querySelector('[aria-modal="true"], [role="menu"]')) toggleFocus();
+    } : undefined,
     cyclePanes: () => {
       if (libraryOpen || importOpen || settingsOpen) return;
-      if (assistantOpen && documentView && !dockRef.current?.contains(document.activeElement)) {
+      if (dockVisible && !dockRef.current?.contains(document.activeElement)) {
         focusAssistantInput();
       } else {
         documentRef.current?.focus();
@@ -572,12 +614,8 @@ export default function AdaptPage() {
     viewCV: () => goToRightTab("cv"),
     viewLetter: () => goToRightTab("letter"),
     viewATS: () => goToRightTab("ats"),
-    viewApplications: () => goToRightTab("applications"),
-    applicationsView: (view) => {
-      setApplicationList((old) => ({ filter: "all", view, key: old.key + 1 }));
-      setSelectedApplicationId(null);
-      goToRightTab("applications");
-    },
+    viewApplications: () => setTrackingView(),
+    applicationsView: view => setTrackingView(view),
     // N: new application, only from the Applications view (as its "New" button).
     newApplication: activeRightTab === "applications" && !libraryOpen && !importOpen && !settingsOpen && !applicationDraft
       ? () => setApplicationDraft({ id: uuidv4(), fields: newApplication("", profile.currentProfileId), audit: null })
@@ -705,6 +743,7 @@ export default function AdaptPage() {
 
   /** Reveals the assistant (no focus move: the user may be typing elsewhere). */
   const revealAssistant = () => {
+    setFocusMode(false);
     if (importOpen) closeImport();
     if (settingsOpen) setSettingsOpen(false);
     if (libraryOpen) closeLibrary();
@@ -908,9 +947,10 @@ export default function AdaptPage() {
       goToRightTab("applications");
     },
     applications: (filter, id, view) => {
-      setApplicationList((old) => ({ filter, view, key: old.key + 1 }));
+      const target = view ?? (filter === "all" ? defaultTracking : "list");
+      goToRightTab("applications", undefined, target);
+      setApplicationList(old => ({ filter, view: target, key: old.key + 1 }));
       setSelectedApplicationId(id ?? null);
-      goToRightTab("applications");
     },
     open: ({ row, kind }) => void openWorkspaceDocument(row.id, kind),
     commands: toggleCommands,
@@ -933,13 +973,13 @@ export default function AdaptPage() {
   };
   /** No document could be opened (library unreadable at startup). */
   const libraryBlocked = !profile.documentReady && !!profile.libraryError && !profile.initialLoading;
-  const dockVisible = assistantOpen && !layerOpen && documentView;
   const sidebarOwner = settingsOpen ? "settings" : libraryOpen ? "library" : importOpen ? "import" : activeRightTab;
 
   return (
     // A file dropped anywhere on the window opens the import (desktop-first).
     <SidebarProvider owner={sidebarOwner}>
-    <div data-desktop-workspace className="relative flex h-dvh flex-col overflow-hidden bg-chrome font-sans text-foreground" {...fileDropHandlers}>
+    <FocusMode.Provider value={{ active: focused, leave: () => setFocusMode(false), assist: handleAssistantCommand }}>
+    <div data-desktop-workspace data-focus-mode={focused || undefined} style={{ "--rail-width": railWidth.size + "px" } as React.CSSProperties} className="relative flex h-dvh flex-col overflow-hidden bg-chrome font-sans text-foreground" {...fileDropHandlers}>
       {!layerOpen && !(expanded && dockVisible) && (
         <a href="#workspace-main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[110] focus:rounded-md focus:bg-panel focus:p-3">
           {tw("skip_content")}
@@ -947,6 +987,40 @@ export default function AdaptPage() {
       )}
       <Header
         onCommands={toggleCommands}
+        historyControls={<div className="hidden gap-0.5 lg:flex">
+          {([-1, 1] as const).map(step => {
+            const index = history.index + step;
+            const Icon = step < 0 ? ChevronLeft : ChevronRight;
+            const label = tw(step < 0 ? "previous_view" : "next_view");
+            return <Button key={step} variant="ghost" size="icon-xs" disabled={!history.views[index] || tourActive || !!applicationDraft}
+              aria-label={label} title={label} onClick={() => goToRightTab(history.views[index].tab, index, history.views[index].tracking)}><Icon size={15} /></Button>;
+          })}
+        </div>}
+        trackingView={trackingView}
+        recentDocuments={documents}
+        openRecent={workspaceActions.open}
+        openTracking={setTrackingView}
+        assistant={<>
+          {canFocus && <Button size="icon-xs" variant="ghost" aria-pressed={focused} aria-keyshortcuts={shortcutAria("focusMode", platform)}
+            title={tw(focused ? "leave_focus_mode" : "focus_mode") + " (" + shortcutKeys("focusMode", platform).join("+") + ")"} aria-label={tw("focus_mode")}
+            onClick={toggleFocus}><Maximize2 size={15} /></Button>}
+          <button
+            ref={assistantButtonRef}
+            type="button"
+            disabled={layerOpen || tourActive || commandsOpen || !!applicationDraft}
+            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-[13px] font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground aria-expanded:bg-selected aria-expanded:text-primary disabled:opacity-50"
+            onClick={handleAssistantCommand}
+            aria-label={tw("assistant")}
+            aria-expanded={dockVisible}
+            aria-controls="assistant-dock"
+            aria-keyshortcuts={shortcutAria("togglePanel", platform)}
+            data-tour="assistant-toggle"
+            title={`${tw(dockVisible ? "assistant_hide" : "assistant_show")} (${shortcutKeys("togglePanel", platform).join("+")})`}
+          >
+            <BotMessageSquare size={16} strokeWidth={1.8} />
+            <span className="hidden xl:inline">{tw("assistant")}</span>
+          </button>
+        </>}
         alerts={<ApplicationAlerts items={applications.items} disabled={layerOpen || tourActive || commandsOpen || !!applicationDraft}
           onOpen={id => workspaceActions.applications("all", id)} />}
         commandsDisabled={layerOpen || tourActive}
@@ -971,7 +1045,6 @@ export default function AdaptPage() {
             ? `${profile.saveOtherFailed ? `${tErrors("save_other_failed")} ` : ""}${describeError(profile.saveError).message}`
             : null
         }
-        onSwitchLanguage={(next) => void switchLanguageSafely(next)}
         view={activeRightTab}
         onViewChange={goToRightTab}
         viewCovered={layerOpen}
@@ -980,7 +1053,7 @@ export default function AdaptPage() {
 
       {/* Desktop update notice: its own row under the title bar, never over the document */}
       {commandsOpen && (
-        <CommandPalette actions={workspaceActions} documents={documents} store={applications}
+        <CommandPalette onTracking={setTrackingView} focused={focused} onToggleFocus={canFocus ? toggleFocus : undefined} actions={workspaceActions} documents={documents} store={applications}
           onClose={() => setCommandsOpen(false)} onSettings={openSettings} onTranslate={openTranslation}
           documentReady={profile.documentReady && !profile.initialLoading && !libraryBlocked}
           onAddEntry={section => {
@@ -996,6 +1069,7 @@ export default function AdaptPage() {
       <OnboardingTour ready={!profile.initialLoading} prepare={prepareTour} />
 
       <SidebarSlot />
+      <PaneDivider pane={railWidth} label={tw("resize_navigation")} controls="workspace-nav" className="navigation-divider" />
       <div className="workspace-body @container/workspace relative isolate min-h-0 min-w-0 flex-1">
         <div className="editor-split flex h-full min-h-0 min-w-0"
           style={{ "--assistant-width": `${assistantWidth.size}px` } as React.CSSProperties}>
@@ -1008,6 +1082,19 @@ export default function AdaptPage() {
           </div>
           {documentView && libraryBlocked && profile.libraryError && <LibraryLoadError error={profile.libraryError} onRetry={profile.retryLibrary} />}
           {!libraryBlocked && activeRightTab === "cv" && profile.initialLoading && <LoadingSpinner type="cv" />}
+          <div className={canFocus && !focused && !libraryBlocked && !profile.initialLoading ? "contents" : "hidden"}>
+            <DocumentTabs documents={documents} id={profile.currentProfileId}
+              kind={activeRightTab === "cv" || activeRightTab === "letter" ? activeRightTab : null}
+              busy={isLoading} dirty={profile.hasUnsavedChanges} save={async () => {
+                if (await profile.saveNow()) return true;
+                toast.error(tw("tab_save_failed"), {
+                  id: "tab-save-failed",
+                  action: { label: tw("retry_tab_save"), onClick: () => { void profile.saveNow(); } },
+                });
+                return false;
+              }} open={doc => openWorkspaceDocument(doc.row.id, doc.kind)}
+              home={() => goToRightTab("home")} />
+          </div>
           <div id="workspace-panel-cv" inert={activeRightTab !== "cv"} role="region" aria-labelledby="workspace-tab-cv"
             className={!libraryBlocked && activeRightTab === "cv" && !profile.initialLoading ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
           {!libraryBlocked && activeRightTab === "cv" && !profile.initialLoading && (
@@ -1080,7 +1167,7 @@ export default function AdaptPage() {
             />
           </div>
           <div id="workspace-panel-applications" inert={activeRightTab !== "applications"} role="region" aria-labelledby="workspace-tab-applications" className={activeRightTab === "applications" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-            <ApplicationsView onOpenATS={() => goToRightTab("ats")} key={applicationList.key} initialFilter={applicationList.filter} initialView={applicationList.view}
+            <ApplicationsView onOpenATS={() => goToRightTab("ats")} key={applicationList.key} initialFilter={applicationList.filter} view={trackingView} setView={setTrackingView}
               active={activeRightTab === "applications"}
               store={applications}
               selectedId={selectedApplicationId}
@@ -1121,22 +1208,6 @@ export default function AdaptPage() {
           <div className="flex min-h-0 w-full max-w-2xl flex-1 flex-col">{renderAIPanel()}</div>
         </aside>
         </div>
-
-        <button
-          ref={assistantButtonRef}
-          type="button"
-          hidden={dockVisible || layerOpen || tourActive || commandsOpen || !!applicationDraft}
-          className="assistant-bubble absolute right-4 bottom-4 z-20 size-12 rounded-full bg-primary text-primary-foreground shadow-md hover:bg-primary-hover active:bg-primary-active motion-safe:transition-transform motion-safe:active:scale-95"
-          onClick={handleAssistantCommand}
-          aria-label={tw("assistant")}
-          aria-expanded={dockVisible}
-          aria-controls="assistant-dock"
-          aria-keyshortcuts={shortcutAria("togglePanel", platform)}
-          data-tour="assistant-toggle"
-          title={`${tw("assistant_show")} (${shortcutKeys("togglePanel", platform).join("+")})`}
-        >
-          <BotMessageSquare size={24} strokeWidth={1.8} />
-        </button>
 
         {/* Import: a temporary workspace view (stays mounted under Settings so
             the draft survives a detour to add an API key). */}
@@ -1212,6 +1283,7 @@ export default function AdaptPage() {
         )}
       </div>
     </div>
+    </FocusMode.Provider>
     </SidebarProvider>
   );
 }

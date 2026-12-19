@@ -83,6 +83,15 @@ export function PaneDivider({ pane, label, controls, orientation = "vertical", e
       className={cn("pane-divider relative z-10 flex shrink-0 touch-none items-center justify-center",
         vertical ? "w-2 cursor-col-resize" : "h-2 cursor-row-resize", className)}
       onKeyDown={(event) => {
+        if (event.key === "Escape" && drag.current) {
+          event.preventDefault();
+          event.stopPropagation();
+          const { pointerId, size } = drag.current;
+          drag.current = null;
+          if (event.currentTarget.hasPointerCapture(pointerId)) event.currentTarget.releasePointerCapture(pointerId);
+          pane.onResize(size, true);
+          return;
+        }
         const increase = vertical ? "ArrowRight" : "ArrowDown";
         const decrease = vertical ? "ArrowLeft" : "ArrowUp";
         let next: number;
@@ -96,6 +105,7 @@ export function PaneDivider({ pane, label, controls, orientation = "vertical", e
       }}
       onPointerDown={(event) => {
         if (!event.isPrimary || event.button !== 0) return;
+        event.currentTarget.focus({ preventScroll: true });
         const size = elementSize();
         drag.current = { pointerId: event.pointerId, at: coordinate(event), size, next: size };
         event.currentTarget.setPointerCapture(event.pointerId);
@@ -105,6 +115,12 @@ export function PaneDivider({ pane, label, controls, orientation = "vertical", e
         if (!start || start.pointerId !== event.pointerId) return;
         start.next = limit(event.currentTarget, start.size + direction * (coordinate(event) - start.at));
         pane.onResize(start.next);
+      }}
+      onPointerCancel={event => {
+        if (drag.current?.pointerId !== event.pointerId) return;
+        const { size } = drag.current;
+        drag.current = null;
+        pane.onResize(size, true);
       }}
       onLostPointerCapture={(event) => {
         const start = drag.current;

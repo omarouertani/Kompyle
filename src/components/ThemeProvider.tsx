@@ -3,6 +3,7 @@
 import { MotionConfig } from "motion/react";
 import * as React from "react";
 import { ThemeProvider as NextThemesProvider, useTheme, type ThemeProviderProps } from "next-themes";
+import { useWorkspacePreference } from "@/lib/workspace-preferences";
 import { getDesktop } from "@/lib/desktop";
 
 // Suppress the React 19 warning for the script tag injected by next-themes
@@ -22,6 +23,13 @@ export function ThemeProvider({ children, ...props }: ThemeProviderProps) {
 
 function WindowAppearance() {
   const { theme } = useTheme();
+  const [density] = useWorkspacePreference("density", "comfortable");
+  const [black] = useWorkspacePreference("black", "graphite");
+  React.useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.density = density;
+    root.dataset.black = black;
+  }, [density, black]);
   React.useEffect(() => {
     const desktop = getDesktop();
     if (!desktop) return;

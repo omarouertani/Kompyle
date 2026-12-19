@@ -3,6 +3,8 @@
 import { SidebarPanel, useSidebarHost } from "@/components/workspace/Sidebar";
 
 import { Button } from "@/components/ui/button";
+import { FocusMode } from "@/components/workspace/FocusMode";
+import { cvLanguage } from "@/lib/cv-i18n";
 import { SelectionFields } from "./canvas/SelectionFields";
 import { createPortal } from "react-dom";
 import React, { useState, useRef, useEffect, useMemo, useCallback } from "react";
@@ -357,7 +359,9 @@ export default function CVInteractiveCanvas({ onReplaceAssistant, commandHost, d
     observer.observe(root);
     return () => observer.disconnect();
   }, []);
-  const inspectorOpen = !onReplaceAssistant && inspectorPreference;
+  const focus = React.useContext(FocusMode);
+  const workspace = useTranslations("Workspace");
+  const inspectorOpen = !focus.active && !onReplaceAssistant && inspectorPreference;
   const paneVisible = !!onReplaceAssistant || inspectorOpen;
   useEffect(() => {
     if (!paneVisible) return;
@@ -374,7 +378,7 @@ export default function CVInteractiveCanvas({ onReplaceAssistant, commandHost, d
   const [focusedBlock, setFocusedBlock] = useState<string>();
   const selected = selectedIds.length === 1 ? selectedIds[0] : selectedIds.length ? undefined : focusedBlock;
   const toggleInspector = (open: boolean) => {
-    if (open) onReplaceAssistant?.();
+    if (open) { focus.leave(); onReplaceAssistant?.(); }
     setInspectorOpen(open);
     requestAnimationFrame(() => document.querySelector<HTMLElement>(open ? "#canvas-theme-inspector h2" : "[data-toggle-inspector]")?.focus());
   };
@@ -638,8 +642,8 @@ export default function CVInteractiveCanvas({ onReplaceAssistant, commandHost, d
         onBlockAlign={setBlocksTextAlign}
         selectedAlign={selectedTextAlign}
         onInsert={insertFreeElement}
-        layersOpen={layersOpen}
-        onToggleLayers={() => setLayersOpen((o) => !o)}
+        layersOpen={!focus.active && layersOpen}
+        onToggleLayers={() => { focus.leave(); setLayersOpen(focus.active || !layersOpen); }}
         data={data}
         onDataChange={onChange}
         blockPage={homePageOf}
@@ -678,7 +682,7 @@ export default function CVInteractiveCanvas({ onReplaceAssistant, commandHost, d
       />
 
       <div className="relative flex min-h-0 flex-1">
-      {layersOpen && (
+      {layersOpen && !focus.active && (
         <SidebarPanel host={sidebar} width={266} title={home("structure")}>
         <LayersPanel docked={!!sidebar || wide}
           hasSidebar={hasSidebarColumn}
@@ -743,11 +747,19 @@ export default function CVInteractiveCanvas({ onReplaceAssistant, commandHost, d
         ))}
       </div>
 
-      {inspectorOpen && <ThemePanel key={selected === "photo" ? "photo" : "document"} photoSelected={selected === "photo"}
+      {inspectorOpen && <ThemePanel template={template} pageSize={pageDims.id} onPageLayout={patch => {
+        onChange({ ...data, layout: { ...layout, ...patch } });
+        realignPreservingAfterRender();
+      }} key={selected === "photo" ? "photo" : "document"} photoSelected={selected === "photo"}
         selection={selected ? blockLabel(selected) : selectedIds.length ? home("format") : undefined}
         onRealign={realign} theme={theme} onThemeChange={updateTheme} data={data} onDataChange={onChange}
         onClose={() => toggleInspector(false)}>
         <div ref={setFormatHost} className="empty:hidden" />
+        {selected && /summary|experience_\d+|project|skills|custom_/.test(selected) && <Button variant="outline" size="sm" onClick={() => {
+          window.dispatchEvent(new CustomEvent(CANVAS_SELECTION_EVENT, { detail: [selected] }));
+          window.dispatchEvent(new Event("kompyle:edit-selection"));
+          focus.assist();
+        }}>{workspace("assistant")}</Button>}
         {selected && <SelectionFields key={selected} id={selected} data={data} onChange={onChange} />}
         {selected && !isFreeElementId(selected) && selected !== "photo" &&
           <div className="flex flex-wrap gap-1">
@@ -773,7 +785,7 @@ export default function CVInteractiveCanvas({ onReplaceAssistant, commandHost, d
           onAddPage={paginate}
         />
       )}
-      <CanvasStatusBar page={activePageIndex} pageCount={layout.pages.length} zoom={zoom} onZoom={setZoom} onFit={fitToScreen}
+      <CanvasStatusBar language={cvLanguage(data)} pageSize={pageDims.id} page={activePageIndex} pageCount={layout.pages.length} zoom={zoom} onZoom={setZoom} onFit={fitToScreen}
         onPage={(index) => {
           setActivePageIndex(index);
           const scroll = scrollContainerRef.current;

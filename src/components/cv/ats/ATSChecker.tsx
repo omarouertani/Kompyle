@@ -326,16 +326,14 @@ export function ATSChecker({
             />
 
             {/* The final file: what a parser extracts from the exported PDF. */}
-            <div className="flex flex-col gap-2 border-t border-divider pt-3">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-xs font-medium text-foreground">{t("pdf_check_title")}</span>
-                <span className="text-xs leading-relaxed text-muted-foreground text-pretty">{t("pdf_check_body")}</span>
-              </div>
+            <details className="space-y-2 border-t border-divider pt-3">
+              <summary className="cursor-pointer text-[13px] font-medium">{t("pdf_check_title")}</summary>
+              <p className="text-xs leading-relaxed text-muted-foreground text-pretty">{t("pdf_check_body")}</p>
               <Button variant="outline" size="sm" className="h-8 w-fit gap-1.5 px-3 text-xs" onClick={() => setPdfCheckOpen(true)}>
                 <FileText size={14} />
                 {t("pdf_check_button")}
               </Button>
-            </div>
+            </details>
             <PdfAtsCheckDialog open={pdfCheckOpen} onOpenChange={setPdfCheckOpen} data={cvData} template={template} />
           </section>
           </SidebarPanel>
@@ -376,7 +374,8 @@ export function ATSChecker({
                       <span>{changedAfterAudit ? ta("stale_audit") : t("previous_hint")}</span>
                     </div>
                   )}
-                  {currentReport && (
+                  <ATSResultsView report={report} hybrid={hybrid} aiError={aiError} onRetry={canRun ? runAudit : undefined} onOpenKeys={onOpenKeys}
+                    actions={currentReport && (
                     <div className="flex flex-wrap items-center gap-2 border-b border-divider pb-3">
                       <Button size="sm" onClick={() => {
                         adaptation.current?.focus({ preventScroll: true });
@@ -390,7 +389,7 @@ export function ATSChecker({
                       {saveApplication}
                     </div>
                   )}
-                  <ATSResultsView report={report} hybrid={hybrid} aiError={aiError} onRetry={canRun ? runAudit : undefined} onOpenKeys={onOpenKeys} />
+                  />
                   {!isPrevious && !changedAfterAudit && (
                     <>
                       <Separator />

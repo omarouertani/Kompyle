@@ -78,19 +78,38 @@ contextBridge.exposeInMainWorld("kompyleDesktop", {
 
 let last = null;
 function sendTheme() {
-  const dark = document.documentElement.classList.contains("dark");
-  if (dark === last) return;
-  last = dark;
-  ipcRenderer.send("kompyle:theme", { dark });
+  const root = document.documentElement;
+  const dark = root.classList.contains("dark");
+  const oled = root.dataset.black === "oled";
+  const key = `${dark}:${oled}`;
+  if (key === last) return;
+  last = key;
+  ipcRenderer.send("kompyle:theme", { dark, oled });
+}
+
+// Modal dialogs render a backdrop over the whole window; the main process
+// dims the native caption buttons with it (see "kompyle:scrim").
+let lastScrim = false;
+function sendScrim() {
+  const open = !!document.querySelector('[data-slot="dialog-backdrop"]:not([data-ending-style])');
+  if (open === lastScrim) return;
+  lastScrim = open;
+  ipcRenderer.send("kompyle:scrim", open);
 }
 
 window.addEventListener("DOMContentLoaded", () => {
+  new MutationObserver(sendScrim).observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["data-ending-style"],
+  });
   // Lets the title bar keep clear of the platform's window buttons
   // (traffic lights on the left on macOS: see .app-titlebar in globals.css).
   document.documentElement.dataset.platform = process.platform;
   sendTheme();
   new MutationObserver(sendTheme).observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ["class"],
+    attributeFilter: ["class", "data-black"],
   });
 });

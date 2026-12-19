@@ -246,14 +246,16 @@ function openExternal(url) {
 
 // ── Window chrome ────────────────────────────────────────────────────────────
 // Desktop-first: the native title bar is hidden and the app's own header IS the
-// title bar (draggable, see .app-titlebar in src/app/globals.css). Windows
-// uses in-page buttons so the cursor and translucent background stay continuous.
+// title bar (draggable, see .app-titlebar in src/app/globals.css). The window
+// buttons stay native on every system: traffic lights on macOS, the caption
+// overlay on Windows (Snap Layouts, hover states) and Linux, painted in the
+// title bar color and dimmed with the page when a modal dialog is open.
 
-const TITLEBAR_HEIGHT = 40; // = the title bar height (h-10) in src/components/Header.tsx
-// Window chrome colors = --chrome / --foreground in src/app/globals.css.
+const TITLEBAR_HEIGHT = 44; // = the title bar height (h-11) in src/components/Header.tsx
+// Window chrome colors = --chrome / --foreground in src/app/globals.css;
+// scrim = the opacity of --overlay, the backdrop of modal dialogs.
 const THEMES = require("./chrome.json");
 const IS_MAC = process.platform === "darwin";
-const SUPPORTS_MICA = process.platform === "win32" && Number(process.getSystemVersion().split(".")[2]) >= 22621;
 const SPLASH_MIN_MS = 1900; // the logo sequence plays in full
 
 const dataDir = () => path.join(app.getPath("userData"), "data");
@@ -321,7 +323,7 @@ function createMainWindow() {
     // (Snap Layouts on hover of Maximize, system menu, accessibility) and Linux.
     ...(IS_MAC
       ? { trafficLightPosition: { x: 14, y: 13 } }
-      : { titleBarOverlay: { ...theme, height: TITLEBAR_HEIGHT } }),
+      : { titleBarOverlay: overlayColors(theme, false) }),
     webPreferences: {
       contextIsolation: true,
       sandbox: true,
@@ -530,27 +532,51 @@ function setApplicationMenu(language) {
   );
 }
 
-ipcMain.on("kompyle:theme", (event, { dark }) => {
+ipcMain.on("kompyle:theme", (event, { dark, oled }) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   if (win && !win.isDestroyed()) {
     win.__dark = !!dark;
+    win.__oled = !!oled;
     syncWindowAppearance(win);
   }
 });
 
+/** Darkens a #rrggbb color as a black backdrop of the given opacity would. */
+function dim(hex, opacity) {
+  const channels = [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - opacity)));
+  return "#" + channels.map((c) => c.toString(16).padStart(2, "0")).join("");
+}
+
+/** Caption overlay colors (Windows, Linux). Always opaque: a translucent
+ *  overlay hides the hover and pressed states of the native buttons. */
+function overlayColors(theme, scrim) {
+  const opacity = scrim ? theme.scrim : 0;
+  return { color: dim(theme.color, opacity), symbolColor: dim(theme.symbolColor, opacity), height: TITLEBAR_HEIGHT };
+}
+
 function syncWindowAppearance(win) {
-  const theme = (win.__dark ?? nativeTheme.shouldUseDarkColors) ? THEMES.dark : THEMES.light;
-  const material = win.__materials && !nativeTheme.shouldUseHighContrastColors;
+  const dark = win.__dark ?? nativeTheme.shouldUseDarkColors;
+  const theme = dark ? (win.__oled ? THEMES.oled : THEMES.dark) : THEMES.light;
+  // Vibrancy on macOS only: the native buttons sit on the page there. Windows
+  // keeps an opaque title bar so the caption buttons match it exactly.
+  const material = IS_MAC && win.__materials && !nativeTheme.shouldUseHighContrastColors;
   if (IS_MAC) win.setVibrancy(material ? "titlebar" : null);
-  if (SUPPORTS_MICA) win.setBackgroundMaterial(material ? "mica" : "none");
   win.setBackgroundColor(material ? "#00000000" : theme.color);
-  if (!IS_MAC) win.setTitleBarOverlay({ ...theme, color: material ? `${theme.color}d9` : theme.color, height: TITLEBAR_HEIGHT });
+  if (!IS_MAC) win.setTitleBarOverlay(overlayColors(theme, win.__scrim));
   return !!material;
 }
 
+// A modal dialog dims the page, title bar included: the caption overlay follows.
+ipcMain.on("kompyle:scrim", (event, open) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || win.isDestroyed() || win.__scrim === !!open) return;
+  win.__scrim = !!open;
+  syncWindowAppearance(win);
+});
+
 ipcMain.handle("kompyle:materials", (event, enabled) => {
   if (!fromAppPage(event)) return false;
-  mainWindow.__materials = enabled === true && (IS_MAC || SUPPORTS_MICA);
+  mainWindow.__materials = enabled === true && IS_MAC;
   return syncWindowAppearance(mainWindow);
 });
 

@@ -16,7 +16,7 @@ function AlertDialogContent({ className, ...props }: ContentProps) {
   const popupId = React.useId();
   return (
     <Dialog.Portal>
-      <Dialog.Backdrop className="motion-fade fixed inset-0 z-[100] bg-overlay" />
+      <Dialog.Backdrop data-slot="dialog-backdrop" className="motion-fade fixed inset-0 z-[100] bg-overlay" />
       <Dialog.Popup
         data-focus-scope={popupId}
         data-slot="alert-dialog-content"

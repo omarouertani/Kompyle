@@ -1,22 +1,23 @@
 "use client";
 
 import React from "react";
-import { Link, routing } from "@/i18n/routing";
-import { useTranslations, useLocale } from "next-intl";
+import { useWorkspacePreference } from "@/lib/workspace-preferences";
+import type { ApplicationView } from "@/components/applications/ApplicationsView";
+import type { WorkspaceDocument } from "@/lib/workspace";
+import { useTranslations } from "next-intl";
 import { requestTour } from "@/components/OnboardingTour";
 import { UpdateNotice } from "@/components/UpdateNotice";
 import { DesktopUpdateIndicator } from "@/components/DesktopUpdateBanner";
 import { useDesktop } from "@/lib/desktop";
 import { BrandLogo } from "@/components/brand/BrandLogo";
 import {
-  Briefcase, PanelLeftClose, PanelLeftOpen,
+  CalendarDays, ChartNoAxesColumn, Briefcase, PanelLeftClose, PanelLeftOpen,
   Check,
   ChevronDown,
   CircleHelp,
   CloudOff,
   FileText,
   FileUp,
-  Globe,
   House,
   Search,
   Mail,
@@ -25,13 +26,12 @@ import {
   ShieldCheck,
   UsersRound,
 } from "@/components/icons";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { DropdownMenu, DropdownMenuGroup, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useShortcutPlatform } from "@/lib/shortcuts";
 import { shortcutAria, shortcutKeys } from "@/lib/shortcut-bindings";
-import { cn } from "@/lib/utils";
 import type { SaveStatus } from "@/hooks/use-profile-manager";
 import type { CVLang } from "@/types/cv";
 
@@ -49,6 +49,12 @@ interface HeaderProps {
   documentLanguages: CVLang[];
   currentDocumentLanguage: CVLang;
   onDocumentLanguageChange: (language: CVLang) => void;
+  historyControls: React.ReactNode;
+  trackingView: ApplicationView;
+  recentDocuments: WorkspaceDocument[];
+  openRecent: (document: WorkspaceDocument) => void;
+  openTracking: (view?: ApplicationView) => void;
+  assistant: React.ReactNode;
   alerts: React.ReactNode;
   commandsDisabled: boolean;
   onCommands: () => void;
@@ -60,8 +66,6 @@ interface HeaderProps {
   onSave: () => void;
   /** Why the last save failed (localized), shown with the Retry save action. */
   saveErrorText?: string | null;
-  /** The application locale can change independently of the document. */
-  onSwitchLanguage?: (locale: string) => void;
   /** Document view shown in the workspace (CV, letter, ATS). */
   view: DocumentView;
   onViewChange: (view: DocumentView) => void;
@@ -90,6 +94,8 @@ export default function Header({
   documentLanguages,
   currentDocumentLanguage,
   onDocumentLanguageChange,
+  historyControls, trackingView, recentDocuments, openRecent, openTracking,
+  assistant,
   alerts,
   commandsDisabled,
   onCommands,
@@ -100,7 +106,6 @@ export default function Header({
   hasUnsavedChanges,
   onSave,
   saveErrorText,
-  onSwitchLanguage,
   view,
   onViewChange,
   viewCovered = false,
@@ -110,6 +115,7 @@ export default function Header({
   const desktop = useDesktop();
   const inAppUpdates = !!desktop?.updates;
   const t = useTranslations("Header");
+  const tracking = useTranslations("Tracking");
   const th = useTranslations("Home");
   const ts = useTranslations("Shortcuts");
   const tp = useTranslations("Profiles");
@@ -117,15 +123,55 @@ export default function Header({
   const tt = useTranslations("Tour");
   const settings = useTranslations("Settings");
   const tw = useTranslations("Workspace");
-  const locale = useLocale();
-  const nextLocale = locale === "fr" ? "en" : "fr";
   const active = profiles.find((p) => p.slug === selectedSlug);
   const title = documentTitle || active?.name || t("sample_cv");
   const platform = useShortcutPlatform();
   const commandKeys = shortcutKeys("commands", platform).join("+");
 
-  const [compact, setCompact] = React.useState(false);
-  const collapsed = compact;
+  const [rail, setRail] = useWorkspacePreference("rail", "expanded");
+  const collapsed = rail === "icons";
+  const [docs, setDocs] = useWorkspacePreference("documents", "open");
+  const [trackingGroup, setTrackingGroup] = useWorkspacePreference("tracking", "open");
+  const [recentGroup, setRecentGroup] = useWorkspacePreference("recent", "open");
+  const section = (label: string, state: string, update: (value: string) => void) => (
+    <button className="nav-desktop nav-section" type="button" aria-expanded={state === "open"}
+      onClick={() => update(state === "open" ? "closed" : "open")}>
+      <span className="nav-label">{label}</span>
+      <ChevronDown size={13} className={state === "open" ? "ml-auto" : "ml-auto -rotate-90"} />
+    </button>
+  );
+  const trackingCurrent = (target: ApplicationView) => !viewCovered && view === "applications" &&
+    (trackingView === target || (target === "board" && trackingView === "list")) ? "page" as const : undefined;
+  const recent = recentDocuments.filter(doc => doc.profileSlug === selectedSlug && doc.at).slice(0, 3);
+  const profileName = active?.name || t("sample_cv");
+  const initials = profileName.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join("").toUpperCase() || "CV";
+  const profileMenu = (
+    <>
+      {profiles.filter((p) => !p.archived || p.slug === selectedSlug).map((p) => (
+        <DropdownMenuItem key={p.slug} onClick={() => onSelectProfile(p.slug)}>
+          <span className="min-w-0 flex-1 truncate">{p.name}</span>
+          {p.slug === selectedSlug && <Check className="text-foreground!" />}
+        </DropdownMenuItem>
+      ))}
+      {profiles.length > 0 && <DropdownMenuSeparator />}
+      {documentLanguages.map((language) => (
+        <DropdownMenuItem key={language} onClick={() => onDocumentLanguageChange(language)}>
+          <FileText />
+          <span className="flex-1">{tl("base_language", { language: tl(language) })}</span>
+          {currentDocumentLanguage === language && <span className="text-xs text-muted-foreground">{language.toUpperCase()}</span>}
+        </DropdownMenuItem>
+      ))}
+      {documentLanguages.length > 0 && <DropdownMenuSeparator />}
+      <DropdownMenuItem onClick={onImport}>
+        <FileUp />
+        {t("import_cv")}
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={onManageProfiles}>
+        <UsersRound />
+        {tl("title")}
+      </DropdownMenuItem>
+    </>
+  );
   const navigationProps = (id: DocumentView, label: string) => ({
     id: "workspace-tab-" + id,
     "aria-controls": "workspace-panel-" + id,
@@ -136,15 +182,15 @@ export default function Header({
   });
 
   return (
-    <header className="app-titlebar @container/titlebar relative z-30 grid h-10 shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-0.5 lg:gap-3 bg-chrome pl-2">
+    <header className="app-titlebar @container/titlebar relative z-30 grid h-11 shrink-0 grid-cols-[minmax(0,1fr)_auto_auto] xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-0.5 lg:gap-3 bg-chrome pl-2">
       {/* What you work on: the active CV and whether it is saved */}
       <div className="flex min-w-0 items-center gap-1 max-sm:pr-10">
         <button type="button" onClick={() => onViewChange("home")} aria-label={th("title")} title={th("title")} className="flex h-8 min-w-9 shrink-0 items-center justify-center rounded-md px-1.5">
           <BrandLogo height={18} />
         </button>
-        <span className="mx-1 h-4 w-px shrink-0 bg-divider" aria-hidden />
-
-        <span data-tour="profiles" className="inline-flex min-w-0">
+        {/* Narrow windows have no sidebar: the CV switcher stays here. */}
+        <span className="mx-1 h-4 w-px shrink-0 bg-divider lg:hidden" aria-hidden />
+        <span data-tour="profiles" className="inline-flex min-w-0 lg:hidden">
           {profilesLoading && profiles.length === 0 ? (
             <Skeleton className="h-6 w-28 rounded-md" aria-hidden />
           ) : (
@@ -158,39 +204,109 @@ export default function Header({
                 }
               />
               <DropdownMenuContent align="start" className="w-56">
-                {profiles.filter((p) => !p.archived || p.slug === selectedSlug).map((p) => (
-                  <DropdownMenuItem key={p.slug} onClick={() => onSelectProfile(p.slug)}>
-                    <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                    {p.slug === selectedSlug && <Check className="text-foreground!" />}
-                  </DropdownMenuItem>
-                ))}
-                {profiles.length > 0 && <DropdownMenuSeparator />}
-                {documentLanguages.map((language) => (
-                  <DropdownMenuItem key={language} onClick={() => onDocumentLanguageChange(language)}>
-                    <FileText />
-                    <span className="flex-1">{tl("base_language", { language: tl(language) })}</span>
-                    {currentDocumentLanguage === language && <span className="text-xs text-muted-foreground">{language.toUpperCase()}</span>}
-                  </DropdownMenuItem>
-                ))}
-                {documentLanguages.length > 0 && <DropdownMenuSeparator />}
-                <DropdownMenuItem onClick={onImport}>
-                  <FileUp />
-                  {t("import_cv")}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={onManageProfiles}>
-                  <UsersRound />
-                  {tl("title")}
-                </DropdownMenuItem>
+                {profileMenu}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
         </span>
-        <Button variant="ghost" size="icon-sm" className="hidden shrink-0 md:inline-flex"
+        <Button variant="ghost" size="icon-sm" className="hidden shrink-0 md:inline-flex lg:hidden"
           onClick={onManageProfiles} aria-label={tl("title")} title={tl("title")}>
           <UsersRound />
         </Button>
 
-        {/* Save state: quiet text, a button only when there is something to save.
+      </div>
+
+      {/* Workspace navigation */}
+      <div id="workspace-nav" data-no-drag data-compact={collapsed}>
+        {/* Active CV profile, Discord-style at the top of the sidebar; its menu opens to the right. */}
+        <div className="nav-desktop nav-profile" data-tour="profiles">
+          {profilesLoading && profiles.length === 0 ? (
+            <Skeleton className="h-9 flex-1 rounded-md" aria-hidden />
+          ) : (
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<button type="button" className="nav-profile-trigger" title={title} aria-label={`${t("cv_switcher")}: ${title}`} />}>
+                <span className="nav-avatar" aria-hidden>{initials}</span>
+                <span className="nav-label flex min-w-0 flex-1 flex-col text-left">
+                  <span className="truncate text-sm font-semibold text-foreground">{profileName}</span>
+                  {(documentTitle && documentTitle !== profileName) || currentDocumentLanguage ? (
+                    <span className="truncate text-xs font-normal text-muted-foreground">
+                      {documentTitle && documentTitle !== profileName ? documentTitle : tl(currentDocumentLanguage!)}
+                    </span>
+                  ) : null}
+                </span>
+                <ChevronDown size={14} className="nav-label shrink-0 opacity-60" aria-hidden />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="right" align="start" sideOffset={8} className="w-60">
+                {profileMenu}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          <button type="button" className="nav-profile-library nav-label" onClick={onManageProfiles} aria-label={tl("title")} title={tl("title")}>
+            <UsersRound size={16} aria-hidden />
+          </button>
+        </div>
+        <nav className="workspace-links" data-tour="doc-tabs" aria-label={tw("views_label")}>
+        <button data-tour="home" {...navigationProps("home", th("title"))}><House size={16}/><span className="nav-label">{th("title")}</span></button>
+        {section(th("documents"), docs, setDocs)}
+        <div className="rail-group" data-folded={!collapsed && docs === "closed"}>
+        <button {...navigationProps("cv", tw("view_cv"))}><FileText size={16}/><span className="nav-label">{tw("view_cv")}</span></button>
+        <button data-tour="letter-tab" {...navigationProps("letter", tw("view_letter"))}><Mail size={16}/><span className="nav-label">{tw("view_letter")}</span></button>
+        <button data-tour="ats-tab" {...navigationProps("ats", tw("view_ats"))}><ShieldCheck size={16}/><span className="nav-label">{tw("view_ats")}</span></button>
+        <button className="nav-desktop" title={tl("title")} aria-label={tl("title")} onClick={onManageProfiles}>
+          <UsersRound size={16}/><span className="nav-label">{tl("title")}</span>
+        </button>
+        </div>
+        {section(tracking("views"), trackingGroup, setTrackingGroup)}
+        <div className="rail-group" data-folded={!collapsed && trackingGroup === "closed"}>
+        <button data-tour="applications" {...navigationProps("applications", tw("view_applications"))} aria-current={trackingCurrent("board")} onClick={() => openTracking()}><Briefcase size={16}/><span className="nav-label">{tw("view_applications")}</span></button>
+        <button className="nav-desktop" aria-current={trackingCurrent("calendar")} title={tracking("calendar")} aria-label={tracking("calendar")} onClick={() => openTracking("calendar")}>
+          <CalendarDays size={16}/><span className="nav-label">{tracking("calendar")}</span>
+        </button>
+        <button className="nav-desktop" aria-current={trackingCurrent("stats")} title={tracking("stats")} aria-label={tracking("stats")} onClick={() => openTracking("stats")}>
+          <ChartNoAxesColumn size={16}/><span className="nav-label">{tracking("stats")}</span>
+        </button>
+        </div>
+        {!collapsed && recent.length > 0 && <>
+          {section(th("recent"), recentGroup, setRecentGroup)}
+          {recentGroup === "open" && recent.map(doc => {
+            const Icon = doc.kind === "cv" ? FileText : Mail;
+            const label = [tw("view_" + doc.kind), doc.row.name, doc.row.locale.toUpperCase()].join(" · ");
+            return (
+              <button key={doc.row.id + doc.kind} className="nav-desktop" aria-label={label} title={label} onClick={() => openRecent(doc)}>
+                <Icon size={16}/><span className="nav-label">{doc.row.name}</span>
+                <span className="ml-auto text-xs text-muted-foreground">{doc.row.locale.toUpperCase()}</span>
+              </button>
+            );
+          })}
+        </>}
+        </nav>
+        <div className="nav-desktop workspace-footer">
+          <button className="min-w-0 flex-1" data-tour="settings" onClick={onOpenSettings} aria-label={t("settings")} title={t("settings")}>
+            <Settings size={16}/><span className="nav-label">{t("settings")}</span>
+          </button>
+          <button type="button" className="rail-toggle" aria-controls="workspace-nav" aria-expanded={!collapsed}
+            title={th(collapsed ? "expand" : "collapse")} aria-label={th(collapsed ? "expand" : "collapse")}
+            onClick={() => setRail(collapsed ? "expanded" : "icons")}>
+            {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+          </button>
+        </div>
+      </div>
+
+      {/* Search and commands, centred in the title bar on wide windows (VS Code style). */}
+      <div className="title-center">
+      {historyControls}
+      <button type="button" className="title-search" data-tour="commands" aria-haspopup="dialog"
+        disabled={commandsDisabled} onClick={onCommands} aria-label={ts("commands")}
+        aria-keyshortcuts={shortcutAria("commands", platform)} title={ts("commands") + " (" + commandKeys + ")"}>
+        <Search size={14} aria-hidden />
+        <span className="min-w-0 flex-1 truncate text-left">{t("search_or_command")}</span>
+        <kbd aria-hidden>{commandKeys}</kbd>
+      </button>
+      </div>
+
+      {/* App commands */}
+      <div className="flex min-w-0 items-center justify-end gap-0.5 pr-1.5">
+        {/* Save state (right of the title bar, before the commands): quiet text, a button only when there is something to save.
             A failed save stays visible (document-level) with its Retry action. */}
         <span className="flex shrink-0 items-center gap-1 text-xs font-medium">
           <span className="sr-only" role="status" aria-live="polite">
@@ -223,40 +339,8 @@ export default function Header({
             )
           )}
         </span>
-      </div>
-
-      {/* Workspace navigation */}
-      <div id="workspace-nav" data-no-drag data-compact={collapsed}>
-        <nav className="workspace-links" data-tour="doc-tabs" aria-label={tw("views_label")}>
-        <button className="nav-desktop" data-tour="commands" onClick={onCommands} disabled={commandsDisabled} title={ts("commands")} aria-label={ts("commands")}>
-          <Search size={16}/><span className="nav-label">{th("find")}</span><kbd>{commandKeys}</kbd>
-        </button>
-        <button data-tour="home" {...navigationProps("home", th("title"))}><House size={16}/><span className="nav-label">{th("title")}</span></button>
-        <p>{th("documents")}</p>
-        <button {...navigationProps("cv", tw("view_cv"))}><FileText size={16}/><span className="nav-label">{tw("view_cv")}</span></button>
-        <button data-tour="letter-tab" {...navigationProps("letter", tw("view_letter"))}><Mail size={16}/><span className="nav-label">{tw("view_letter")}</span></button>
-        <button data-tour="ats-tab" {...navigationProps("ats", tw("view_ats"))}><ShieldCheck size={16}/><span className="nav-label">{tw("view_ats")}</span></button>
-        <button className="nav-desktop" title={tl("title")} aria-label={tl("title")} onClick={onManageProfiles}>
-          <UsersRound size={16}/><span className="nav-label">{tl("title")}</span>
-        </button>
-        <hr />
-        <button data-tour="applications" {...navigationProps("applications", tw("view_applications"))}><Briefcase size={16}/><span className="nav-label">{tw("view_applications")}</span></button>
-        </nav>
-        <div className="nav-desktop workspace-footer">
-          <button className="min-w-0 flex-1" data-tour="settings" onClick={onOpenSettings} aria-label={t("settings")} title={t("settings")}>
-            <Settings size={16}/><span className="nav-label">{t("settings")}</span>
-          </button>
-          <button type="button" className="rail-toggle" aria-controls="workspace-nav" aria-expanded={!collapsed}
-            title={th(collapsed ? "expand" : "collapse")} aria-label={th(collapsed ? "expand" : "collapse")}
-            onClick={() => setCompact(!compact)}>
-            {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
-          </button>
-        </div>
-      </div>
-
-      {/* App commands */}
-      <div className="flex min-w-0 items-center justify-end gap-0.5 pr-1.5">
         {!inAppUpdates && <UpdateNotice />}
+        {assistant}
         {alerts}
         <Button variant="ghost" size="icon" className="size-7 text-muted-foreground title-command max-sm:absolute max-sm:top-1.5 max-sm:right-2"
           aria-label={ts("commands")} aria-haspopup="dialog" data-tour="commands" disabled={commandsDisabled} onClick={onCommands}
@@ -264,29 +348,6 @@ export default function Header({
           <Search size={15} />
         </Button>
         <span className="mx-1 h-4 w-px shrink-0 bg-divider max-sm:hidden" aria-hidden />
-        {/* CV and interface language: switched often for a bilingual CV */}
-        <Link
-          href="/"
-          locale={nextLocale}
-          onClick={(e) => {
-            if (!onSwitchLanguage) return;
-            e.preventDefault();
-            onSwitchLanguage(nextLocale);
-          }}
-          data-tour="prefs"
-          title={t("switch_language_to", { language: t(`language_${nextLocale}`) })}
-          aria-label={t("switch_language_label", { codes: routing.locales.map((l) => l.toUpperCase()).join(" · "), language: t(`language_${nextLocale}`) })}
-          className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-7 gap-1 px-2 text-xs text-muted-foreground")}
-        >
-          <Globe size={14} className="max-sm:hidden" />
-          {/* Both languages, the current one emphasised: the button reads as a switch, not as a target. */}
-          {routing.locales.map((l, i) => (
-            <span key={l} className="flex items-center gap-1">
-              {i > 0 && <span aria-hidden className="text-muted-foreground/70">·</span>}
-              <span className={l === locale ? "font-semibold text-foreground" : "font-normal"}>{l.toUpperCase()}</span>
-            </span>
-          ))}
-        </Link>
         <DropdownMenu>
           <DropdownMenuTrigger data-tour="help" aria-label={settings("help_menu")} title={settings("help_menu")}
             render={<Button variant="ghost" size="icon-xs" />}>

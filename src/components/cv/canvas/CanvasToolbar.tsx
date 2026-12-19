@@ -98,7 +98,7 @@ interface CanvasToolbarProps {
 const VIEW_INLINE_PX = 1540;
 const ADVANCED_INLINE_PX = 1430;
 /** Below it, Theme / Sections / Insert / Layers show their icon only. */
-const LABELS_PX = 1080;
+const LABELS_PX = 1540;
 
 export const ZOOM_MIN = 0.3;
 export const ZOOM_MAX = 2.5;
@@ -259,9 +259,7 @@ export function CanvasToolbar({
     applyFmt(() => fmt.applyInlineStyles(styles), () => onBlockStyles?.(styles) ?? false, true);
   };
 
-  // Largeur réelle de la barre : au-dessous de COMPACT_PX, les commandes de vue
-  // passent dans « … » ; au-dessous de NARROW_PX, on autorise le retour à la
-  // ligne en dernier recours (écran très étroit).
+  // The inspector and assistant can resize this row independently of the window.
   const rowRef = useRef<HTMLDivElement>(null);
   const [rowWidth, setRowWidth] = useState(0);
   useEffect(() => {
@@ -272,6 +270,7 @@ export function CanvasToolbar({
     return () => ro.disconnect();
   }, []);
   const compact = rowWidth < (formatHost ? 900 : VIEW_INLINE_PX);
+  const formatInMore = !formatHost && rowWidth < 920;
   const advancedInMore = rowWidth < ADVANCED_INLINE_PX;
 
   // Advanced formatting (alignment, lists, extras, headings): inline on a wide
@@ -511,7 +510,7 @@ export function CanvasToolbar({
         data-tour="canvas-toolbar"
         role="toolbar"
         aria-label={t("toolbar_label")}
-        className="relative z-30 w-full shrink-0 border-b border-divider bg-chrome"
+        className="@container/tools relative z-30 w-full shrink-0 border-b border-divider bg-chrome"
       >
         <div ref={rowRef} data-narrow={rowWidth < LABELS_PX || undefined} className="flex min-h-10 min-w-0 flex-wrap items-center gap-1 px-3 py-1">
           <ToolGroup>
@@ -548,7 +547,7 @@ export function CanvasToolbar({
           )}
 
           {/* ── Format group : font · size · A · B I U S · align · lists · H1 H2 ── */}
-          {textTools && (formatHost
+          {textTools && !formatInMore && (formatHost
             ? createPortal(<div className="flex flex-wrap items-center gap-2 [&_[data-tool-group]]:border-0 [&_[data-tool-group]]:pl-0">{formatControls}</div>, formatHost)
             : formatControls)}
 
@@ -560,6 +559,7 @@ export function CanvasToolbar({
           <div className="ml-auto flex shrink-0 items-center gap-1">
             {compact ? (
               <MoreMenu title={t("toolbar_more")}>
+                {textTools && formatInMore && formatControls}
                 {textTools && !formatHost && advancedInMore && advancedGroups}
                 {viewGroups}
               </MoreMenu>
@@ -588,15 +588,15 @@ export function CanvasToolbar({
 /* ── Toolbar primitives ─────────────────────────────────────────────────── */
 
 /** Bouton « … » qui ouvre un panneau contenant des groupes d'outils. */
-export function CanvasStatusBar({ page, pageCount, zoom, onPage, onZoom, onFit }: {
-  page: number; pageCount: number; zoom: number;
+export function CanvasStatusBar({ language, pageSize, page, pageCount, zoom, onPage, onZoom, onFit }: {
+  language: string; pageSize: string; page: number; pageCount: number; zoom: number;
   onPage: (index: number) => void; onZoom: (value: number) => void; onFit: () => void;
 }) {
   const t = useTranslations("Canvas");
   const platform = useShortcutPlatform();
   return (
     <div data-canvas-toolbar role="group" aria-label={t("view_controls")}
-      className="flex min-h-9 shrink-0 items-center justify-between gap-2 border-t border-divider bg-chrome px-3">
+      className="@container/status flex min-h-[26px] shrink-0 items-center gap-2 border-t border-divider bg-chrome px-3 [&_button]:h-6">
       {pageCount > 1 ? (
         <Select value={String(page)} onValueChange={value => { if (value !== null) onPage(Number(value)); }}>
           <SelectTrigger size="xs" aria-label={t("select_page")}>
@@ -611,7 +611,8 @@ export function CanvasStatusBar({ page, pageCount, zoom, onPage, onZoom, onFit }
           </SelectContent>
         </Select>
       ) : <span className="text-xs text-muted-foreground">{t("page_position", { page: 1, count: 1 })}</span>}
-      <div className="flex items-center gap-1">
+      <span className="hidden text-xs text-muted-foreground @sm/status:inline">{language.toUpperCase()} · {pageSize}</span>
+      <div className="ml-auto flex items-center gap-1">
         <ToolButton title={t("zoom_out")} disabled={zoom <= ZOOM_MIN} onClick={() => onZoom(Math.max(ZOOM_MIN, zoom - 0.1))}><Minus size={13} /></ToolButton>
         <span role="status" aria-label={t("zoom_level", { value: Math.round(zoom * 100) })} className="min-w-10 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span>
         <ToolButton title={t("zoom_in")} disabled={zoom >= ZOOM_MAX} onClick={() => onZoom(Math.min(ZOOM_MAX, zoom + 0.1))}><Plus size={13} /></ToolButton>
@@ -637,9 +638,9 @@ function MoreMenu({ title, children }: { title: string; children: React.ReactNod
   };
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger className={toolbarPill(open)} onMouseDown={event => event.preventDefault()}>
+      <Popover.Trigger aria-label={title} title={title} className={toolbarPill(open)} onMouseDown={event => event.preventDefault()}>
         <MoreHorizontal size={14} />
-        <span className="text-xs">{title}</span>
+        <span className="text-xs @max-[400px]/tools:sr-only">{title}</span>
       </Popover.Trigger>
       <PopoverContent ref={panelRef} data-canvas-toolbar align="end" aria-label={title}
         onKeyDown={onKeyDown} initialFocus={type => type === "keyboard"} finalFocus={type => type === "keyboard"}
