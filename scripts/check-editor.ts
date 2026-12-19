@@ -487,6 +487,15 @@ async function paginationChoices() {
     return { ...next, layout: { ...next.layout!, absolutePositions: settleBlockState(flowOf(next), next.layout!) } };
   };
 
+  await test("continuation pages respect pagination margins and reject invalid values", () => {
+    const data = paginated("sillage", "fr", 14);
+    const start = (paginationMarginPt: number) => Math.min(...Object.values(flowOf({
+      ...data, layout: { ...data.layout!, paginationMarginPt, pageSize: "LETTER" },
+    })).filter(p => p.page === 1).map(p => p.y));
+    assert.equal(start(48), 48);
+    assert.equal(start(-200), 24);
+  });
+
   await test("page break before a block starts it on a new page; later blocks follow", () => {
     const data = paginated("sillage", "en");
     const before = flowOf(data);

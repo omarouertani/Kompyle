@@ -3,14 +3,14 @@
 import { EmptyState } from "@/components/ui/empty-state";
 import { SidebarPanel, useSidebarHost } from "@/components/workspace/Sidebar";
 
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { v4 as uuidv4 } from "uuid";
-import { ApplicationBoard, stageFromKey } from "./ApplicationBoard";
+import { ApplicationBoard, stageColor, stageFromKey } from "./ApplicationBoard";
 import { ApplicationCalendar } from "./ApplicationCalendar";
 import { ApplicationStats } from "./ApplicationStats";
 import { toast } from "sonner";
-import { ArrowRight, ChevronLeft, ChevronRight, ChartNoAxesColumn, Columns3, List, CalendarDays, Download, ExternalLink, Eye, FileText, Mail, Plus, ScanText, Search, Trash2, X } from "@/components/icons";
+import { ArrowRight, Check, ChevronDown, MoreHorizontal, ChevronLeft, ChevronRight, ChartNoAxesColumn, Columns3, List, CalendarDays, Download, ExternalLink, Eye, FileText, Mail, Plus, ScanText, Search, Trash2, X } from "@/components/icons";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useContextMenu, type ContextAction } from "@/components/ui/context-menu";
@@ -49,7 +49,8 @@ type DocumentTarget = "cv" | "letter" | "ats" | "interview";
 
 interface Props {
   onOpenATS: () => void;
-  initialView?: ApplicationView;
+  view: ApplicationView;
+  setView: (view: ApplicationView) => void;
   initialFilter?: ApplicationFilter;
   active: boolean;
   store: ReturnType<typeof useApplications>;
@@ -66,23 +67,39 @@ interface Props {
 }
 
 export function ApplicationsView({
-  active, onOpenATS, initialView, initialFilter = "all", store, selectedId, onSelect, draft, onDraft, onCreated, currentDocumentId, currentDocumentName,
+  active, onOpenATS, view, setView, initialFilter = "all", store, selectedId, onSelect, draft, onDraft, onCreated, currentDocumentId, currentDocumentName,
   documentRevisions, onOpenDocument, recentExports,
 }: Props) {
   const t = useTranslations("Applications");
   const tw = useTranslations("Workspace");
   const tr = useTranslations("Tracking");
-  const [view, setView] = useState<ApplicationView>(initialView ?? (initialFilter === "all" ? "board" : "list"));
   const list = useRef<HTMLUListElement>(null);
   const [schedule, setSchedule] = useState<{ item: Application; fields: ApplicationFields } | null>(null);
   const details = useRef<HTMLDivElement>(null);
   const sidebar = useSidebarHost("applications");
+  const { load } = store;
+  const listPanel = useRef<HTMLElement>(null);
+  const boardPanel = useRef<HTMLDivElement>(null);
+  const offsets = useRef({ list: 0, board: 0 });
+  useLayoutEffect(() => {
+    if (!active || load !== "ready") return;
+    const panel = view === "list" ? listPanel.current : view === "board" ? boardPanel.current : null;
+    if (!panel) return;
+    const remember = () => {
+      if (view === "list") offsets.current.list = panel.scrollTop;
+      else offsets.current.board = panel.scrollLeft;
+    };
+    if (view === "list") panel.scrollTop = offsets.current.list;
+    else panel.scrollLeft = offsets.current.board;
+    panel.addEventListener("scroll", remember);
+    return () => panel.removeEventListener("scroll", remember);
+  }, [active, view, sidebar, load]);
   const listPane = usePaneSize("kompyle_applications_list_width", 332, 253, 460);
   const describe = useErrorText();
   const format = useFormatter();
-  const { load } = store;
   const [filter, setFilter] = useState<ApplicationFilter>(initialFilter);
   const [query, setQuery] = useState("");
+  const [order, setOrder] = useState<"due" | "recent" | "company">("due");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -278,6 +295,8 @@ export function ApplicationsView({
   };
   const visible = items.filter((item) => (view !== "list" || matchesFilter(item, filter)) &&
     matchesQuery(`${item.title} ${item.company}`, query)).sort((a, b) => {
+    if (view === "list" && order === "company") return a.company.localeCompare(b.company) || a.title.localeCompare(b.title);
+    if (view === "list" && order === "recent") return b.createdAt.localeCompare(a.createdAt);
     const next = (item: Application) => isClosedApplication(item.stage) ? "" :
       [item.followUp, item.interview.slice(0, 10)].filter(Boolean).sort()[0] ?? "";
     return (next(a) || "9999").localeCompare(next(b) || "9999") || b.createdAt.localeCompare(a.createdAt);
@@ -334,6 +353,40 @@ export function ApplicationsView({
   // cartes, lignes, calendrier, statistiques — ne sont pas rendues.
   const shown = active ? visible : [];
   const pickedItems = visible.filter((item) => picked.has(item.id));
+  const searchBox = (
+            <div className="relative w-full @2xl:max-w-80">
+              <Search size={15} aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
+              <Input type="search" className="rounded-xl bg-elevated pl-9" aria-label={t("search")} placeholder={t("search")} value={query}
+                onChange={event => setQuery(event.target.value)} />
+            </div>
+  );
+  const listControls = (
+    <div className="sticky top-0 z-10 flex flex-col gap-2 border-b border-divider bg-chrome p-3">
+      {searchBox}
+      <div className="flex flex-wrap gap-1">
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button variant="outline" size="sm" aria-label={t("filters") + " · " + t("filter_" + filter)} />}>
+            {t("filter_" + filter)}<ChevronDown size={12} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            {FILTERS.map(option => <DropdownMenuItem key={option} onClick={() => setFilter(option)}>
+              {t("filter_" + option)}{option === filter && <Check size={14} />}
+            </DropdownMenuItem>)}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button size="sm" variant="ghost" aria-label={t("order_list") + " · " + t("order_" + order)} />}>
+            {t("order_" + order)}<ChevronDown size={12} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            {(["due", "recent", "company"] as const).map(key => <DropdownMenuItem key={key} onClick={() => setOrder(key)}>
+              {t("order_" + key)}{key === order && <Check size={14} />}
+            </DropdownMenuItem>)}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </div>
+  );
   const detail = selected && (
             <ApplicationDetail key={selected.id} item={selected} store={store} currentDocumentId={currentDocumentId}
               currentDocumentName={currentDocumentName} documentRevision={selected.documentId ? documentRevisions[selected.documentId] : undefined}
@@ -344,7 +397,7 @@ export function ApplicationsView({
     <div className="@container flex min-h-0 flex-1 justify-center overflow-y-auto bg-workspace">
       <div className="relative flex min-h-0 w-full flex-col overflow-hidden bg-workspace">
         <header className="flex min-h-12 flex-wrap items-center justify-between gap-2 bg-chrome px-4 py-2">
-          <h1 className="flex items-center gap-2 text-lg font-semibold tracking-tight">{t("title_view")}</h1>
+          <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight">{t("title_view")}</h1>
           <div data-application-views role="group" aria-label={tr("views")} className="order-last flex w-full gap-1 @4xl:order-none @4xl:w-auto">
             {views.map(([id, Icon]) => <Button key={id} size="sm" variant="ghost" title={tr(id)} aria-label={tr(id)}
               aria-pressed={view === id} disabled={busy} className="flex-1 rounded-xl text-muted-foreground @4xl:flex-none"
@@ -363,17 +416,9 @@ export function ApplicationsView({
             <Button size="sm" variant="outline" onClick={onOpenATS}><ScanText size={14} />{t("from_ats")}</Button>
           </EmptyState>
         )}
-        {!empty && view !== "stats" && (
+        {!empty && view !== "stats" && view !== "list" && (
           <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle bg-chrome px-4 pt-1 pb-3">
-            <div className="relative w-full @2xl:max-w-80">
-              <Search size={15} aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground" />
-              <Input type="search" className="rounded-xl bg-elevated pl-9" aria-label={t("search")} placeholder={t("search")} value={query}
-                onChange={event => setQuery(event.target.value)} />
-            </div>
-            {view === "list" && <div role="group" aria-label={t("filters")} className="flex flex-wrap gap-1">
-              {FILTERS.map(option => <Button key={option} size="sm" variant={filter === option ? "secondary" : "ghost"}
-                aria-pressed={filter === option} onClick={() => setFilter(option)}>{t(`filter_${option}`)}</Button>)}
-            </div>}
+            {searchBox}
             {view === "board" && <div className="ml-auto flex items-center gap-1">
               {[-1, 1].map(step => <Button key={step} variant="outline" size="icon" className="size-7"
                 aria-label={tr(step < 0 ? "left" : "right")} aria-controls="tracking-board"
@@ -414,7 +459,7 @@ export function ApplicationsView({
         </div>}
         {!empty && load === "ready" && view === "board" && !visible.length && <p role="status" className="border-b border-divider px-4 py-3 text-sm text-muted-foreground">{t(items.length ? "no_results" : "empty")}</p>}
         <div className={empty ? "hidden" : "relative flex min-h-0 flex-1"}>
-        {!empty && load === "ready" && active && view === "board" && <ApplicationBoard items={shown} open={showDetails} busy={busy} create={start} today={today} move={move} menu={menuFor}
+        {!empty && load === "ready" && active && view === "board" && <ApplicationBoard panelRef={boardPanel} items={shown} open={showDetails} busy={busy} create={start} today={today} move={move} menu={menuFor}
           pick={{ has: (id) => picked.has(id), click: (item, event) => pickClick(item, event, false), key: pickKey }} />}
         {load === "ready" && active && view === "calendar" && <div className="@container flex min-h-0 min-w-0 flex-1">
           <ApplicationCalendar today={today} items={visible} open={showDetails} create={day => start("preparing", day)}
@@ -427,10 +472,11 @@ export function ApplicationsView({
         {!empty && load === "ready" && active && view === "stats" && <ApplicationStats open={showDetails} items={items} today={today} />}
         {!empty && view === "list" && <div data-docked={!!sidebar || undefined} className="workspace-list-split grid min-h-0 min-w-0 flex-1" style={{ "--list-width": `${listPane.size}px` } as React.CSSProperties}>
           <SidebarPanel host={sidebar} width={listPane.size} title={tr("list")}>
-          <section id="applications-list" aria-label={t("title_view")} className={cn(
+          <section ref={listPanel} id="applications-list" aria-label={t("title_view")} className={cn(
             "min-h-0 min-w-0 overflow-y-auto bg-chrome",
             !sidebar && selected && "@max-3xl:hidden",
           )}>
+            {listControls}
             {load === "loading" && <div role="status" className="flex items-center gap-2 p-4 text-sm"><Spinner size={14} />{t("loading")}</div>}
             {load === "error" && <div className="flex flex-col items-start gap-2 p-4 text-sm" role="alert">
               <p>{t("load_failed")}</p><Button variant="outline" size="sm" onClick={store.reload}>{t("retry")}</Button>
@@ -438,7 +484,7 @@ export function ApplicationsView({
             {load === "ready" && !visible.length && <p className="p-4 text-sm text-muted-foreground">
               {t(items.length ? "no_results" : "empty")}
             </p>}
-            <ul ref={list} onKeyDown={moveListFocus} className="space-y-1 px-2 pb-2">
+            <ul ref={list} onKeyDown={moveListFocus} className="space-y-1 px-2 py-2">
               {shown.map((item) => (
                 <li key={item.id} className={cn(
                   "flex items-stretch rounded-xl",
@@ -448,7 +494,7 @@ export function ApplicationsView({
                     <Checkbox checked={picked.has(item.id)} tabIndex={-1} aria-label={t("pick", { name: `${item.title} · ${item.company}` })}
                       onClick={(event) => { if (!pickClick(item, event, true)) togglePick(item); }} />
                   </span>
-                  <button type="button" data-list-row={item.id} aria-current={item.id === selectedId || undefined}
+                  <button type="button" data-application-row data-list-row={item.id} aria-current={item.id === selectedId || undefined}
                     tabIndex={item.id === focusableRow ? 0 : -1} {...menuFor(item)}
                     onKeyDown={(event) => {
                       if (pickKey(event, item)) return;
@@ -463,9 +509,9 @@ export function ApplicationsView({
                     }}
                     className="flex min-w-0 flex-1 flex-col gap-1 py-3 pl-3 pr-4 text-left">
                     <span className="break-words text-sm font-semibold">{item.title}{picked.has(item.id) && <span className="sr-only"> · {t("picked")}</span>}</span>
-                    <span className="break-words text-xs text-muted-foreground">{item.company}</span>
+                    <span className="break-words text-[13px] text-muted-foreground">{item.company}</span>
                     <span className="mt-1 flex flex-wrap items-center gap-2">
-                      <Badge variant="secondary">{t(`stage_${item.stage}`)}</Badge>
+                      <Badge variant="secondary"><span aria-hidden className={cn("size-2 rounded-full", stageColor[item.stage])} />{t(`stage_${item.stage}`)}</Badge>
                       {item.followUp && !isClosedApplication(item.stage) && (
                         <span className={cn("text-xs text-muted-foreground", item.followUp <= today && "font-semibold text-foreground")}>
                           {item.followUp <= today ? t("follow_up_due") : format.dateTime(new Date(`${item.followUp}T12:00:00`), { dateStyle: "medium" })}
@@ -586,26 +632,49 @@ function ApplicationDetail({ item, store, currentDocumentId, currentDocumentName
     setEditRevision(item.revision);
     setMode(formMode);
   };
+  const nextAction = isClosedApplication(item.stage) ? null :
+    item.followUp && (!item.interview || item.followUp <= item.interview.slice(0, 10)) ? "followUp" :
+    item.interview ? "interview" : null;
   const followUpDue = !!item.followUp && item.followUp <= localCalendarDate() && !isClosedApplication(item.stage);
 
   return (
-    <section className="flex min-w-0 flex-col gap-4 p-4" aria-label={item.title}>
+    <section className="flex min-w-0 flex-col gap-5 p-4 @3xl:p-6" aria-label={item.title}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col items-start gap-1">
           <Button size="sm" variant="ghost" className="-ml-2" onClick={onBack}>{home("closeDetails")}</Button>
-          <h2 className="break-words text-xl font-semibold">{item.title}</h2>
-          <p className="break-words text-sm text-muted-foreground">{item.company}</p>
-          <Badge variant="secondary" className="mt-1">{t(`stage_${item.stage}`)}</Badge>
+          <h2 className="text-xl font-semibold leading-snug [overflow-wrap:anywhere]">{item.title}</h2>
+          <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{item.company}</p>
+          <Badge variant="secondary" className="mt-1"><span aria-hidden className={cn("size-2 rounded-full", stageColor[item.stage])} />{t(`stage_${item.stage}`)}</Badge>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={() => editApplication("edit")} disabled={busy}>{t("edit")}</Button>
           <Button size="sm" onClick={() => { setError(""); setMode("send"); }} disabled={busy}>
             <Mail size={14} />{t(item.stage === "preparing" ? "mark_sent" : "add_send")}
           </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" disabled={busy} aria-label={t("more_actions")} />}>
+              <MoreHorizontal size={16} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => editApplication("edit")}>{t("edit")}</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => editApplication("tracking")}>{t("edit_tracking")}</DropdownMenuItem>
+              <DropdownMenuItem className="text-destructive" onClick={() => { setError(""); setMode("delete"); }}>
+                <Trash2 size={14} />{t("delete")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
+      {nextAction && section === "overview" && (
+        <button type="button" disabled={busy} onClick={() => editApplication("tracking")}
+          className="flex flex-wrap items-center gap-2 rounded-xl bg-selected px-3 py-2 text-left text-[13px] hover:bg-surface-hover">
+          <CalendarDays size={15} />
+          <span>{t("next_action")}</span>
+          <strong className="ml-auto text-right font-semibold tabular-nums">{t(nextAction)} · {nextAction === "followUp" ? dateOnly(item.followUp) : dateTime(item.interview)}</strong>
+          <ChevronRight size={14} />
+        </button>
+      )}
       {error && !mode && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-      <div role="group" aria-label={item.company} className="flex gap-0.5 overflow-x-auto border-b border-divider pb-2 scrollbar-thin">
+      <div role="group" aria-label={item.company} className="flex flex-wrap gap-1 border-b border-divider pb-2">
         {([["overview",home("overview")],["documents",home("documents")],["posting",t("posting")],["interview",t("interview")],["history",t("history")]] as const).map(([id,label]) =>
           <Button key={id} size="xs" variant={section === id ? "secondary" : "ghost"} aria-pressed={section === id} onClick={() => setSection(id)}>{label}</Button>)}
       </div>
@@ -698,8 +767,6 @@ function ApplicationDetail({ item, store, currentDocumentId, currentDocumentName
             <li key={i}>{event.at.length === 10 ? dateOnly(event.at) : dateTime(event.at)} · {event.label}</li>)}
         </ol>
       </details>}
-      <Button variant="ghost" size="sm" className="self-end text-destructive" disabled={busy}
-        onClick={() => { setError(""); setMode("delete"); }}>{t("delete")}</Button>
       <AlertDialog open={mode === "edit" || mode === "tracking" || mode === "send"} onOpenChange={(open) => { if (!open && !busy) setMode(null); }}>
         {(mode === "edit" || mode === "tracking") && (
           <ApplicationForm key={mode} initial={item} mode={mode} busy={busy} error={error}

@@ -51,7 +51,7 @@ export function SidebarPanel({ host, width, title, children }: {
   if (!host) return children;
   return createPortal(
     <div className="@container flex h-full min-h-0 flex-col">
-      {title && <h2 className="flex min-h-12 shrink-0 items-center px-4 text-sm font-semibold tracking-tight">{title}</h2>}
+      {title && <h2 className="flex min-h-12 shrink-0 items-center px-4 text-[15px] font-semibold tracking-tight">{title}</h2>}
       {children}
     </div>, host);
 }

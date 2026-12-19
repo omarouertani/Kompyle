@@ -111,6 +111,14 @@ export default async function LocaleLayout({
       ].join(" ")}
       suppressHydrationWarning
     >
+      <head>
+        {/* Apply device preferences before the first paint, including dark system themes. */}
+        <script dangerouslySetInnerHTML={{ __html: `try {
+          const root = document.documentElement;
+          if (localStorage.getItem('kompyle_ui_density') === 'compact') root.dataset.density = 'compact';
+          if (localStorage.getItem('kompyle_ui_black') === 'oled') root.dataset.black = 'oled';
+        } catch {}` }} />
+      </head>
       <body className="font-sans antialiased" suppressHydrationWarning>
         <NextIntlClientProvider messages={messages}>
           <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>

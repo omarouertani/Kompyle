@@ -9,6 +9,7 @@ import { Dot, Empty, Eyebrow, Panel, PanelHeader } from "./ats-ui";
 import { ATSMethodology, ATSPartialBanner, ATSRecommendationsPanel, ATSRequirementsPanel, ATSScoreGrid } from "./ATSHybridPanels";
 
 interface ATSResultsViewProps {
+  actions?: React.ReactNode;
   /** Existing AI audit — null when the AI engine failed or was skipped. */
   report: ATSReport | null;
   /** Hybrid analysis (deterministic engine + AI, reconciled). */
@@ -23,7 +24,7 @@ interface ATSResultsViewProps {
  * Rapport ATS hybride sur une seule page, du plus important au plus détaillé :
  * Résumé, exigences avec preuves et recommandations, puis détail du score.
  */
-export function ATSResultsView({ report, hybrid, aiError, onRetry, onOpenKeys }: ATSResultsViewProps) {
+export function ATSResultsView({ actions, report, hybrid, aiError, onRetry, onOpenKeys }: ATSResultsViewProps) {
   const t = useTranslations("ATS");
   const score = hybrid.scores.hybrid ?? report?.overallScore ?? 0;
   const scoreColor = cssVarForScore(score);
@@ -34,18 +35,24 @@ export function ATSResultsView({ report, hybrid, aiError, onRetry, onOpenKeys }:
 
   return (
     <div className="flex flex-col gap-4">
-      <ATSPartialBanner analysis={hybrid} aiError={aiError} onRetry={onRetry} onOpenKeys={onOpenKeys} />
-
-      <Panel className="flex items-start gap-4">
-        <div className="min-w-0 flex-1">
-          <Eyebrow>{t(report ? "hybrid_score_caption" : "local_score_caption")}</Eyebrow>
-          <p className="mt-1 text-sm leading-relaxed text-foreground">{summary}</p>
-          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{t("score_explanation")}</p>
+      <Panel>
+        <Eyebrow>{t(report ? "hybrid_score_caption" : "local_score_caption")}</Eyebrow>
+        <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <span className="text-4xl font-semibold tracking-tight tabular-nums">
+            {score}<span className="text-lg font-medium text-muted-foreground">/100</span>
+          </span>
+          <span className="text-sm font-semibold" style={{ color: scoreColor }}>{label}</span>
         </div>
-        <span className="shrink-0 text-sm font-semibold tabular-nums" style={{ color: scoreColor }}>
-          {score}/100 · {label}
-        </span>
+        <div aria-hidden className="my-3 h-1.5 overflow-hidden rounded-full bg-muted">
+          <div className="h-full rounded-full" style={{ backgroundColor: scoreColor, width: Math.min(100, Math.max(0, score)) + "%" }} />
+        </div>
+        <p className="text-sm leading-relaxed text-foreground">{summary}</p>
+        {report && <p className="mt-2 text-sm font-medium">{t("requirements_meta", { matched: String(matched), total: String(hybrid.requirements.length) })}</p>}
+        <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">{t("score_explanation")}</p>
       </Panel>
+
+      {actions}
+      <ATSPartialBanner analysis={hybrid} aiError={aiError} onRetry={onRetry} onOpenKeys={onOpenKeys} />
 
       {/* 2 · Exigences avec preuves */}
       <div>

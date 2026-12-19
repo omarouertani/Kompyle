@@ -12,6 +12,9 @@ import { ITEM_SEPARATORS, separatorSpec } from "@/lib/item-separator";
 
 import { FONT_FAMILIES } from "@/lib/cv-fonts";
 import { contrastRatio, palettes, recentWith, swatches } from "@/lib/cv-colors";
+import { TemplateThumbnail } from "../TemplateThumbnail";
+import { isCollectionTemplate } from "@/lib/cv-templates";
+import { PAGE_SIZES, PAGINATION_MARGINS, paginationMargin, type PageSizeId } from "@/lib/page-size";
 import { ColorField } from "./ColorField";
 
 /** Mode d'affichage des compétences — chaque mode a sa propre vignette visuelle. */
@@ -85,6 +88,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 interface ThemePanelProps {
   children?: React.ReactNode;
+  template: string;
+  pageSize: PageSizeId;
+  onPageLayout: (patch: { pageSize?: PageSizeId; paginationMarginPt?: number }) => void;
   selection?: string;
   photoSelected?: boolean;
   theme: CVTheme;
@@ -99,8 +105,9 @@ interface ThemePanelProps {
 
 /** Bouton "Thème" de la toolbar canvas + popover de personnalisation
  *  (presets, couleurs, police, compétences, tailles, espacements). */
-export function ThemePanel({ children, selection, photoSelected, theme, onThemeChange, data, onDataChange, onRealign, onClose }: ThemePanelProps) {
+export function ThemePanel({ template, pageSize, onPageLayout, children, selection, photoSelected, theme, onThemeChange, data, onDataChange, onRealign, onClose }: ThemePanelProps) {
   const t = useTranslations("Theme");
+  const preview = useTranslations("CVPreview");
   const tools = useTranslations("Canvas");
   const [tab, setTab] = useState<"colors" | "type_tab" | "layout_tab">(photoSelected ? "layout_tab" : "colors");
   const accent = theme.primaryColor ?? "#1a1a1a";
@@ -146,7 +153,17 @@ export function ThemePanel({ children, selection, photoSelected, theme, onThemeC
               </button>)}
           </div>
           {tab === "colors" && <>
-            <Section title={t("palettes")}>
+            {!selection && isCollectionTemplate(template) && (
+              <div className="flex items-center gap-3 rounded-xl bg-panel p-3">
+                <TemplateThumbnail templateId={template} documentLabel={data?.personalInfo.name} className="w-10 rounded-sm shadow-sm" />
+                <div>
+                  <div className="text-xs text-muted-foreground">{preview("label_template")}</div>
+                  <div className="text-sm font-semibold">{preview("template_" + template)}</div>
+                </div>
+              </div>
+            )}
+            <details>
+              <summary className="mb-2 cursor-pointer text-[13px] font-medium">{t("palettes")}</summary>
               <div className="grid grid-cols-3 gap-1.5">
                 {palettes.map(({ name, primaryColor, textColor, pageBg }) => {
                   const active = accent === primaryColor && text === textColor && page === pageBg;
@@ -167,7 +184,7 @@ export function ThemePanel({ children, selection, photoSelected, theme, onThemeC
                   );
                 })}
               </div>
-            </Section>
+            </details>
             <ColorField label={t("accent")} value={accent} colors={inks} onChange={pick("primaryColor")} />
             <ColorField label={t("text")} value={text} colors={swatches("#18181b", "#334155", ...inks)} onChange={pick("textColor")} />
             <ColorField label={t("page_bg")} value={page} colors={swatches("#ffffff", "#f4f4f5", "#f1f5fa", ...palettes.map(p => p.pageBg), "#fff8ee")} onChange={pick("pageBg")} />
@@ -203,6 +220,28 @@ export function ThemePanel({ children, selection, photoSelected, theme, onThemeC
 
           </>}
           {tab === "layout_tab" && <>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13px] font-medium">{t("paper_size")}</span>
+              <div className="flex gap-1 rounded-lg bg-panel p-1">
+                {Object.values(PAGE_SIZES).map(({ id }) => (
+                  <Button key={id} size="xs" variant={id === pageSize ? "secondary" : "ghost"}
+                    aria-pressed={id === pageSize} onClick={() => { if (id !== pageSize) onPageLayout({ pageSize: id }); }}>{id}</Button>
+                ))}
+              </div>
+            </div>
+            <fieldset className="space-y-1.5">
+              <legend className="text-[13px] font-medium">{t("page_margin")}</legend>
+              <div className="flex gap-1 rounded-lg bg-panel p-1">
+                {PAGINATION_MARGINS.map(value => {
+                  const selected = paginationMargin(data?.layout) === value;
+                  return <Button type="button" key={value} size="xs" className="flex-1" variant={selected ? "secondary" : "ghost"}
+                    aria-pressed={selected} onClick={() => { if (!selected) onPageLayout({ paginationMarginPt: value }); }}>
+                    {t("margin_points", { value })}
+                  </Button>;
+                })}
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">{t("page_margin_help")}</p>
+            </fieldset>
             <div className="space-y-1.5">
               <Button type="button" variant="outline" size="sm" className="w-full" onClick={onRealign}>
                 {tools("menu_realign")}
@@ -308,6 +347,8 @@ export function ThemePanel({ children, selection, photoSelected, theme, onThemeC
             </div>
           </Section>
           {/* Compétences — vignettes illustrées plutôt que boutons texte */}
+          {(hasSkills || hasEntries) && <details className="space-y-4">
+            <summary className="cursor-pointer text-[13px] font-medium">{t("advanced_layout")}</summary>
           {hasSkills && <Section title={t("skill_style")}>
             <div className="grid grid-cols-3 gap-2">
               {SKILL_MODES.map(({ value, label, icon: Icon }) => {
@@ -378,6 +419,7 @@ export function ThemePanel({ children, selection, photoSelected, theme, onThemeC
               <span className="text-xs text-muted-foreground">{t("separator_hint")}</span>
             </div>
           </Section>}
+          </details>}
 
           </>}
       </div>

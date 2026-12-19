@@ -46,7 +46,9 @@ export function ApplicationStats({ items, today, open }: { items: Application[];
           </div>
         ))}
       </div>
-      <div className="grid gap-4 @3xl:grid-cols-2">
+      {!cohort.length ? (
+        <p className="rounded-xl bg-panel p-5 text-sm text-muted-foreground">{t("empty_period")}</p>
+      ) : <div className="grid gap-4 @3xl:grid-cols-2">
         <section className="rounded-xl border border-border-subtle bg-panel p-5">
           <h3 className="mb-5 text-sm font-semibold">{t("distribution")}</h3>
           <div className="space-y-3">
@@ -65,13 +67,13 @@ export function ApplicationStats({ items, today, open }: { items: Application[];
               <div key={start} className="flex flex-1 flex-col items-center gap-2 text-xs">
                 <div className="flex w-full max-w-16 flex-1 flex-col items-center justify-end gap-2 border-b border-divider">
                   <strong className="tabular-nums">{count}</strong>
-                  <div className="w-full rounded-t-md bg-gradient-to-t from-primary/60 to-primary motion-safe:transition-[height] motion-safe:duration-(--motion-slow)" style={{ height: (count / peak) * 80 + "%" }} />
+                  <div className="w-full rounded-t-md bg-primary motion-safe:transition-[height] motion-safe:duration-(--motion-slow)" style={{ height: (count / peak) * 80 + "%" }} />
                 </div>
                 <span className="text-muted-foreground">{new Date(start + "T12:00:00").toLocaleDateString(locale, { month: "short", year: "2-digit" })}</span>
               </div>)}
           </div>
         </section>
-      </div>
+      </div>}
       {!!matches.length && <section className="rounded-xl border border-border-subtle bg-panel px-5 py-3">
         <h3 className="mb-2 text-sm font-semibold">{ta(`stage_${stageFilter}`)} · {matches.length}</h3>
         {matches.map(item => <button type="button" key={item.id} onClick={() => open(item.id)}

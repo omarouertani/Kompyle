@@ -14,6 +14,7 @@ export function cvRevision(cv: CVData): string {
     ? {
         theme: layout.theme,
         pageSize: layout.pageSize,
+        paginationMarginPt: layout.paginationMarginPt,
         sidebarWidth: layout.sidebarWidth,
         sectionTitles: layout.sectionTitles,
         freeElements: layout.freeElements,

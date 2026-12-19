@@ -22,5 +22,8 @@ export function getPageDims(layout?: { pageSize?: PageSizeId } | null): PageDims
   return PAGE_SIZES[layout?.pageSize ?? DEFAULT_PAGE_SIZE] ?? PAGE_SIZES[DEFAULT_PAGE_SIZE];
 }
 
-/** Marge basse réservée en bas de page (pt), partagée par la pagination. */
-export const PAGE_BOTTOM_MARGIN_PT = 24;
+/** Bottom of every page and top of continuation pages. The first header belongs to the template. */
+export const PAGINATION_MARGINS = [24, 36, 48, 60] as const;
+export function paginationMargin(layout?: { paginationMarginPt?: number } | null) {
+  return PAGINATION_MARGINS.find(value => value === layout?.paginationMarginPt) ?? 24;
+}

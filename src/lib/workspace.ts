@@ -20,7 +20,7 @@ export function agenda(items: Application[], today: string) {
 }
 
 export type Visit = { id: string; kind: "cv" | "letter"; at: number };
-export type WorkspaceDocument = { row: CVProfile; kind: Visit["kind"]; profile: string; at?: number };
+export type WorkspaceDocument = { row: CVProfile; kind: Visit["kind"]; profile: string; profileSlug: string; at?: number };
 
 export function readVisits(raw: string | null): Visit[] {
   try {
@@ -42,7 +42,7 @@ export function workspaceDocuments(rows: CVProfile[], visits: Visit[]): Workspac
     for (const row of [...bases, ...adaptations]) {
       const add = (kind: Visit["kind"]) => {
         const at = visits.find((visit) => visit.id === row.id && visit.kind === kind)?.at;
-        documents.push({ row, kind, profile: root.name, at });
+        documents.push({ row, kind, profile: root.name, profileSlug: root.slug, at });
       };
       add("cv");
       if (row.has_letter) add("letter");

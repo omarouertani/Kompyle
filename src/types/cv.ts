@@ -174,6 +174,7 @@ export type BlockTextAlign = "left" | "center" | "right" | "justify";
 export interface CVLayout {
   /** Format de page (A4 par défaut ; Letter pour l'Amérique du Nord). */
   pageSize?: PageSizeId;
+  paginationMarginPt?: number;
   sidebarWidth?: number; // largeur de la colonne latérale, en points (défaut 165)
   pages: LayoutPage[];
   theme?: CVTheme;       // Thème de couleurs personnalisé

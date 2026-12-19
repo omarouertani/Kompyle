@@ -33,6 +33,190 @@
   },
   "releases": [
     {
+      "version": "0.20.0",
+      "date": "2026-12-19",
+      "type": "feature",
+      "summary": {
+        "fr": "Reprenez vos documents depuis l’accueil et accédez plus vite à vos candidatures dans un espace de travail réorganisé.",
+        "en": "Resume documents from Home and reach your applications faster in the redesigned workspace."
+      },
+      "features": [
+        {
+          "id": "home-resume-panel",
+          "target": "home",
+          "title": {
+            "fr": "Reprendre son travail",
+            "en": "Pick up where you left off"
+          },
+          "body": {
+            "fr": "Sur l’accueil, ouvrez le dernier document avec <b>Reprendre</b> ou cliquez sur les compteurs pour consulter les statistiques.",
+            "en": "On Home, choose <b>Resume</b> to reopen your latest document or select the counts for application statistics."
+          }
+        },
+        {
+          "id": "library-linked-search",
+          "title": {
+            "fr": "Retrouver un CV par entreprise",
+            "en": "Find a CV by company"
+          },
+          "body": {
+            "fr": "Dans la bibliothèque, combinez un poste, une langue ou une entreprise liée. Le repère <b>Résultat</b> indique les versions trouvées.",
+            "en": "In the library, combine a role, language or linked company. Look for the <b>Match</b> label on each matching version."
+          }
+        },
+        {
+          "id": "library-cover-letters",
+          "title": {
+            "fr": "Lettres dans la bibliothèque",
+            "en": "Cover letters in the library"
+          },
+          "body": {
+            "fr": "Le bouton <b>Reprendre</b> indique le CV qui sera ouvert. Utilisez <b>Lettre</b> sur la ligne d’un CV pour ouvrir sa lettre enregistrée.",
+            "en": "The library shows which CV <b>Resume</b> opens. Select the cover letter button on a CV row to open its saved letter."
+          }
+        },
+        {
+          "id": "workspace-palette-filters",
+          "title": {
+            "fr": "Recherche par catégorie",
+            "en": "Search by category"
+          },
+          "body": {
+            "fr": "Ouvrez la palette depuis le champ <b>Rechercher</b> au centre de la barre du haut. Filtrez par documents, commandes ou candidatures sans effacer votre recherche. Tapez un raccourci comme <b>G B</b> pour retrouver sa commande.",
+            "en": "Open the palette from the <b>Search</b> field in the middle of the title bar. Filter documents, commands or applications without clearing your search. Type a shortcut like <b>G B</b> to find its command."
+          }
+        },
+        {
+          "id": "workspace-tab-menu",
+          "title": {
+            "fr": "Rouvrir un onglet",
+            "en": "Reopen a tab"
+          },
+          "body": {
+            "fr": "Cliquez sur la flèche à droite des onglets pour retrouver un document ouvert ou rouvrir le dernier onglet fermé. Un point signale les modifications en attente de sauvegarde.",
+            "en": "Use the arrow to the right of the tabs to find an open document or reopen the last closed tab. A dot marks unsaved changes."
+          }
+        },
+        {
+          "id": "workspace-document-tabs",
+          "target": "doc-tabs",
+          "title": {
+            "fr": "Onglets de documents",
+            "en": "Document tabs"
+          },
+          "body": {
+            "fr": "Retrouvez jusqu’à six CV et lettres récemment ouverts au-dessus de l’éditeur. Utilisez les flèches pour parcourir les onglets et Entrée pour ouvrir le document. Fermer un onglet conserve le document dans la bibliothèque.",
+            "en": "Switch between up to six recently opened CVs and letters above the editor. Use the arrow keys to move between tabs and Enter to open the document. Closing a tab keeps the document in your library."
+          }
+        },
+        {
+          "id": "workspace-focus-mode",
+          "target": "canvas-toolbar",
+          "title": {
+            "fr": "Mode concentration",
+            "en": "Focus mode"
+          },
+          "body": {
+            "fr": "Dans un CV ou une lettre, utilisez <b>Maj + F11</b> pour masquer les panneaux, puis réutilisez le raccourci pour les retrouver.",
+            "en": "In a CV or letter, press <b>Shift + F11</b> to hide the panels. Press again to restore them."
+          }
+        },
+        {
+          "id": "sidebar-workspace-shortcuts",
+          "target": "applications",
+          "title": {
+            "fr": "Raccourcis de navigation",
+            "en": "Sidebar shortcuts"
+          },
+          "body": {
+            "fr": "Dans la barre latérale déployée, ouvrez le calendrier, les statistiques ou un document récent du profil actif. Candidatures retrouve votre dernière vue Liste ou Tableau sur cet appareil.",
+            "en": "Use the expanded sidebar to open the calendar, statistics or a recent document from your current profile."
+          }
+        },
+        {
+          "id": "board-quick-create",
+          "target": "applications",
+          "title": {
+            "fr": "Ajout dans les colonnes vides",
+            "en": "Add to an empty column"
+          },
+          "body": {
+            "fr": "Dans le Kanban, cliquez sur <b>Nouvelle candidature</b> dans une colonne vide pour créer une fiche à cette étape. Les initiales identifient chaque entreprise et une icône indique le CV associé.",
+            "en": "In Kanban, select <b>New application</b> in an empty column to start at that stage. Initials identify companies and a document icon indicates a linked CV."
+          }
+        },
+        {
+          "id": "navigation-layout",
+          "target": "doc-tabs",
+          "title": {
+            "fr": "Navigation personnalisable",
+            "en": "Custom navigation"
+          },
+          "body": {
+            "fr": "Votre profil de CV est en haut de la barre latérale. Faites glisser son bord et repliez les groupes par leur titre. Les flèches à côté de la recherche reviennent à une vue précédente.",
+            "en": "Your CV profile now sits at the top of the sidebar. Drag the sidebar edge and select group headings to collapse sections. The arrows beside the search field revisit views."
+          }
+        },
+        {
+          "id": "shortcut-filter",
+          "target": "settings",
+          "title": { "fr": "Filtrer les raccourcis", "en": "Shortcut filter" },
+          "body": {
+            "fr": "Dans l’aide <b>?</b> et dans <b>Paramètres → Raccourcis clavier</b>, tapez un nom ou une combinaison comme <b>Ctrl+K</b> pour retrouver un raccourci. Échap efface le filtre.",
+            "en": "In the <b>?</b> help and in <b>Settings → Keyboard shortcuts</b>, type a name or keys such as <b>Ctrl+K</b> to find a shortcut. Escape clears the filter."
+          }
+        },
+        {
+          "id": "appearance-density",
+          "target": "settings",
+          "title": {
+            "fr": "Densité et noir OLED",
+            "en": "Density and OLED black"
+          },
+          "body": {
+            "fr": "Dans <b>Paramètres → Général</b>, choisissez le thème, la densité de navigation et le fond du thème sombre à l’aide d’aperçus. La langue de l’interface se règle au même endroit.",
+            "en": "In <b>Settings → General</b>, choose the theme, navigation density and dark background from previews. You can also set the interface language here."
+          }
+        },
+        {
+          "id": "inspector-paper",
+          "target": "canvas-toolbar",
+          "title": {
+            "fr": "Format de la page",
+            "en": "Paper size"
+          },
+          "body": {
+            "fr": "Dans l’inspecteur, choisissez A4 ou Letter et réglez les marges de pagination sous Mise en page. Vérifiez les sauts de page dans l’aperçu PDF.",
+            "en": "Choose A4 or Letter and adjust pagination margins under Layout in the inspector. Check the page breaks in the PDF preview."
+          }
+        },
+        {
+          "id": "inspector-assistant",
+          "target": "assistant-toggle",
+          "title": {
+            "fr": "Assistant sur une sélection",
+            "en": "Assistant for a selection"
+          },
+          "body": {
+            "fr": "Sélectionnez une expérience dans le CV, puis ouvrez l’Assistant depuis l’inspecteur pour cibler votre demande. Vérifiez la sélection avant l’envoi.",
+            "en": "Select an experience in the CV, then open the Assistant from the inspector to focus your request. Check your selection before sending."
+          }
+        },
+        {
+          "id": "applications-sort",
+          "target": "applications",
+          "title": {
+            "fr": "Tri des candidatures",
+            "en": "Application sorting"
+          },
+          "body": {
+            "fr": "Dans la liste, triez par échéance, date de création ou entreprise. La prochaine échéance apparaît sur la fiche.",
+            "en": "Sort the list by due date, creation date or company. The detail view shows the next due date."
+          }
+        }
+      ]
+    },
+    {
       "version": "0.19.0",
       "date": "2026-12-18",
       "type": "feature",

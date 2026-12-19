@@ -197,8 +197,13 @@ export function AssistantPanel(props: AssistantPanelProps) {
       const scope = scopeFromCanvasSelection(ids, cv);
       if (scope) setCvScopeKey(cvScopeKey(scope));
     };
+    const showSelection = () => setView("document");
     window.addEventListener(CANVAS_SELECTION_EVENT, onSelection);
-    return () => window.removeEventListener(CANVAS_SELECTION_EVENT, onSelection);
+    window.addEventListener("kompyle:edit-selection", showSelection);
+    return () => {
+      window.removeEventListener(CANVAS_SELECTION_EVENT, onSelection);
+      window.removeEventListener("kompyle:edit-selection", showSelection);
+    };
   }, [cv]);
 
   const baseInput = {

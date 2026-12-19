@@ -1,5 +1,8 @@
 {
   "Home": {
+    "search_scope": "Filter results",
+    "all_results": "All",
+    "matching_results": "{count, plural, one {# result} other {# results}}",
     "find": "Search",
     "period": "Dates",
     "up": "Move up",
@@ -54,7 +57,8 @@
     "cv_switcher": "Switch CV",
     "sample_cv": "Sample CV",
     "import_cv": "Import a CV…",
-    "save_hint": "Save ({shortcut})"
+    "save_hint": "Save ({shortcut})",
+    "search_or_command": "Search or run a command"
   },
   "LeftPanel": {
     "tab_ai": "AI",
@@ -176,12 +180,23 @@
     "invalid_range": "The end date is before the start date."
   },
   "ProfileLibrary": {
+    "open_letter": "Open the cover letter for {name}",
+    "search_help": "Try another name, language or company. All search terms must match the same CV.",
+    "resume_target": "Resume editing",
+    "resume_named": "Resume {name}",
+    "open_named": "Open {name}",
+    "version_actions": "Actions for {name}",
+    "modified_on": "Modified {date}",
     "title": "CV library",
     "back": "Back",
     "import": "Import",
     "create": "Blank CV",
     "profile_list": "Profiles",
-    "search": "Search by profile or role",
+    "search": "Search by profile, role, language or company",
+    "search_hint": "Search CVs",
+    "clear_search": "Clear search",
+    "match": "Match",
+    "result_count": "{count, plural, one {# profile found} other {# profiles found}}",
     "filter": "Filter profiles",
     "active": "Active",
     "favorites": "Favorites",
@@ -433,6 +448,7 @@
     "methodology_conflicts": "{count, plural, one {# disagreement} other {# disagreements}} between the engines, resolved in favour of your CV's evidence:",
     "methodology_ai_subscores": "AI sub-scores",
     "methodology_version": "Methodology v{version}",
+    "review_evidence": "Review",
     "requirements_title": "Requirements of the posting",
     "requirements_meta": "{matched} of {total} demonstrated",
     "group_missing": "Missing",
@@ -1102,6 +1118,11 @@
     "button_title": "Theme & dimensions",
     "button": "Theme",
     "heading": "Customize theme",
+    "page_margin": "Pagination margins",
+    "margin_points": "{value} pt",
+    "page_margin_help": "At the bottom of every page and the top of each page after the first.",
+    "paper_size": "Paper size",
+    "advanced_layout": "Advanced options",
     "palettes": "Palettes",
     "colors": "Colors",
     "accent": "Accent",
@@ -1328,9 +1349,19 @@
     "show_shortcuts": "Show keyboard shortcuts",
     "platform": "Shortcuts for {system}",
     "commandKey": "Command",
-    "systems": { "win32": "Windows", "darwin": "macOS", "linux": "Linux" },
-    "groups": { "navigation": "Navigation", "global": "Application", "assistant": "Assistant", "canvas": "CV editor" },
+    "systems": {
+      "win32": "Windows",
+      "darwin": "macOS",
+      "linux": "Linux"
+    },
+    "groups": {
+      "navigation": "Navigation",
+      "global": "Application",
+      "assistant": "Assistant",
+      "canvas": "CV editor"
+    },
     "commands": "Command palette",
+    "focusMode": "Toggle focus mode (CV and letter)",
     "cyclePanes": "Move focus between the document and Assistant",
     "save": "Save the CV",
     "import": "Import a CV",
@@ -1350,7 +1381,14 @@
     "ungroupBlocks": "Ungroup selected blocks",
     "bold": "Make text bold",
     "italic": "Italicize text",
-    "underline": "Underline text"
+    "underline": "Underline text",
+    "shiftKey": "Shift",
+    "controlKey": "Control",
+    "filter_label": "Filter shortcuts",
+    "filter_placeholder": "Name or keys, e.g. Ctrl+K",
+    "filter_clear": "Clear filter",
+    "filter_count": "{count, plural, =0 {No shortcuts} one {# shortcut} other {# shortcuts}}",
+    "filter_empty": "No shortcut matches “{query}”."
   },
   "Backup": {
     "last_backup": "Last backup downloaded on this device: {when}.",
@@ -1405,6 +1443,9 @@
     "mismatch": "Enter the same password of at least 8 characters twice."
   },
   "Settings": {
+    "find_setting": "Find a setting",
+    "clear_filter": "Clear search",
+    "no_setting": "No settings found. Try another term.",
     "toolbar_labels": "Editor toolbar",
     "toolbar_labels_help": "Shows the names of Undo, Redo, Add a page and Realign next to their icons.",
     "toolbar_labels_icons": "Icons",
@@ -1431,6 +1472,14 @@
     "language_fr": "Français",
     "language_en": "English",
     "theme": "Theme",
+    "dark_surface": "Dark theme background",
+    "dark_surface_help": "OLED black dims panels in dark mode.",
+    "graphite": "Graphite",
+    "oled": "OLED black",
+    "density": "Density",
+    "density_help": "Adjust navigation and list spacing on larger screens without changing your CV.",
+    "comfortable": "Comfortable",
+    "compact": "Compact",
     "theme_help": "System follows the light or dark mode of your computer.",
     "theme_light": "Light",
     "theme_dark": "Dark",
@@ -1478,6 +1527,18 @@
   "Workspace": {
     "document_required": "Open a CV to use this command.",
     "skip_content": "Skip to main content",
+    "tab_save_failed": "Could not save your changes. Your tab is still open.",
+    "retry_tab_save": "Retry",
+    "tab_menu": "Manage tabs",
+    "tab_unsaved": "Unsaved changes",
+    "reopen_tab": "Reopen last closed tab",
+    "document_tabs": "Open documents",
+    "close_tab": "Close tab {name}",
+    "previous_view": "Previous view",
+    "next_view": "Next view",
+    "resize_navigation": "Resize navigation",
+    "leave_focus_mode": "Exit focus mode",
+    "focus_mode": "Focus mode",
     "resize_assistant": "Resize the Assistant pane",
     "resize_list": "Resize the list pane",
     "views_label": "Document views",
@@ -1969,6 +2030,7 @@
     "cancel": "Cancel"
   },
   "Tracking": {
+    "empty_period": "No applications were created in this period. Choose a longer period.",
     "left": "Previous columns",
     "right": "Next columns",
     "schedule": "Schedule · {kind}",
@@ -2015,6 +2077,13 @@
     "system": "System notifications"
   },
   "Applications": {
+    "order_list": "Sort applications",
+    "order_due": "Due date",
+    "order_recent": "Newest first",
+    "order_company": "Company",
+    "more_actions": "Application actions",
+    "next_action": "Next due",
+    "linked_cv": "Linked CV",
     "pick": "Select {name}",
     "picked": "selected",
     "picked_count": "{count, plural, one {# application selected} other {# applications selected}}",

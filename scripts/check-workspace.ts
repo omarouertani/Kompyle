@@ -22,6 +22,8 @@ assert.equal(docs.length, 4);
 assert.equal(docs[0].kind, "letter");
 assert.equal(docs[0].row.locale, "en");
 assert.equal(docs[0].profile, "Jane Doe");
+assert.equal(docs[0].profileSlug, "jane");
+assert.equal(workspaceDocuments(rows.map(row => ({ ...row, archived: true })), visits).length, 0);
 assert.equal(docs[1].row.id, "fr");
 assert.deepEqual(workspaceDocuments(rows.map((row) => ({ ...row, archived: !row.is_adaptation })), visits), []);
 assert.equal(workspaceDocuments([profile], visits).length, 1);

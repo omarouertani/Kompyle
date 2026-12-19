@@ -1,5 +1,6 @@
 "use client";
 
+import { stageColor } from "./ApplicationBoard";
 import { SidebarPanel, useSidebarHost } from "@/components/workspace/Sidebar";
 
 import { useMemo, useState } from "react";
@@ -61,16 +62,19 @@ export function ApplicationCalendar({ items, today, open, create, schedule }: {
           {days.map(day => {
             const entries = byDay.get(day) ?? [];
             const inMonth = day.slice(0, 7) === month.slice(0, 7);
-            return <button type="button" id={"tracking-" + day} key={day} aria-pressed={selected === day}
+            const agendaLabel = entries.map(({ kind, date, item }) =>
+              [ta(kind), kind === "interview" && date.slice(11, 16), item.company, item.title].filter(Boolean).join(" · ")
+            ).join("\n");
+            return <button type="button" title={agendaLabel || undefined} id={"tracking-" + day} key={day} aria-pressed={selected === day}
               aria-current={day === today ? "date" : undefined} onClick={() => change(day)}
-              aria-label={format(day, { dateStyle: "full" }) + " · " + t("events", { count: entries.length })}
+              aria-label={format(day, { dateStyle: "full" }) + " · " + t("events", { count: entries.length }) + (agendaLabel ? " · " + agendaLabel : "")}
               tabIndex={selected === day ? 0 : -1}
               onKeyDown={event => {
                 const step = new Map([["ArrowLeft", -1], ["ArrowRight", 1], ["ArrowUp", -7], ["ArrowDown", 7]]).get(event.key);
                 if (step) { event.preventDefault(); focusDay(shiftDate(day, step)); }
               }}
               className={cn("flex min-h-12 flex-col items-center gap-1 bg-elevated p-1 text-xs hover:bg-muted @2xl:min-h-20 @2xl:items-start",
-                !inMonth && "bg-chrome text-muted-foreground", selected === day && "bg-selected text-primary font-semibold")}>
+                !inMonth && "bg-chrome text-muted-foreground", selected === day && "bg-selected text-primary font-semibold ring-1 ring-inset ring-primary")}>
               <span className={cn("grid size-6 place-items-center rounded-full font-medium tabular-nums", today === day && "bg-primary text-primary-foreground")}>{Number(day.slice(-2))}</span>
               <span className="flex w-full justify-center gap-1 @2xl:flex-col">
                 {entries.slice(0, 2).map(event => <span key={event.key} className={cn("size-1.5 truncate rounded-full text-left @2xl:h-auto @2xl:w-full @2xl:rounded @2xl:px-1 @2xl:text-xs",
@@ -117,7 +121,11 @@ export function ApplicationCalendar({ items, today, open, create, schedule }: {
                   {kind === "interview" ? <CalendarDays size={13} className="text-chart-2" /> : <Clock3 size={13} className="text-primary" />}
                   {ta(kind)} · {format(day, { day: "numeric", month: "short" })} {date.slice(11, 16)}
                 </span>
-                <strong className="block truncate text-sm">{item.company}</strong><span className="block truncate">{item.title}</span>
+                <strong className="block break-words text-sm">{item.company}</strong>
+                <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span aria-hidden className={cn("size-2 rounded-full", stageColor[item.stage])} />
+                  {ta("stage_" + item.stage)}
+                </span><span className="block break-words">{item.title}</span>
               </button>)}
           </div>
         ))}

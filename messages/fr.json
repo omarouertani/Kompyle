@@ -1,5 +1,8 @@
 {
   "Home": {
+    "search_scope": "Filtrer les résultats",
+    "all_results": "Tout",
+    "matching_results": "{count, plural, =0 {Aucun résultat} one {# résultat} other {# résultats}}",
     "find": "Rechercher",
     "period": "Période",
     "up": "Monter",
@@ -54,7 +57,8 @@
     "cv_switcher": "Changer de CV",
     "sample_cv": "CV d'exemple",
     "import_cv": "Importer un CV…",
-    "save_hint": "Enregistrer ({shortcut})"
+    "save_hint": "Enregistrer ({shortcut})",
+    "search_or_command": "Rechercher ou exécuter une commande"
   },
   "LeftPanel": {
     "tab_ai": "IA",
@@ -176,12 +180,23 @@
     "invalid_range": "La date de fin est antérieure à la date de début."
   },
   "ProfileLibrary": {
+    "open_letter": "Ouvrir la lettre associée à {name}",
+    "search_help": "Essayez un autre nom, une langue ou une entreprise. Tous les termes doivent correspondre au même CV.",
+    "resume_target": "CV à reprendre",
+    "resume_named": "Reprendre {name}",
+    "open_named": "Ouvrir {name}",
+    "version_actions": "Actions pour {name}",
+    "modified_on": "Modifié le {date}",
     "title": "Bibliothèque de CV",
     "back": "Retour",
     "import": "Importer",
     "create": "CV vierge",
     "profile_list": "Profils",
-    "search": "Rechercher un profil ou un poste",
+    "search": "Rechercher un profil, un poste, une langue ou une entreprise",
+    "search_hint": "Rechercher dans les CV",
+    "clear_search": "Effacer la recherche",
+    "match": "Résultat",
+    "result_count": "{count, plural, one {# profil trouvé} other {# profils trouvés}}",
     "filter": "Filtrer les profils",
     "active": "Actifs",
     "favorites": "Favoris",
@@ -433,6 +448,7 @@
     "methodology_conflicts": "{count, plural, one {# désaccord} other {# désaccords}} entre les moteurs, tranché en faveur des preuves de votre CV :",
     "methodology_ai_subscores": "Sous-scores de l'IA",
     "methodology_version": "Méthodologie v{version}",
+    "review_evidence": "Examiner",
     "requirements_title": "Exigences de l'offre",
     "requirements_meta": "{matched} sur {total} démontrées",
     "group_missing": "Manquantes",
@@ -1102,6 +1118,11 @@
     "button_title": "Thème & dimensions",
     "button": "Thème",
     "heading": "Personnaliser le thème",
+    "page_margin": "Marges de pagination",
+    "margin_points": "{value} pt",
+    "page_margin_help": "En bas de chaque page et en haut à partir de la deuxième page.",
+    "paper_size": "Format du papier",
+    "advanced_layout": "Options avancées",
     "palettes": "Palettes",
     "colors": "Couleurs",
     "accent": "Accent",
@@ -1328,9 +1349,19 @@
     "show_shortcuts": "Afficher les raccourcis clavier",
     "platform": "Raccourcis pour {system}",
     "commandKey": "Commande",
-    "systems": { "win32": "Windows", "darwin": "macOS", "linux": "Linux" },
-    "groups": { "navigation": "Navigation", "global": "Application", "assistant": "Assistant", "canvas": "Éditeur de CV" },
+    "systems": {
+      "win32": "Windows",
+      "darwin": "macOS",
+      "linux": "Linux"
+    },
+    "groups": {
+      "navigation": "Navigation",
+      "global": "Application",
+      "assistant": "Assistant",
+      "canvas": "Éditeur de CV"
+    },
     "commands": "Palette de commandes",
+    "focusMode": "Activer ou quitter le mode concentration (CV et lettre)",
     "cyclePanes": "Basculer le focus entre le document et l’Assistant",
     "save": "Enregistrer le CV",
     "import": "Importer un CV",
@@ -1350,7 +1381,14 @@
     "ungroupBlocks": "Dégrouper les blocs sélectionnés",
     "bold": "Mettre le texte en gras",
     "italic": "Mettre le texte en italique",
-    "underline": "Souligner le texte"
+    "underline": "Souligner le texte",
+    "shiftKey": "Maj",
+    "controlKey": "Contrôle",
+    "filter_label": "Filtrer les raccourcis",
+    "filter_placeholder": "Nom ou touches, par ex. Ctrl+K",
+    "filter_clear": "Effacer le filtre",
+    "filter_count": "{count, plural, =0 {Aucun raccourci} one {# raccourci} other {# raccourcis}}",
+    "filter_empty": "Aucun raccourci ne correspond à « {query} »."
   },
   "Backup": {
     "last_backup": "Dernière sauvegarde téléchargée sur cet appareil : {when}.",
@@ -1405,6 +1443,9 @@
     "mismatch": "Saisissez deux fois le même mot de passe d’au moins 8 caractères."
   },
   "Settings": {
+    "find_setting": "Rechercher un réglage",
+    "clear_filter": "Effacer la recherche",
+    "no_setting": "Aucun réglage trouvé. Essayez un autre terme.",
     "toolbar_labels": "Barre d’outils de l’éditeur",
     "toolbar_labels_help": "Affiche le nom des commandes Annuler, Rétablir, Ajouter une page et Réaligner à côté de leur icône.",
     "toolbar_labels_icons": "Icônes",
@@ -1431,6 +1472,14 @@
     "language_fr": "Français",
     "language_en": "English",
     "theme": "Thème",
+    "dark_surface": "Fond du thème sombre",
+    "dark_surface_help": "Le noir OLED réduit la luminosité des panneaux en mode sombre.",
+    "graphite": "Graphite",
+    "oled": "Noir OLED",
+    "density": "Densité",
+    "density_help": "Ajuste l’espacement de la navigation et des listes sur grand écran sans modifier le CV.",
+    "comfortable": "Confortable",
+    "compact": "Compacte",
     "theme_help": "Système suit le mode clair ou sombre de votre ordinateur.",
     "theme_light": "Clair",
     "theme_dark": "Sombre",
@@ -1478,6 +1527,18 @@
   "Workspace": {
     "document_required": "Ouvrez un CV pour utiliser cette commande.",
     "skip_content": "Aller au contenu principal",
+    "tab_save_failed": "Échec de la sauvegarde. Votre onglet reste ouvert.",
+    "retry_tab_save": "Réessayer",
+    "tab_menu": "Gérer les onglets",
+    "tab_unsaved": "Modifications non enregistrées",
+    "reopen_tab": "Rouvrir le dernier onglet fermé",
+    "document_tabs": "Documents ouverts",
+    "close_tab": "Fermer l’onglet {name}",
+    "previous_view": "Vue précédente",
+    "next_view": "Vue suivante",
+    "resize_navigation": "Redimensionner la navigation",
+    "leave_focus_mode": "Quitter le mode concentration",
+    "focus_mode": "Mode concentration",
     "resize_assistant": "Redimensionner le panneau Assistant",
     "resize_list": "Redimensionner la liste",
     "views_label": "Vues du document",
@@ -1969,6 +2030,7 @@
     "cancel": "Annuler"
   },
   "Tracking": {
+    "empty_period": "Aucune candidature créée sur cette période. Choisissez une période plus longue.",
     "left": "Colonnes précédentes",
     "right": "Colonnes suivantes",
     "schedule": "Planifier · {kind}",
@@ -2015,6 +2077,13 @@
     "system": "Notifications système"
   },
   "Applications": {
+    "order_list": "Trier les candidatures",
+    "order_due": "Échéance",
+    "order_recent": "Plus récentes",
+    "order_company": "Entreprise",
+    "more_actions": "Actions de la candidature",
+    "next_action": "Prochaine échéance",
+    "linked_cv": "CV associé",
     "pick": "Sélectionner {name}",
     "picked": "sélectionnée",
     "picked_count": "{count, plural, one {# candidature sélectionnée} other {# candidatures sélectionnées}}",

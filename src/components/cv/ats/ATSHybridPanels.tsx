@@ -218,13 +218,26 @@ export function ATSRequirementsPanel({ analysis }: { analysis: HybridATSAnalysis
       <div className="flex flex-col gap-6">
         <RequirementGroup title={t("group_missing")} color="var(--ats-poor)" items={missing} empty={t("group_missing_empty")} />
         <RequirementGroup title={t("group_partial")} color="var(--ats-warning)" items={partial} empty={t("group_partial_empty")} />
-        <RequirementGroup title={t("group_matched")} color="var(--ats-excellent)" items={matched} empty={t("group_matched_empty")} />
+        <RequirementGroup collapsed title={t("group_matched")} color="var(--ats-excellent)" items={matched} empty={t("group_matched_empty")} />
       </div>
     </Panel>
   );
 }
 
-function RequirementGroup({ title, color, items, empty }: { title: string; color: string; items: HybridRequirement[]; empty: string }) {
+function RequirementGroup({ title, color, items, empty, collapsed }: { collapsed?: boolean; title: string; color: string; items: HybridRequirement[]; empty: string }) {
+  const rows = items.length === 0 ? <Empty>{empty}</Empty> : (
+    <ul className="flex flex-col divide-y divide-border rounded-lg border border-border/70">
+      {items.map(r => <RequirementRow key={r.id} r={r} />)}
+    </ul>
+  );
+  if (collapsed && items.length) return (
+    <details>
+      <summary className="cursor-pointer py-1 text-[13px] font-medium marker:text-muted-foreground">
+        {title} <span className="ml-1 tabular-nums text-muted-foreground">{items.length}</span>
+      </summary>
+      <div className="mt-2">{rows}</div>
+    </details>
+  );
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2 text-[13px] font-medium text-foreground">
@@ -232,7 +245,7 @@ function RequirementGroup({ title, color, items, empty }: { title: string; color
         {title}
         <span className="tabular-nums text-muted-foreground">{items.length}</span>
       </div>
-      {items.length === 0 ? <Empty>{empty}</Empty> : <ul className="flex flex-col divide-y divide-border rounded-lg border border-border/70">{items.map((r) => <RequirementRow key={r.id} r={r} />)}</ul>}
+      {rows}
     </div>
   );
 }
@@ -247,6 +260,8 @@ function RequirementRow({ r }: { r: HybridRequirement }) {
         <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-sm [&::-webkit-details-marker]:hidden">
           <Dot color={color} />
           <span className="font-medium text-foreground">{requirementName(r, t)}</span>
+          {(r.status === "missing" || r.status === "unverified") &&
+            <span className="text-xs font-medium text-primary group-open:hidden">{t("review_evidence")}</span>}
           <Tag color={r.importance === "critical" ? "var(--ats-poor)" : undefined}>{t(`importance_${r.importance}`)}</Tag>
           <Tag>{t(`category_${r.category}`)}</Tag>
           <span className="ml-auto text-xs" style={{ color }}>{t(`status_req_${r.status}`)}</span>

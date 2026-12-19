@@ -131,7 +131,7 @@ export function BackupSection({ save, blocked }: { save: () => Promise<boolean>;
   return (
     <div className="space-y-4">
       <fieldset disabled={disabled} className="space-y-3 rounded-xl border border-divider bg-panel p-4">
-        <h4 className="flex items-center gap-2 text-sm font-semibold"><Download size={16} />{t("export")}</h4>
+        <h4 data-setting="export" tabIndex={-1} className="flex scroll-my-6 items-center gap-2 text-sm font-semibold"><Download size={16} />{t("export")}</h4>
         {lastBackup !== undefined && <p role="status" className={staleBackup ? "text-xs font-medium text-warning" : "text-xs text-muted-foreground"}>
           {lastBackupDate
             ? <span title={date(lastBackupDate.toISOString())}>{t("last_backup", { when: format.relativeTime(lastBackupDate) })}</span>
@@ -157,7 +157,7 @@ export function BackupSection({ save, blocked }: { save: () => Promise<boolean>;
       </fieldset>
 
       <fieldset disabled={disabled} className="space-y-3 rounded-xl border border-divider p-4">
-        <h4 className="flex items-center gap-2 text-sm font-semibold"><Upload size={16} />{t("restore")}</h4>
+        <h4 data-setting="restore" tabIndex={-1} className="flex scroll-my-6 items-center gap-2 text-sm font-semibold"><Upload size={16} />{t("restore")}</h4>
         <p className="text-xs leading-relaxed text-muted-foreground">{t("inspect")}</p>
         <input ref={chooser} type="file" hidden accept=".kompyle" onChange={(event) => {
           const file = event.target.files?.[0];

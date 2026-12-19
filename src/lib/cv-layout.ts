@@ -1,6 +1,6 @@
 import { bakeFreeElementPositions, freePositionsOf } from "@/lib/free-elements";
 import type { BlockState, CVData, CVLayout, ElementPosition, LayoutPage, SectionId } from "@/types/cv";
-import { getPageDims, PAGE_BOTTOM_MARGIN_PT } from "@/lib/page-size";
+import { getPageDims, paginationMargin } from "@/lib/page-size";
 import { applyTemplateTheme, DEFAULT_TEMPLATE, isCollectionTemplate, getTemplateDef, getTemplateEngine } from "@/lib/cv-templates";
 import { builtInSectionTitle, cvDocText, cvLanguage, sectionLabels } from "@/lib/cv-i18n";
 
@@ -711,8 +711,8 @@ export function computePaginatedFlow(
   // un saut de page. On privilégie un document compact mais aéré.
   const MIN_SECTION_GAP = 4;
   const FIRST_START = isChaima ? 100 : 95; // sous le header / la photo
-  const NEXT_START = 24; // haut des pages suivantes
-  const PAGE_BOTTOM = getPageDims(layout).heightPt - PAGE_BOTTOM_MARGIN_PT; // marge basse (A4 ou Letter)
+  const NEXT_START = paginationMargin(layout); // haut des pages suivantes
+  const PAGE_BOTTOM = getPageDims(layout).heightPt - NEXT_START; // marge basse (A4 ou Letter)
   // Tolérance de débordement : un dépassement inférieur à ce seuil ne déclenche
   // PAS de saut de page (évite d'exiler une section pour quelques points).
   const OVERFLOW_TOL = 16;

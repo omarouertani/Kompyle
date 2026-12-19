@@ -3,14 +3,14 @@
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
-import { CalendarDays, Clock3, GripVertical, Plus } from "@/components/icons";
+import { CalendarDays, Clock3, FileText, GripVertical, Plus } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { APPLICATION_STAGES, isClosedApplication, type Application, type ApplicationStage } from "@/lib/applications";
 import { cn } from "@/lib/utils";
 
 export const stageColor: Record<ApplicationStage, string> = {
-  preparing: "bg-muted-foreground", sent: "bg-primary", interview: "bg-chart-2", offer: "bg-warning",
+  preparing: "bg-muted-foreground", sent: "bg-info", interview: "bg-chart-2", offer: "bg-warning",
   accepted: "bg-success", rejected: "bg-destructive", withdrawn: "bg-muted-foreground/60",
 };
 
@@ -37,7 +37,7 @@ interface Actions {
   };
 }
 
-export function ApplicationBoard({ items, ...actions }: Actions & { items: Application[] }) {
+export function ApplicationBoard({ items, panelRef, ...actions }: Actions & { items: Application[]; panelRef?: React.Ref<HTMLDivElement> }) {
   const [dragging, setDragging] = useState<Application | null>(null);
   const stages = APPLICATION_STAGES;
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
@@ -49,7 +49,7 @@ export function ApplicationBoard({ items, ...actions }: Actions & { items: Appli
         if (dragging && stage && stage !== dragging.stage) actions.move(dragging, stage);
         setDragging(null);
       }}>
-      <div id="tracking-board" className="flex min-h-0 flex-1 gap-3 overflow-x-auto bg-workspace px-3 pb-3" aria-label={t("board")}>
+      <div ref={panelRef} id="tracking-board" className="flex min-h-0 flex-1 gap-3 overflow-x-auto bg-workspace px-3 pb-3" aria-label={t("board")}>
         {stages.map(stage => <Lane key={stage} stage={stage} items={items.filter(item => item.stage === stage)} {...actions} />)}
       </div>
       <DragOverlay dropAnimation={null}>
@@ -68,7 +68,7 @@ function Lane({ items, stage, ...actions }: Actions & { items: Application[]; st
   const label = t(`stage_${stage}`);
   return (
     <div ref={setNodeRef} className={cn(
-      "flex w-[clamp(232px,calc(20%_-_10px),320px)] shrink-0 flex-col transition-colors",
+      "flex w-[clamp(232px,calc(20%_-_10px),320px)] shrink-0 flex-col rounded-xl border border-transparent bg-panel transition-colors",
       isOver && "border-primary bg-selected")}>
       <header className="flex items-center gap-2 px-3 py-2">
         <span className={cn("size-2 rounded-full", stageColor[stage])} />
@@ -79,7 +79,12 @@ function Lane({ items, stage, ...actions }: Actions & { items: Application[]; st
       </header>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-2 pb-3">
         {items.map(item => <Card key={item.id} item={item} {...actions} />)}
-        {!items.length && <div className={cn("border-t border-divider p-4 text-center text-xs text-muted-foreground", !isOver && "hidden")}>{tr("drop")}</div>}
+        {!items.length && (isOver
+          ? <div className="rounded-lg border border-dashed border-primary p-4 text-center text-xs text-primary">{tr("drop")}</div>
+          : <button type="button" disabled={actions.busy} onClick={() => actions.create(stage)}
+              className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-border-strong px-2 py-4 text-xs text-muted-foreground hover:bg-surface-hover hover:text-foreground">
+              <Plus size={14} />{t("new")}
+            </button>)}
       </div>
     </div>
   );
@@ -105,9 +110,12 @@ function Card({ item, busy, today, move, open, menu, pick }: Actions & { item: A
         void Promise.resolve(move(item, next)).then(() => requestAnimationFrame(() =>
           document.getElementById("application-card-" + item.id)?.querySelector("button")?.focus()));
       }}
-      className={cn("group relative rounded-xl border border-divider bg-elevated pb-3 transition-colors hover:border-primary/55", picked && "border-primary bg-selected", isDragging && "opacity-35")}>
+      className={cn("group relative rounded-xl border border-divider bg-elevated pb-2 shadow-xs transition-colors hover:border-primary/55", picked && "border-primary bg-selected", isDragging && "opacity-35")}>
       <div className="flex items-start gap-1 pl-3 pr-1 pt-3">
         <button type="button" onClick={(event) => { if (!pick?.click(item, event)) open(item.id); }} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left hover:text-primary">
+          <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-xs font-semibold uppercase text-foreground">
+            {item.company.trim().split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join("")}
+          </span>
           <span className="min-w-0">
             <span className="block truncate text-xs text-muted-foreground">{item.company}</span>
             <span className="mt-0.5 line-clamp-2 break-words text-sm font-semibold leading-snug">{item.title}{picked && <span className="sr-only"> · {t("picked")}</span>}</span>
@@ -130,7 +138,10 @@ function Card({ item, busy, today, move, open, menu, pick }: Actions & { item: A
             </SelectItem>)}
           </SelectGroup></SelectContent>
         </Select>
-        {item.audit?.score != null && <span className="mr-2 text-xs font-medium tabular-nums text-muted-foreground">{tr("score", { score: item.audit.score })}</span>}
+        <span className="mr-1 flex items-center gap-2 text-xs font-medium tabular-nums text-muted-foreground">
+          {item.documentId && <span title={t("linked_cv")}><FileText size={14} /><span className="sr-only">{t("linked_cv")}</span></span>}
+          {item.audit?.score != null && <span>{tr("score", { score: item.audit.score })}</span>}
+        </span>
       </div>
     </article>
   );
