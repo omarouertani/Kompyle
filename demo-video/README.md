@@ -6,7 +6,7 @@ Scripts that regenerate the ~1.5 minute demo video of Kompyle (16:9, 1:1 and
 The images in `docs/screenshots/` show the English workspace at 1440×900,
 with close-ups of the export menu and preview. The README switches between
 light and dark editor screenshots. The script uses the built-in Jane Doe CV
-and fictional applications. ATS runs locally without an API key.
+and fictional applications. It captures all four tour steps, the Assistant, CV library, shortcuts and application views. ATS runs locally without an API key.
 
 Everything runs against an **isolated Kompyle instance** with its own empty
 database (only the fictional *Jane Doe* sample), never against your real
@@ -41,7 +41,8 @@ npm run build           # → out/video/kompyle-demo-{16x9,1x1,9x16}.mp4 + .png 
 Rebuild the image first (`docker compose up -d --build` at the repo root) if the
 app changed.
 
-For screenshots, use a disposable database. The script saves revisions,
+Use a disposable database. The tracking and tools scenes use the records
+created by the applications scene. The script saves revisions,
 applications and a fictional sent file. It downloads a backup and opens the
 restore preview without applying it. Run the full script once per fresh database.
 Use `SCREENSHOT_BROWSER=msedge` to capture with an installed Edge browser, or

@@ -32,7 +32,9 @@
   </picture>
 </p>
 
-Start with the fictional Jane Doe CV, or import your own PDF, Word or text file directly on your device. Edit on the page, check your CV against a job posting, and export your CV and cover letter as PDF, Word or text. Keep each posting, follow-up and exact copy of the files you sent together in [Applications](docs/user-guide.md#track-your-applications).
+Start with Jane Doe’s sample CV or import your own PDF, Word document or text file. Edit directly on the page, [compare your CV with a job posting](docs/screenshots/ats-checker.png) and export your CV and cover letter as PDF, Word or text.
+
+Found a role you like? [Save the job title and company](docs/screenshots/quick-application.png) and add the full posting later. Use the [application board](docs/screenshots/kanban.png) to track interviews, follow-ups and the files you sent.
 
 Kompyle is available in **English and French**. Import, editing, exports, application tracking and the local ATS audit work without an AI key.
 
@@ -46,8 +48,8 @@ Kompyle is available in **English and French**. Import, editing, exports, applic
    | macOS (Apple Silicon / Intel) | `Kompyle-<version>-mac-arm64.dmg` / `Kompyle-<version>-mac-x64.dmg` |
    | Linux | `Kompyle-<version>-linux-x86_64.AppImage` |
 
-2. Install it and open **Kompyle**. A four-step tour shows the essentials; replay it anytime with the **?** button.
-3. Import your CV, or start editing the sample.
+2. Open Kompyle and follow the [four-step tour](docs/user-guide.md#guided-tour-and-whats-new). Replay it from **? → Quick tour** or press **F1**.
+3. On [Home](docs/screenshots/home.png), pick up where you left off or choose **Import**. Right-click a recent document for actions, or press the **?** key outside a text field to see [keyboard shortcuts](docs/screenshots/shortcuts.png).
 
 The installers are not code-signed yet: [what to do if your system warns you](docs/install.md#first-launch-warnings). From v0.7.0 the desktop app [updates itself](docs/install.md#updates).
 
