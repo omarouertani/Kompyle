@@ -93,7 +93,9 @@ The page you edit is the PDF you export.
 
 Open the [**Assistant**](screenshots/assistant.png) from the title bar beside notifications (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> (<kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> on macOS)). Select the same button again or **×** to close the panel. Use the expand icon for a larger workspace. Escape returns to the sidebar.
 
-### Chat
+### One conversation
+
+Use the menu at the bottom of the message box to switch actions in the same thread. The eye button reveals context and reply length in Chat. Chat, interview, email and suggestion replies appear as the provider generates them when streaming is available. Only completed, validated replies enter history. Standalone greetings and thanks omit the CV, job and history. Auto prioritizes responsiveness for conversations. Choosing a specific model keeps that selection for future sessions.
 
 - Ask a question or choose **Interview**, **Email**, **Translation** or **Suggestions**. Enter sends a message and Shift+Enter inserts a line break. The square button stops waiting for a response. The provider might finish processing an already sent request.
 - Check the highlighted context chips before sending. The CV chip includes professional details by default. The job chip lets you attach the job description shared with the editor. The eye button previews the shared context. Remove personal details from free text before sending.
@@ -103,11 +105,11 @@ Open the [**Assistant**](screenshots/assistant.png) from the title bar beside no
 - **Suggestions** works on the summary, experience bullets, project descriptions or letter paragraphs. The selected passages are shared even if you turn off general CV context. Compare each change and accept or dismiss it independently. A changed passage requires a new suggestion. Replacements are plain text. Check factual accuracy before accepting.
 - **Recent chats** keeps up to 12 conversations of 24 exchanges per document version on this device. Chats and drafts are stored locally in IndexedDB across restarts. Anyone using the same browser profile can see them. They are separate from workspace backups. Use the pencil to start a chat or the cross in Recent chats to delete one. Deleting a version removes its chats on this device.
 
-### Document
+### Document actions in the same thread
 
-The main action follows the open document. Choose **Adapt this CV** or **Update summary** for a CV, **Draft letter** or **Revise paragraph** for a letter, or **Analyze this CV** in the ATS view.
+Choose a CV, letter or ATS action in the same menu. A new adaptation carries the active conversation over to the new version and preserves the original history. Document requests and their reviews stay in memory during this session and are excluded from saved chats and follow-up prompts. Translations are excluded from follow-up prompts too.
 
-- **Adapt to a job offer**: paste the posting and choose what to change (the summary, the skills, one experience, or the whole CV). No posting is needed to edit a single section.
+- **Adapt to a job offer**: check the CV version, paste the posting and optionally add instructions. Use the edit action to work on a single section without a posting.
 - **Review before applying**: each answer shows a **Before / After** comparison. Nothing changes until you click **Apply**.
 - **See what was sent**: the composer shows the document, version and scope, and every request keeps a copy of exactly what was sent and which model answered. API keys are never shown.
 - **Guardrails**: your contact details, dates, locations and skill levels are locked. Years of experience are calculated from your dates, month by month, and the AI cannot change them. Figures or skills your CV does not support are removed and reported.
@@ -236,7 +238,11 @@ The CV’s **Inspector** holds formatting and layout settings. Use the bar below
 
 ## AI providers
 
-Kompyle uses the API key you enter in **Settings › AI**. A provider’s models become selectable as soon as you enter its key. Enter your keys again after reloading the page or reopening Kompyle.
+Open **Settings → AI** and enter one free-tier key. Choose **Auto** in the model menu. It starts with the first personal provider you configure and chooses a model using the task, recent response times and service availability. Chat favors quick first replies. CV editing and ATS checks favor models suited to long documents. You can pick a model manually at any time.
+
+With two or more configured providers, turn on **Allow multiple providers** to let Auto choose between them. Each attempt sends the request and its attachments to one provider. In manual mode the other providers serve as backups only. Keep this option off to stay with one provider. Re-enter personal keys after a reload.
+
+For **Cloudflare Workers AI**, use a Workers Free account. [Create a Workers AI token](https://developers.cloudflare.com/workers-ai/get-started/rest-api/) and paste the account ID and token into the two fields. A private instance can instead supply [shared Cloudflare access](install.md#configuration). Keep billing disabled on all accounts. Kompyle restricts models to free-tier options but cannot check your billing plan or prevent charges on a paid account.
 
 | Provider | Free tier | Get a key |
 | --- | --- | --- |
@@ -244,8 +250,9 @@ Kompyle uses the API key you enter in **Settings › AI**. A provider’s models
 | Groq | Yes (rate-limited) | https://console.groq.com/keys |
 | OpenRouter | Yes (`:free` models, daily limit) | https://openrouter.ai/keys |
 | NVIDIA NIM | Yes (prototyping use) | https://build.nvidia.com/settings/api-keys |
-| Anthropic Claude | No | https://platform.claude.com/settings/keys |
-| OpenAI | No | https://platform.openai.com/api-keys |
+| Cloudflare Workers AI | Workers Free, daily quota | https://developers.cloudflare.com/workers-ai/get-started/rest-api/ |
+
+In chat, Kompyle can try another model from the same free provider first if your previous choice recently timed out or reached a limit. Saved selections for retired or unavailable models stay with the same provider. NVIDIA replaces Mistral Large 4 and Nemotron Ultra with Qwen4 35B A3B. OpenRouter replaces ERNIE Flash and Nemotron Ultra with Nemotron 3.5 Super.
 
 Free tiers have rate and daily limits. When one is reached, Kompyle says so: wait for the reset or switch provider.
 
@@ -266,7 +273,7 @@ In self-hosted mode, your own Kompyle server prepares and validates backups. Pas
 
 ## Privacy
 
-- **Your CV text is sent only to the AI provider you choose**, when you click an AI action (adapt, refine, cover letter, ATS review, optional scan correction, translation or chat tools). Translation sends text fields such as your summary, skills and job descriptions. It excludes dedicated contact fields, photo, employer names and dates. Check free text for personal information before translating. Import extracts and structures the CV on your device, then saves the reviewed CV to your Kompyle database when you apply it. It is never sent to another provider unless you turn on *Automatic fallback to my other free keys*. There is no analytics or tracking.
+- **Your CV text is sent only to providers you authorize**, when you click an AI action (adapt, refine, cover letter, ATS review, optional scan correction, translation or chat tools). Translation sends text fields such as your summary, skills and job descriptions. It excludes dedicated contact fields, photo, employer names and dates. Check free text for personal information before translating. Import extracts and structures the CV on your device, then saves the reviewed CV to your Kompyle database when you apply it. Auto and retries can use other configured providers only when you enable *Allow multiple providers*. There is no analytics or tracking.
 - **Import reads files locally.** Kompyle bundles the OCR engine and language data. Import never uploads the original files.
 - **API keys are held in memory during use.** Kompyle removes keys saved by older versions from local browser storage when you open the app. Keys travel with AI requests to your Kompyle server, which forwards them to the provider's official endpoint without saving them.
 - **Profiles are stored locally**: in the app-data folder of the desktop app, or in your own PostgreSQL database when self-hosted.

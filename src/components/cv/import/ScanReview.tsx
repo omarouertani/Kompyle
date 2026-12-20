@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowLeft, ChevronRight, RotateCcw, ScanText, Sparkles } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { providerLabel, useErrorText } from "@/hooks/use-error-text";
+import { useProviderNames } from "@/hooks/use-ai-provider-config";
+import { useErrorText } from "@/hooks/use-error-text";
 import type { useCVImport } from "@/hooks/use-cv-import";
 import type { Crop } from "@/lib/cv-import/images";
 import type { Correction } from "@/lib/cv-import/corrections";
@@ -92,6 +93,7 @@ export function PageStrip({ imp }: { imp: ImportState }) {
 
 export function ScanEditor({ imp, ai, onSettings }: { imp: ImportState; ai: ImportAI; onSettings: () => void }) {
   const t = useTranslations("CVImport");
+  const destinations = useProviderNames(ai.provider);
   const describe = useErrorText();
   const pages = imp.source!.pages;
   const current = pages[imp.index];
@@ -146,7 +148,7 @@ export function ScanEditor({ imp, ai, onSettings }: { imp: ImportState; ai: Impo
         }}>{word}</button>)}
     </div>}
     {confidence !== undefined && text.trim() && text.length <= MAX_IMPORT_TEXT_CHARS && <div className="space-y-2 rounded-lg border border-divider bg-elevated p-3 text-xs">
-      <p className="leading-relaxed text-muted-foreground">{t("correct_notice", { provider: providerLabel(ai.provider) })}</p>
+      <p className="leading-relaxed text-muted-foreground">{t("correct_notice", { provider: destinations })}</p>
       {!ai.apiKey ? <Button size="xs" variant="outline" onClick={onSettings}>{t("translation_settings")}</Button>
         : busy ? <Button size="xs" variant="outline" onClick={() => { request.current?.abort(); setBusy(false); }}>{t("cancel")}</Button>
         : edits === null ? <Button size="sm" variant="outline" onClick={correct}><Sparkles />{t("correct")}</Button>

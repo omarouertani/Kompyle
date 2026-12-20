@@ -9,6 +9,7 @@ import { ApiError, fetchJson, toApiError } from "@/lib/api-error";
 import { useErrorText, type ErrorAction } from "@/hooks/use-error-text";
 import { detectJobLanguage } from "@/lib/detect-language";
 import type { Status } from "./use-profile-manager";
+import { getSnapshot as getApiKeys } from "@/lib/api-keys";
 import { aiBackups } from "@/lib/ai-fallback";
 import { cvRevision, letterRevision } from "@/lib/document-revision";
 import { markUndoableChange } from "@/lib/undoable-change";
@@ -46,8 +47,6 @@ export interface AIReply {
 }
 
 interface UseAISubmissionDeps {
-  /** Clé API du provider sélectionné (BYOK). Vide → l'appel est bloqué avant le réseau. */
-  apiKey: string | undefined;
   selectedProfile: string;
   /** Ligne DB active : une réponse tardive n'est jamais appliquée à une autre version. */
   currentProfileId: string | null;
@@ -85,7 +84,7 @@ export const identityOf = (profile: string, versionId: string | null) => `${prof
 
 export function useAISubmission(deps: UseAISubmissionDeps) {
   const {
-    apiKey, selectedProfile, currentProfileId, currentCV, coverLetterData,
+    selectedProfile, currentProfileId, currentCV, coverLetterData,
     applyAdaptation, onRetry, onOpenKeys, setCurrentCV, setCoverLetterData, setStatus, setStatusMessage, setStatusDetails, setLoadingType, onReply, t,
   } = deps;
   const describeError = useErrorText();
@@ -191,6 +190,8 @@ export function useAISubmission(deps: UseAISubmissionDeps) {
   }, [onReply, setDocStatus, tc]);
 
   const run = useCallback(async (s: AIRequestSnapshot): Promise<boolean> => {
+    // A retry keeps the provider from the original snapshot, even if the selection changed.
+    const apiKey = getApiKeys()[s.provider as AIProvider];
     if (!apiKey?.trim()) {
       const e = describeError(new ApiError("missing_key", { provider: s.provider as AIProvider }));
       setDocStatus("error", e.message);
@@ -383,7 +384,7 @@ export function useAISubmission(deps: UseAISubmissionDeps) {
       setLoadingType(null);
       setPendingId((cur) => (cur === s.id ? null : cur));
     }
-  }, [apiKey, applyAdaptation, onRetry, onOpenKeys, describeError, setCurrentCV, setCoverLetterData, setLoadingType, setDocStatus, onReply, staleFor, holdForConflict, offerReview, t, tOp, tc]);
+  }, [applyAdaptation, onRetry, onOpenKeys, describeError, setCurrentCV, setCoverLetterData, setLoadingType, setDocStatus, onReply, staleFor, holdForConflict, offerReview, t, tOp, tc]);
 
   return {
     run,

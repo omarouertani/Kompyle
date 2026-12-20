@@ -12,7 +12,8 @@
  */
 import assert from "node:assert/strict";
 import { AllProvidersFailedError, callWithFallback, resetModelCooldowns } from "../src/lib/ai-orchestrator";
-import { FALLBACK_MODELS } from "../src/lib/ai-models";
+import { primaryFailure } from "../src/lib/api-error";
+import { currentModel, FALLBACK_MODELS, MODELS_BY_PROVIDER, providerForModel } from "../src/lib/ai-models";
 
 type Behaviour = (model: string) => { status: number; body: unknown };
 const calls: string[] = [];
@@ -85,6 +86,82 @@ async function main() {
   assert.equal(r.provider, "groq");
   assert.equal(calls.filter((c) => c.startsWith("google/")).length, FALLBACK_MODELS.google.length, "tous les modèles Gemini tentés avant Groq");
   console.log("✓ tous les modèles du provider choisi tentés avant la bascule");
+
+  resetModelCooldowns();
+  for (const [provider, entries] of Object.entries(MODELS_BY_PROVIDER)) {
+    for (const { model } of entries) assert.equal(providerForModel(model), provider);
+  }
+  assert.ok(FALLBACK_MODELS.openrouter.every(m => m.endsWith(":free") || m === "openrouter/free"));
+  assert.equal(currentModel("baidu/ernie-5.5-flash-preview:free"), FALLBACK_MODELS.openrouter[0]);
+  for (const provider of ["nvidia", "openrouter"] as const) {
+    const ultra = "nvidia/nemotron-3-ultra-550b-a55b" + (provider === "openrouter" ? ":free" : "");
+    assert.equal(currentModel(ultra), FALLBACK_MODELS[provider][0]);
+    assert.equal(providerForModel(ultra), provider);
+    assert.ok(!FALLBACK_MODELS[provider].includes(ultra));
+  }
+  const retired = "mistralai/mistral-large-4-1t-a52b";
+  assert.equal(providerForModel(retired), "nvidia");
+  const migrated = await callWithFallback(SYS, USR, { provider: "nvidia", apiKey: "fixture", model: retired });
+  assert.equal(migrated.model, "qwen/qwen4-35b-a3b");
+  assert.equal(primaryFailure([{ reason: "timeout" }, { reason: "model_unavailable" }, { reason: "unknown" }])?.reason, "timeout");
+  assert.equal(primaryFailure([{ reason: "model_unavailable" }])?.reason, "model_unavailable");
+
+  const router = FALLBACK_MODELS.openrouter;
+  behaviours = { openrouter: m => m === router[0] ? { status: 400, body: { detail: "DEGRADED function cannot be invoked" } } : ok("{}") };
+  const degraded = await callWithFallback(SYS, USR, { provider: "openrouter", apiKey: "fixture" });
+  assert.equal(degraded.failures[0].reason, "server");
+  resetModelCooldowns();
+  behaviours = { openrouter: m => m === router[0] ? { status: 504, body: {} } : ok("{}") };
+  const options = { provider: "openrouter", apiKey: "fixture", model: router[0], onText: () => {} };
+  await callWithFallback(SYS, USR, options);
+  calls.length = 0;
+  await callWithFallback(SYS, USR, options);
+  assert.deepEqual(calls, ["openrouter/" + router[1]]);
+  resetModelCooldowns();
+  globalThis.fetch = async () => new Response('data: {"error":{"code":429}}\n\n', { headers: { "Content-Type": "text/event-stream" } });
+  await assert.rejects(callWithFallback(SYS, USR, options),
+    (e: unknown) => e instanceof AllProvidersFailedError && e.failures.every(f => f.reason === "rate_limit"));
+
+  resetModelCooldowns();
+  // A document request has no UI callback, but these models must still stream
+  // to the server so it can distinguish a queue from a long CV generation.
+  const sent: Record<string, unknown>[] = [];
+  globalThis.fetch = async (_, init) => {
+    sent.push(JSON.parse(String(init?.body)));
+    const chunks = ['{"summary":', '"Jane Doe"}'].map(content =>
+      "data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\n\n");
+    return new Response(chunks.join("") + "data: [DONE]\n\n", { headers: { "Content-Type": "text/event-stream" } });
+  };
+  for (const model of ["qwen/qwen4-35b-a3b", "nvidia/nemotron-3.5-lightning-30b-a3b"]) {
+    const doc = await callWithFallback(SYS, USR, { provider: "nvidia", model, apiKey: "fixture" });
+    assert.equal(doc.model, model);
+    assert.deepEqual(JSON.parse(doc.text), { summary: "Jane Doe" });
+    assert.equal(sent.at(-1)?.stream, true);
+    assert.deepEqual(sent.at(-1)?.chat_template_kwargs, { enable_thinking: false });
+    assert.deepEqual(sent.at(-1)?.response_format, { type: "json_object" });
+  }
+  resetModelCooldowns();
+  let attempts = 0;
+  globalThis.fetch = async (_, init) => {
+    attempts++;
+    const signal = init!.signal!;
+    return new Promise<Response>((_, reject) => {
+      const timer = setTimeout(() => reject(new Error("deadline missed")), 1500);
+      signal.addEventListener("abort", () => {
+        clearTimeout(timer);
+        reject(signal.reason);
+      }, { once: true });
+    });
+  };
+  await assert.rejects(callWithFallback(SYS, USR, {
+    provider: "groq", apiKey: "k", deadline: Date.now() + 50,
+  }), (e: unknown) => e instanceof AllProvidersFailedError && e.failures[0]?.reason === "timeout");
+  assert.equal(attempts, 1);
+  const stop = new AbortController();
+  const pending = callWithFallback(SYS, USR, { provider: "groq", apiKey: "k", signal: stop.signal });
+  stop.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+  assert.equal(attempts, 2);
 
   console.log("\nSecours IA : OK");
 }

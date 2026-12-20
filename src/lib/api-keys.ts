@@ -1,3 +1,4 @@
+import { cloudflareCredentials, MANAGED_CLOUDFLARE } from "./cloudflare";
 import type { AIProvider } from "@/types/cv";
 
 const LEGACY_STORAGE_KEY = "kompyle.apiKeys";
@@ -7,9 +8,38 @@ export type ApiKeys = Partial<Record<AIProvider, string>>;
 
 let snapshot = EMPTY;
 let legacyStorageCleared = false;
+const blankCloudflare = { account: "", token: "", managed: false };
+let cloudflare = blankCloudflare;
+export const getCloudflare = () => cloudflare;
+export const getServerCloudflare = () => blankCloudflare;
+
+let checkedInstance = false;
+function checkInstance() {
+  if (checkedInstance) return;
+  checkedInstance = true;
+  void fetch("/api/ai-config").then(res => res.ok ? res.json() : null).then(config => {
+    if (config?.cloudflare === true) {
+      cloudflare = { ...cloudflare, managed: true };
+      syncCloudflare();
+    }
+  }).catch(() => { checkedInstance = false; });
+}
+
+function syncCloudflare() {
+  const { account, token, managed } = cloudflare;
+  const pair = account + ":" + token;
+  writeKey("cloudflare", managed ? MANAGED_CLOUDFLARE : cloudflareCredentials(pair) ? pair : "");
+}
+
+export function setCloudflareField(field: "account" | "token", value: string) {
+  cloudflare = { ...cloudflare, [field]: value.trim() };
+  syncCloudflare();
+}
+
 const listeners = new Set<() => void>();
 
 export function subscribe(cb: () => void) {
+  if (typeof window !== "undefined") checkInstance();
   if (!legacyStorageCleared && typeof window !== "undefined") {
     try {
       window.localStorage.removeItem(LEGACY_STORAGE_KEY);

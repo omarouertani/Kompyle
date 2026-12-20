@@ -1,9 +1,8 @@
 import { NextRequest } from "next/server";
 import type { AdaptCVRequest, AdaptCVResponse, CVData } from "@/types/cv";
-import { z } from "zod";
 import { resumeSchema, formatZodIssues } from "@/schemas/resumeSchema";
 import { extractAndValidate } from "@/utils/ai-helpers";
-import { callWithFallback, providerForModel, readBackups } from "@/lib/ai-orchestrator";
+import { documentBudget, callWithFallback, providerForModel, readBackups } from "@/lib/ai-orchestrator";
 import { checkRateLimit } from "@/lib/rate-limiter";
 import { aiFailureResponse, apiError, internalErrorResponse, rateLimitedResponse, readJsonBody } from "@/lib/api-response";
 import { SECTION_LABELS_EN } from "@/lib/cv-layout";
@@ -23,18 +22,8 @@ import { guardAdaptedCV } from "@/lib/fact-guard";
 
 // ─── System Prompt ──────────────────────────────────────────────────────────
 
-// Schéma JSON canonique injecté dans le prompt : le modèle voit la forme EXACTE
-// attendue, descriptions comprises (issues des .describe() du schéma Zod).
-// Calculé une seule fois au chargement du module.
-let RESUME_SCHEMA_JSON = "";
-try {
-  // Compact (sans indentation) : les petits quotas (Groq gratuit : 8000 tokens/min)
-  // ne laissent pas de place à l'indentation.
-  RESUME_SCHEMA_JSON = JSON.stringify(z.toJSONSchema(resumeSchema));
-} catch {
-  RESUME_SCHEMA_JSON = "";
-}
-
+// The source CV is the exact template. A second full schema would include
+// unused layout fields and optional properties absent from this document.
 const SYSTEM_PROMPT = `You are a senior technical recruiter and ATS (Applicant Tracking System) specialist. You adapt an existing CV (JSON) to a specific job posting so it ranks high in the ATS AND convinces the human recruiter — using ONLY what is true in the CV. You keep its JSON structure exactly.
 
 ## Priorities (in this order when they conflict)
@@ -67,9 +56,7 @@ const SYSTEM_PROMPT = `You are a senior technical recruiter and ATS (Applicant T
 1. Same keys; never add or rename keys.
 2. Same number of items in every array (experiences, projects, skills, bullets, education, customSections). Never delete or add an item: a removed role leaves a gap in the career.
 3. Immutable, copy verbatim: personalInfo.name, email, phone, location, linkedin, portfolio; experiences[].title, org, date; skills[].category; projects[].title, stack; spokenLanguages; education; customSections[].id and .title; any id / forcePageBreak / customMarginBottom.
-4. Output ONLY valid JSON matching this schema:
-
-${RESUME_SCHEMA_JSON}`;
+4. Use the CURRENT CV as your exact JSON template. Never add absent optional fields or return null. Skills must stay an array of objects with "category" and comma-separated "items" strings. Each experience must keep its "bullets" array of strings.`;
 
 // Prompt de correction (self-healing retry) : on renvoie au modèle ses propres
 // erreurs de validation Zod pour qu'il produise un JSON conforme au 2e essai.
@@ -132,6 +119,7 @@ export async function POST(request: NextRequest) {
     const provider = body.provider ?? providerForModel(model ?? "");
     // Autres clés gratuites de l'utilisateur, si le secours est activé (opt-in).
     const backups = readBackups(body);
+    const budget = documentBudget(request.signal, "cv");
 
     if (!jobDescription || typeof jobDescription !== "string" || jobDescription.trim().length < 20) {
       return apiError("invalid_request", 400);
@@ -171,12 +159,18 @@ ${JSON.stringify(cvForAi)}
 2. Adapt the CV to put those proven matches first, in the posting's exact words. Requirements the CV does not prove stay out: never claim them.
 3. Keep EVERY experience and project (no deletions — removing any creates blank years). Instead, reframe each one toward the job's axis: lead with the relevant angle, keep the other facets short but present.
 4. Keep the same number of bullets per experience; tighten wording for A4 readability without cutting items.
-5. Return the COMPLETE adapted CV as ONE JSON object containing EVERY top-level key of the input (personalInfo, skills, spokenLanguages, education, experiences, projects, customSections) — not only the parts you changed. No markdown, no prose.`;
+5. Return the COMPLETE adapted CV as ONE JSON object with exactly the input keys and types. Preserve all arrays in their original order. Never add nulls. No markdown, no prose.`;
 
     // Call the selected provider/model (OpenRouter falls back across free models)
     let result;
     try {
-      result = await callWithFallback(SYSTEM_PROMPT, userPrompt, { provider, model, apiKey, backups });
+      result = await callWithFallback(SYSTEM_PROMPT, userPrompt, {
+        provider, model, apiKey, backups, ...budget,
+        accepts: text => {
+          const parsed = extractAndValidate(text, resumeSchema, cvForAi);
+          return parsed.success && !arrayLengthIssues(parsed.data, cvData).length;
+        },
+      });
     } catch (err) {
       return aiFailureResponse(err, "adapt-cv");
     }
@@ -194,7 +188,7 @@ ${JSON.stringify(cvForAi)}
       console.warn("Adapted CV failed validation, retrying with self-correction...", issues);
       try {
         const correctionPrompt = buildCorrectionPrompt(userPrompt, issues);
-        const retryResult = await callWithFallback(SYSTEM_PROMPT, correctionPrompt, { provider, model: usedModel, apiKey, backups });
+        const retryResult = await callWithFallback(SYSTEM_PROMPT, correctionPrompt, { provider, model: usedModel, apiKey, backups, ...budget });
         validation = extractAndValidate(retryResult.text, resumeSchema, cvForAi);
         lengthIssues = validation.success ? arrayLengthIssues(validation.data, cvData) : [];
       } catch (retryError) {

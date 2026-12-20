@@ -270,7 +270,7 @@ export interface CVData {
 
 // Providers supportés (BYOK : clé de l'utilisateur). Gratuits : Google Gemini,
 // Groq, OpenRouter (`:free`), NVIDIA NIM. Payants : Anthropic, OpenAI.
-export type AIProvider = "google" | "groq" | "openrouter" | "nvidia" | "anthropic" | "openai";
+export type AIProvider = "google" | "groq" | "openrouter" | "nvidia" | "cloudflare";
 
 /** Which provider/model answered, next to the one the user selected (after fallback). */
 export interface AIModelTrace {

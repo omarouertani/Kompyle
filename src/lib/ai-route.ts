@@ -1,3 +1,4 @@
+import { AUTO_MODEL } from "./ai-models";
 import type { z } from "zod";
 import { callWithFallback, type CallWithFallbackOptions, type CallWithFallbackResult } from "@/lib/ai-orchestrator";
 import { extractAndValidate } from "@/utils/ai-helpers";
@@ -29,7 +30,7 @@ export async function callForJson<S extends z.ZodTypeAny>(
   opts: CallWithFallbackOptions,
   source?: unknown,
 ): Promise<JsonCallResult<z.infer<S>>> {
-  let call = await callWithFallback(system, user, opts);
+  let call = await callWithFallback(system, user, { ...opts, accepts: raw => extractAndValidate(raw, schema, source).success });
   let raw = call.text;
   let validation = extractAndValidate(raw, schema, source);
   if (!validation.success) {
@@ -56,7 +57,7 @@ export function modelTrace(requested: { provider: string; model?: string }, call
     model: call.model,
     requestedProvider: requested.provider,
     requestedModel: requested.model ?? null,
-    fellBack: call.model !== requested.model || call.provider !== requested.provider,
+    fellBack: requested.model === AUTO_MODEL ? call.failures.length > 0 : call.model !== requested.model || call.provider !== requested.provider,
   };
 }
 

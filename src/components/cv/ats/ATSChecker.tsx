@@ -14,8 +14,8 @@ import { cn } from "@/lib/utils";
 import { OperationStatus, type OperationState } from "@/components/ui/operation-status";
 import { ModelSelect } from "@/components/ai/ModelSelect";
 import { useATSCheck } from "@/hooks/use-ats-check";
-import { providerForModel, DEFAULT_MODEL, PROVIDER_META } from "@/hooks/use-ai-provider-config";
-import { useApiKeys } from "@/hooks/use-api-keys";
+import { DEFAULT_MODEL, useProviderNames } from "@/hooks/use-ai-provider-config";
+import { useApiKeys, useModelProvider } from "@/hooks/use-api-keys";
 import { ATSResultsView } from "./ATSResultsView";
 import { ATSAdaptPanel } from "./ATSAdaptPanel";
 import { ATSAIError } from "./ATSAIError";
@@ -82,7 +82,8 @@ export function ATSChecker({
   const [pdfCheckOpen, setPdfCheckOpen] = useState(false);
   const { keys } = useApiKeys();
   const [model, setModel] = useState<string>(DEFAULT_MODEL);
-  const provider = providerForModel(model);
+  const provider = useModelProvider(model);
+  const destinations = useProviderNames(provider);
   const apiKey = keys[provider];
   const hasKey = !!apiKey?.trim();
   const {
@@ -305,7 +306,7 @@ export function ATSChecker({
               </Button>
             </div>
             <p id="ats-mode" className="text-xs leading-relaxed text-muted-foreground text-pretty">
-              {hasKey ? t("mode_hybrid", { provider: PROVIDER_META[provider]?.label ?? provider }) : t("mode_deterministic")}
+              {hasKey ? t("mode_hybrid", { provider: destinations }) : t("mode_deterministic")}
             </p>
             <ProviderKeyPopover provider={provider} />
             {aiOptionsOpen && (

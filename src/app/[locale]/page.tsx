@@ -246,7 +246,11 @@ export default function AdaptPage() {
 
   // Scope assistant replies to the document, including versions of a profile.
   const [chatKey, setChatKey] = useState(profile.documentKey);
+  // An adaptation started in the assistant keeps its active conversation.
+  // Explicit navigation still mounts a fresh workspace for the destination.
+  const [workspaceKey, setWorkspaceKey] = useState(0);
   if (!sameDocument(chatKey, profile.documentKey)) {
+    setWorkspaceKey(key => key + 1);
     setChatKey(profile.documentKey);
     setThread([]);
   }
@@ -720,12 +724,11 @@ export default function AdaptPage() {
 
   const retrySnapshotRef = useRef<(s: AIRequestSnapshot) => void>(() => {});
   const { run: runAI, cancel: aiCancel, conflict, dismissConflict } = useAISubmission({
-    apiKey: apiKeys.keys[aiConfig.provider],
     selectedProfile: profile.selectedProfile,
     currentProfileId: profile.currentProfileId,
     currentCV: profile.currentCV,
     coverLetterData: profile.coverLetterData,
-    applyAdaptation: (cv) => profile.applyAdaptation(cv, workingApplication?.posting === jobDescription ? `${workingApplication.title} · ${workingApplication.company}` : undefined),
+    applyAdaptation: (cv) => profile.applyAdaptation(cv, workingApplication?.posting === jobDescription ? `${workingApplication.title} · ${workingApplication.company}` : undefined, setChatKey),
     // Same request again (instruction, document, scope and posting as sent).
     onRetry: (s) => retrySnapshotRef.current(s),
     onOpenKeys: () => openSettings("ai"),
@@ -852,7 +855,7 @@ export default function AdaptPage() {
       identity={aiIdentity}
       prepareInterview={prepareInterview}
       onInterviewReady={() => setPrepareInterview(false)}
-      chatKey={chatKey}
+      chatKey={String(workspaceKey)}
       storageKey={profile.documentKey.startsWith("draft:") && !profile.isAdapted
         ? "sample:" + cvLanguage(profile.currentCV) : profile.documentKey}
       versionLabel={cvDisplayName}
@@ -871,12 +874,10 @@ export default function AdaptPage() {
       onOpenKeys={() => openSettings("ai")}
       busy={isLoading}
       thread={thread}
-      onClearThread={() => setThread([])}
+      onRemoveRequests={ids => setThread(list => list.filter(item => !ids.includes(item.role === "user" ? item.snapshot.id : item.snapshotId)))}
       onSubmit={submitSnapshot}
       onCancel={aiCancel}
-      onOpenImport={() => openImport()}
       replyActions={replyActions}
-      onSecondary={startFromElsewhere}
       editAfterKey={editAfterKey}
       onHide={() => setAssistantOpen(false)}
     />

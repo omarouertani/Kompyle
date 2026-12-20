@@ -42,6 +42,18 @@ async function checkNvidia() {
   }
 }
 
+async function checkCloudflare() {
+  for (const { model } of MODELS_BY_PROVIDER.cloudflare) {
+    const slug = model.split("/").at(-1)!;
+    const url = "https://developers.cloudflare.com/workers-ai/models/" + slug + "/";
+    const response = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { Accept: "text/markdown" } });
+    if (!response.ok) throw new Error("HTTP " + response.status + " on Cloudflare docs");
+    const page = await response.text();
+    const ok = page.includes(model) && !/deprecated, removed, or not found|\|\s*Deprecated\s*\|/i.test(page);
+    results.push({ provider: "cloudflare", model, ok, note: ok ? "documenté (vérifier le quota du compte)" : "absent ou obsolète" });
+  }
+}
+
 async function checkGemini() {
   const key = process.env.GEMINI_API_KEY;
   if (!key) {
@@ -74,14 +86,17 @@ async function checkGroq() {
 }
 
 async function main() {
-  for (const [name, check] of [["OpenRouter", checkOpenRouter], ["NVIDIA", checkNvidia], ["Gemini", checkGemini], ["Groq", checkGroq]] as const) {
+  let incomplete = false;
+  for (const [name, check] of [["OpenRouter", checkOpenRouter], ["NVIDIA", checkNvidia], ["Cloudflare", checkCloudflare], ["Gemini", checkGemini], ["Groq", checkGroq]] as const) {
     try {
       await check();
     } catch (err) {
+      incomplete = true;
       console.error(`${name}: vérification impossible (${(err as Error).message})`);
     }
   }
   for (const r of results) console.log(`${r.ok === null ? "?" : r.ok ? "✓" : "✗"} ${r.provider.padEnd(10)} ${r.model.padEnd(42)} ${r.note}`);
+  if (incomplete) process.exitCode = 1;
   const failed = results.filter((r) => r.ok === false);
   if (failed.length) {
     console.error(`\n${failed.length} modèle(s) à retirer ou remplacer dans src/lib/ai-models.ts`);

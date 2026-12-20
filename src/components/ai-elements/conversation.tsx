@@ -19,7 +19,7 @@ export function Conversation({
 
   useEffect(() => {
     const el = ref.current;
-    if (el && stick.current) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [scrollKey]);
 
   return (

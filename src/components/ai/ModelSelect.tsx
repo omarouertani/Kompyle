@@ -11,7 +11,8 @@ import {
 } from "@/components/ui/select";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
-import { useApiKeys } from "@/hooks/use-api-keys";
+import { AUTO_MODEL } from "@/lib/ai-models";
+import { useApiKeys, useModelProvider } from "@/hooks/use-api-keys";
 import { PROVIDER_META, PROVIDER_MODELS, providerForModel } from "@/hooks/use-ai-provider-config";
 import type { AIProvider } from "@/types/cv";
 
@@ -46,18 +47,20 @@ interface ModelSelectProps {
  * le dialogue d'audit ATS pour ne JAMAIS dupliquer ce markup.
  */
 export function ModelSelect({ model, onModelChange, disabled, label, className, elevated, menuContainer, compact }: ModelSelectProps) {
-  const provider = providerForModel(model);
+  const provider = useModelProvider(model);
   const tKeys = useTranslations("ApiKeys");
   const { hasKey } = useApiKeys();
-  const selectedModel = hasKey(provider) ? model : null;
+  const isAuto = model === AUTO_MODEL;
+  const labels = { ...MODEL_LABELS, [AUTO_MODEL]: tKeys("auto") };
+  const selectedModel = isAuto || hasKey(provider) ? model : null;
   const missingKeyHint = tKeys("model_key_missing");
   const chooseModel = tKeys("choose_model");
   const changeModel = (value: string | null) => {
-    if (value && hasKey(providerForModel(value))) onModelChange(value);
+    if (value && (value === AUTO_MODEL || hasKey(providerForModel(value)))) onModelChange(value);
   };
 
   // Liste de groupes provider/modèles — identique aux deux modes (source unique).
-  const options = (Object.keys(PROVIDER_MODELS) as AIProvider[]).map((prov) => {
+  const groups = (Object.keys(PROVIDER_MODELS) as AIProvider[]).map((prov) => {
     const unavailable = !hasKey(prov);
     return (
       <SelectGroup key={prov}>
@@ -85,18 +88,22 @@ export function ModelSelect({ model, onModelChange, disabled, label, className, 
       </SelectGroup>
     );
   });
+  const options = <>
+    <SelectItem value={AUTO_MODEL} title={tKeys("auto_desc")}>{tKeys("auto")}</SelectItem>
+    {groups}
+  </>;
 
   // ── Mode icône seule (barre de PromptInput) ──
   if (compact) {
     return (
-      <Select value={selectedModel} items={MODEL_LABELS} onValueChange={changeModel} disabled={disabled}>
+      <Select value={selectedModel} items={labels} onValueChange={changeModel} disabled={disabled}>
         <SelectTrigger
           size="xs"
           className={cn("min-w-[5.5rem] max-w-[150px]", className)}
-          title={selectedModel ? PROVIDER_META[provider].label : missingKeyHint}
+          title={isAuto ? tKeys("auto_desc") : selectedModel ? PROVIDER_META[provider].label : missingKeyHint}
           aria-label={chooseModel}
         >
-          {selectedModel && <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: PROVIDER_META[provider].color }} />}
+          {selectedModel && !isAuto && <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: PROVIDER_META[provider].color }} />}
           {/* Nom du modèle sélectionné, tronqué si trop long. */}
           <SelectValue className="truncate" placeholder={chooseModel} />
         </SelectTrigger>
@@ -122,16 +129,16 @@ export function ModelSelect({ model, onModelChange, disabled, label, className, 
           {label}
         </span>
       )}
-      <Select value={selectedModel} items={MODEL_LABELS} onValueChange={changeModel} disabled={disabled}>
+      <Select value={selectedModel} items={labels} onValueChange={changeModel} disabled={disabled}>
         <SelectTrigger className="h-10 w-full px-3" aria-label={label ?? chooseModel}
           title={selectedModel ? undefined : missingKeyHint}>
           <span className="flex items-center gap-2.5 min-w-0">
-            {selectedModel && <span
+            {selectedModel && !isAuto && <span
               className="size-2 shrink-0 rounded-full"
               style={{ backgroundColor: PROVIDER_META[provider].color }}
             />}
             <span className="flex flex-col items-start min-w-0 leading-tight">
-              {selectedModel && <span className="text-xs text-muted-foreground truncate">{PROVIDER_META[provider].label}</span>}
+              {selectedModel && !isAuto && <span className="text-xs text-muted-foreground truncate">{PROVIDER_META[provider].label}</span>}
               <SelectValue className="text-[13px] font-medium" placeholder={chooseModel} />
             </span>
           </span>

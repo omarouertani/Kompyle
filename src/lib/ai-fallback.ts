@@ -2,13 +2,9 @@ import type { AIProvider } from "@/types/cv";
 import { FREE_PROVIDERS, PROVIDERS } from "@/lib/ai-models";
 import { getSnapshot as getApiKeys } from "@/lib/api-keys";
 
-// ─── Secours vers les autres clés de l'utilisateur (opt-in) ──────────────────
-// Désactivé par défaut : sans accord, le CV ne part que chez le provider
-// choisi. Activé dans « Clés API », une requête qui échoue chez le provider
-// choisi est retentée chez les AUTRES providers GRATUITS dont l'utilisateur a
-// enregistré une clé (jamais vers un provider payant : aucun coût surprise).
-
-const STORAGE_KEY = "kompyle.aiFallback";
+// Multi-provider routing and fallback are disabled until explicitly authorized.
+// Previous consent covered retries only. Routing before a failure requires new consent.
+const STORAGE_KEY = "kompyle.aiRouting";
 const EVENT = "kompyle:ai-fallback";
 
 function read(): boolean {

@@ -928,7 +928,7 @@ export function useProfileManager(locale: string) {
    * le serveur ne l'a pas confirmée ; Retry la recrée sans dupliquer.
    */
   const applyAdaptation = useCallback(
-    async (adaptedCV: CVData, name?: string): Promise<boolean> => {
+    async (adaptedCV: CVData, name?: string, onOpened?: (documentKey: string) => void): Promise<boolean> => {
       const language = cvLanguage(adaptedCV);
       const mainCV = currentCV;
       leaveCurrent();
@@ -954,6 +954,7 @@ export function useProfileManager(locale: string) {
           originalCV: mainCV,
         },
       });
+      onOpened?.(tracks.current.get(key)!.docKey);
       publish();
       const ok = await saveDoc(key);
       if (ok) await fetchProfiles();

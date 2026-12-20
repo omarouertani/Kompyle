@@ -1,9 +1,12 @@
+import { cloudflareCredentials, MANAGED_CLOUDFLARE } from "./cloudflare";
+import { managedCloudflare } from "./cloudflare-server";
+import { checkRateLimit } from "./rate-limiter";
+import { lines } from "./ai-stream";
 import type { AIProvider } from "@/types/cv";
 import { defaultModelFor } from "./ai-models";
 
 // ─── Clients provider (BYOK) ──────────────────────────────────────────────────
 // Signature commune : (system, user, model, temperature, apiKey) => Promise<string>
-// (sans `temperature` pour OpenAI / Anthropic, dont les modèles actuels la refusent).
 // Une réponse HTTP en erreur lève un `ProviderHttpError` (status + extrait du
 // corps + Retry-After) pour que `classifyFailure` (orchestrateur) catégorise
 // sans deviner : 401/403 auth, 404 modèle retiré, 429 limite, 402 crédit, …
@@ -12,9 +15,49 @@ import { defaultModelFor } from "./ai-models";
 /** Taille max de l'extrait de corps d'erreur conservé (lisible, sans noyer l'UI). */
 const MAX_ERROR_BODY = 600;
 
-/** Délai max d'UN appel à un modèle (les modèles « thinking » prennent ~20 s ;
- *  au-delà de 90 s on considère que le modèle est bloqué). */
-export const AI_CALL_TIMEOUT_MS = 90_000;
+export const AI_CALL_TIMEOUT_MS = 60_000;
+
+export interface Generation {
+  signal?: AbortSignal;
+  onText?: (text: string) => void;
+  /** Alternative prompt for conversational streams without structured output. */
+  plainChatSystem?: string;
+}
+
+async function readEvents(response: Response, generation: Generation, provider: AIProvider) {
+  const google = provider === "google";
+  let text = "";
+  let complete = false;
+  if (!response.body) throw new Error("Empty response");
+  for await (const line of lines(response.body)) {
+    if (!line.startsWith("data:")) continue;
+    const data = line.slice(5).trim();
+    if (!data) continue;
+    if (data === "[DONE]") { complete = true; break; }
+    const event = JSON.parse(data);
+    if (event.error) {
+      const code = Number(event.error.code);
+      throw new ProviderHttpError(provider,
+        "Stream", Number.isInteger(code) && code >= 400 && code < 600 ? code : 502, "Stream failed", "");
+    }
+    if (provider === "cloudflare") {
+      const reason = event.choices?.[0]?.finish_reason;
+      if (reason && reason !== "stop") throw new Error("Invalid model output");
+      if (reason === "stop") complete = true;
+    }
+    const delta = google
+      ? (event.candidates?.[0]?.content?.parts ?? []).map((part: { thought?: boolean; text?: string }) => part.thought ? "" : part.text ?? "").join("")
+      : chatContentText(event.choices?.[0]?.delta?.content);
+    if (!delta) continue;
+    text += delta;
+    if (text.length > 120000) throw new Error("Response too large");
+    generation.onText?.(text);
+  }
+  if (!text.trim()) throw new Error("Empty response");
+  if (provider === "cloudflare" && !complete) throw new Error("Invalid model output");
+  return text;
+}
+
 
 export class ProviderHttpError extends Error {
   readonly provider: AIProvider;
@@ -73,7 +116,7 @@ function isResponseFormatRejected(err: ProviderHttpError): boolean {
   return lower.includes("response_format") || lower.includes("json_object") || lower.includes("json mode");
 }
 
-interface OpenAICompatibleOptions {
+interface OpenAICompatibleOptions extends Generation {
   provider: AIProvider;
   label: string;
   url: string;
@@ -89,7 +132,7 @@ interface OpenAICompatibleOptions {
 }
 
 /**
- * Appel Chat Completions compatible OpenAI (Groq, OpenRouter, NVIDIA, OpenAI).
+ * Appel Chat Completions compatible OpenAI (Groq, OpenRouter, NVIDIA, Cloudflare).
  * Demande le mode JSON ; si ce modèle refuse `response_format` (400), on refait
  * UNE fois l'appel sans : les prompts imposent déjà « JSON only » et la sortie
  * est de toute façon extraite + validée par zod.
@@ -98,6 +141,7 @@ export async function callOpenAICompatible(opts: OpenAICompatibleOptions): Promi
   const send = async (jsonMode: boolean): Promise<string> => {
     const body: Record<string, unknown> = {
       model: opts.model,
+      ...(opts.onText && { stream: true }),
       messages: [
         { role: "system", content: opts.systemPrompt },
         { role: "user", content: opts.userPrompt },
@@ -109,9 +153,10 @@ export async function callOpenAICompatible(opts: OpenAICompatibleOptions): Promi
 
     const response = await fetch(opts.url, {
       method: "POST",
+      redirect: "error",
       // Un modèle qui ne répond jamais ne doit pas bloquer la requête : délai max,
       // classé "timeout" par l'orchestrateur, qui passe au modèle suivant.
-      signal: AbortSignal.timeout(AI_CALL_TIMEOUT_MS),
+      signal: opts.signal ?? AbortSignal.timeout(AI_CALL_TIMEOUT_MS),
       headers: {
         Authorization: `Bearer ${opts.apiKey}`,
         "Content-Type": "application/json",
@@ -122,12 +167,17 @@ export async function callOpenAICompatible(opts: OpenAICompatibleOptions): Promi
 
     if (!response.ok) throw await toHttpError(opts.provider, opts.label, response);
 
+    if (opts.onText && response.headers.get("content-type")?.includes("text/event-stream")) return readEvents(response, opts, opts.provider);
     const data = await response.json();
-    const text = chatContentText(data?.choices?.[0]?.message?.content);
+    const content = data?.choices?.[0]?.message?.content;
+    const text = opts.provider === "cloudflare" && content && typeof content === "object" && !Array.isArray(content)
+      ? JSON.stringify(content) : chatContentText(content);
     if (!text) throw new Error(`${opts.label} returned an empty response.`);
     return text;
   };
 
+  // Workers AI JSON mode cannot stream. The chat prompt and reply schema still apply.
+  if (opts.provider === "cloudflare" && opts.onText) return send(false);
   try {
     return await send(true);
   } catch (err) {
@@ -145,7 +195,8 @@ export async function callOpenRouter(
   userPrompt: string,
   model: string = defaultModelFor("openrouter"),
   temperature: number = 0.3,
-  apiKey?: string
+  apiKey?: string,
+  generation: Generation = {}
 ): Promise<string> {
   const key = apiKey || process.env.OPENROUTER_API_KEY;
   if (!key) throw new Error("OPENROUTER_API_KEY is not set (add your OpenRouter API key).");
@@ -155,6 +206,7 @@ export async function callOpenRouter(
   if (process.env.OPENROUTER_SITE_NAME) extraHeaders["X-Title"] = process.env.OPENROUTER_SITE_NAME;
 
   return callOpenAICompatible({
+    ...generation,
     provider: "openrouter",
     label: "OpenRouter",
     url: "https://openrouter.ai/api/v1/chat/completions",
@@ -173,10 +225,12 @@ export async function callGroq(
   userPrompt: string,
   model: string,
   temperature: number = 0.3,
-  apiKey?: string
+  apiKey?: string,
+  generation: Generation = {}
 ): Promise<string> {
   if (!apiKey) throw new Error("Groq API key is not set (add your Groq API key).");
   return callOpenAICompatible({
+    ...generation,
     provider: "groq",
     label: "Groq",
     url: "https://api.groq.com/openai/v1/chat/completions",
@@ -188,16 +242,23 @@ export async function callGroq(
   });
 }
 
+/** These NIM models accept enable_thinking and stream structured responses. */
+export function supportsFastNim(model: string) {
+  return model === "qwen/qwen4-35b-a3b" || model === "nvidia/nemotron-3.5-lightning-30b-a3b";
+}
+
 /** NVIDIA NIM (build.nvidia.com) — API compatible OpenAI, accès gratuit de prototypage. */
 export async function callNvidia(
   systemPrompt: string,
   userPrompt: string,
   model: string,
   temperature: number = 0.3,
-  apiKey?: string
+  apiKey?: string,
+  generation: Generation = {}
 ): Promise<string> {
   if (!apiKey) throw new Error("NVIDIA API key is not set (add your NVIDIA API key).");
   return callOpenAICompatible({
+    ...generation,
     provider: "nvidia",
     label: "NVIDIA",
     url: "https://integrate.api.nvidia.com/v1/chat/completions",
@@ -207,32 +268,39 @@ export async function callNvidia(
     userPrompt,
     temperature,
     // Les réponses d'un CV complet sont longues : on évite la coupure par défaut.
-    extraBody: { max_tokens: 16384 },
+    extraBody: {
+      max_tokens: 16384,
+      // Documents need the same low-latency mode as chat, even without streaming.
+      ...(supportsFastNim(model)
+        ? { chat_template_kwargs: { enable_thinking: false } } : {}),
+    },
   });
 }
 
-/**
- * OpenAI — Chat Completions, JSON mode. Les modèles GPT-6 sont des modèles de
- * raisonnement : la doc ne garantit pas `temperature` → on l'omet et on fixe
- * un effort de raisonnement bas (réponse plus rapide, coût réduit).
- */
-export async function callOpenAI(
-  systemPrompt: string,
-  userPrompt: string,
-  model: string,
-  apiKey?: string
+/** Cloudflare Workers AI, OpenAI-compatible REST endpoint. */
+export async function callCloudflare(
+  systemPrompt: string, userPrompt: string, model: string, temperature: number,
+  apiKey: string | undefined, generation: Generation,
 ): Promise<string> {
-  if (!apiKey) throw new Error("OpenAI API key is not set (add your OpenAI API key).");
-  return callOpenAICompatible({
-    provider: "openai",
-    label: "OpenAI",
-    url: "https://api.openai.com/v1/chat/completions",
-    apiKey,
-    model,
-    systemPrompt,
-    userPrompt,
-    extraBody: { reasoning_effort: "low" },
+  const managed = apiKey === MANAGED_CLOUDFLARE;
+  const credentials = managed ? managedCloudflare() : cloudflareCredentials(apiKey);
+  if (!credentials) throw new Error("Cloudflare API key is not set");
+  if (managed) {
+    const limit = checkRateLimit("shared:workers-ai", { max: 10 });
+    if (!limit.allowed) throw new ProviderHttpError("cloudflare", "Cloudflare", 429, "Rate limited", "", Math.ceil((limit.retryAfterMs ?? 60000) / 1000));
+  }
+  // Workers AI streams without JSON mode. Wrap free text locally so quotes
+  // and line breaks survive the same validation path as structured replies.
+  const plain = generation.onText && generation.plainChatSystem;
+  const wrap = (text: string) => plain && !/^\s*(?:[\[{]|\x60{3})/.test(text) ? JSON.stringify({ answer: text }) : text;
+  const result = await callOpenAICompatible({
+    ...generation, provider: "cloudflare", label: "Cloudflare",
+    onText: generation.onText && (text => generation.onText?.(wrap(text))),
+    url: "https://api.cloudflare.com/client/v4/accounts/" + credentials.account + "/ai/v1/chat/completions",
+    apiKey: credentials.token, model, temperature, systemPrompt: plain || systemPrompt, userPrompt,
+    extraBody: { max_tokens: generation.onText ? 2048 : 8192 },
   });
+  return wrap(result);
 }
 
 /** Google Gemini — generateContent REST, sortie JSON forcée. */
@@ -241,17 +309,19 @@ export async function callGoogle(
   userPrompt: string,
   model: string,
   temperature: number = 0.3,
-  apiKey?: string
+  apiKey?: string,
+  generation: Generation = {}
 ): Promise<string> {
   if (!apiKey) throw new Error("Google Gemini API key is not set (add your Gemini API key).");
 
   // Clé en en-tête (pas dans l'URL) : elle ne peut pas fuiter dans un log d'URL.
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:${generation.onText ? "streamGenerateContent?alt=sse" : "generateContent"}`;
   const response = await fetch(url, {
     method: "POST",
+    redirect: "error",
     // Un modèle qui ne répond jamais ne doit pas bloquer la requête : délai max,
     // classé "timeout" par l'orchestrateur, qui passe au modèle suivant.
-    signal: AbortSignal.timeout(AI_CALL_TIMEOUT_MS),
+    signal: generation.signal ?? AbortSignal.timeout(AI_CALL_TIMEOUT_MS),
     headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: systemPrompt }] },
@@ -265,6 +335,7 @@ export async function callGoogle(
 
   if (!response.ok) throw await toHttpError("google", "Google", response);
 
+  if (generation.onText && response.headers.get("content-type")?.includes("text/event-stream")) return readEvents(response, generation, "google");
   const data = await response.json();
   const blockReason = data?.promptFeedback?.blockReason;
   if (blockReason) throw new Error(`Google blocked the request (${blockReason}).`);
@@ -273,53 +344,5 @@ export async function callGoogle(
   const parts: { text?: string; thought?: boolean }[] = data?.candidates?.[0]?.content?.parts ?? [];
   const text = parts.filter((p) => !p.thought).map((p) => p.text ?? "").join("");
   if (!text) throw new Error("Google returned an empty response.");
-  return text;
-}
-
-/**
- * Anthropic Claude — Messages API. Les modèles Claude 5.5 refusent `temperature`
- * (400) et réfléchissent par défaut : on omet `temperature`, on fixe l'effort et
- * on ne garde que les blocs `text`. Les prompts imposent déjà « JSON only ».
- */
-export async function callAnthropic(
-  systemPrompt: string,
-  userPrompt: string,
-  model: string,
-  apiKey?: string
-): Promise<string> {
-  if (!apiKey) throw new Error("Anthropic API key is not set (add your Claude API key).");
-
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    // Un modèle qui ne répond jamais ne doit pas bloquer la requête : délai max,
-    // classé "timeout" par l'orchestrateur, qui passe au modèle suivant.
-    signal: AbortSignal.timeout(AI_CALL_TIMEOUT_MS),
-    headers: {
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: 16000,
-      output_config: { effort: "medium" },
-      system: systemPrompt,
-      messages: [{ role: "user", content: userPrompt }],
-    }),
-  });
-
-  if (!response.ok) throw await toHttpError("anthropic", "Anthropic", response);
-
-  const data = await response.json();
-  if (data?.stop_reason === "refusal") {
-    throw new Error("Anthropic declined the request (refusal).");
-  }
-  const text = Array.isArray(data?.content)
-    ? data.content
-        .filter((b: { type?: string }) => b.type === "text")
-        .map((b: { text?: string }) => b.text ?? "")
-        .join("")
-    : "";
-  if (!text) throw new Error("Anthropic returned an empty response.");
   return text;
 }

@@ -7,12 +7,14 @@ const target = z.object({
   row: id, bullet: id.optional(), owner: z.string().optional(), before: z.string().max(3000),
 });
 const turn = z.object({
-  id, prompt: z.string().max(10000), reply: replySchema, model: z.string(),
+  id, mode: z.enum(modes).optional(), prompt: z.string().max(10000), reply: replySchema, model: z.string(),
   targets: z.array(target).max(60),
   decisions: z.record(z.string(), z.enum(["accepted", "dismissed"])).optional(),
 }).refine(t => !t.reply.suggestions?.some(s => !t.targets[s.index]));
 const session = z.object({
   id, mode: z.enum(modes), option: z.string(), tone: z.enum(tones),
+  // Keep translation text separate from the normal conversational draft.
+  otherDraft: z.string().max(10000).optional(),
   draft: z.string().max(10000), turns: z.array(turn).max(24),
   attachCV: z.boolean(), attachJob: z.boolean(), includeHistory: z.boolean(),
 }).refine(s => settings[s.mode].some(v => v === s.option));
@@ -27,7 +29,7 @@ export type Turn = Session["turns"][number];
 export function compactTurn(t: Turn): Turn {
   const refs = t.reply.suggestions ?? [];
   return {
-    id: t.id, model: t.model, prompt: t.prompt,
+    id: t.id, mode: t.mode, model: t.model, prompt: t.prompt,
     targets: refs.map(s => t.targets[s.index]),
     reply: { answer: t.reply.answer, subject: t.reply.subject,
       suggestions: refs.map((s, index) => ({ ...s, index })) },
