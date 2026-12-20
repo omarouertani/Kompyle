@@ -4,7 +4,7 @@ import { z } from "zod";
 import { resumeSchema, formatZodIssues } from "@/schemas/resumeSchema";
 import { atsReportSchema } from "@/schemas/atsSchema";
 import { extractAndValidate } from "@/utils/ai-helpers";
-import { callWithFallback, AllProvidersFailedError, providerForModel, readBackups } from "@/lib/ai-orchestrator";
+import { documentBudget, callWithFallback, AllProvidersFailedError, providerForModel, readBackups } from "@/lib/ai-orchestrator";
 import { apiError, internalErrorResponse, rateLimitedResponse } from "@/lib/api-response";
 import { failureDetails, primaryFailure, safeFailures, type ApiErrorCode } from "@/lib/api-error";
 import { checkRateLimit } from "@/lib/rate-limiter";
@@ -124,9 +124,9 @@ type AiAuditResult =
 async function runAiAudit(
   cvData: CVData,
   jobDescription: string,
-  opts: { provider: ReturnType<typeof providerForModel>; model?: string; apiKey?: string; backups: ReturnType<typeof readBackups> },
+  opts: ReturnType<typeof documentBudget> & { provider: ReturnType<typeof providerForModel>; model?: string; apiKey?: string; backups: ReturnType<typeof readBackups> },
 ): Promise<AiAuditResult> {
-  const { provider, model, apiKey, backups } = opts;
+  const { provider, model, apiKey, backups, ...budget } = opts;
   // Layout + photo retirés avant l'envoi à l'IA (économie tokens, zéro intérêt analytique).
   const cvForAi = cvForAiPrompt(cvData);
 
@@ -150,7 +150,7 @@ ${keywordSurface}
 - This is an INDEX of skills already present in the CV, pulled out of nested arrays. A term listed here is PRESENT — never mark it missing. Still cross-check the full JSON below for anything not captured here (e.g. skills mentioned only in experience bullets).
 
 ## CANDIDATE'S CV (JSON):
-${JSON.stringify(cvForAi, null, 2)}
+${JSON.stringify(cvForAi)}
 
 ## INSTRUCTIONS:
 1. Extract the must-have skills, soft skills, and recurring keywords from the job posting.
@@ -162,7 +162,10 @@ ${JSON.stringify(cvForAi, null, 2)}
 
   let result;
   try {
-    result = await callWithFallback(SYSTEM_PROMPT, userPrompt, { provider, model, apiKey, backups, temperature: ATS_TEMPERATURE });
+    result = await callWithFallback(SYSTEM_PROMPT, userPrompt, {
+      provider, model, apiKey, backups, ...budget, temperature: ATS_TEMPERATURE,
+      accepts: text => extractAndValidate(text, atsReportSchema).success,
+    });
   } catch (err) {
     const failures = err instanceof AllProvidersFailedError ? safeFailures(err.failures) : [];
     const primary = primaryFailure(failures);
@@ -190,7 +193,7 @@ ${JSON.stringify(cvForAi, null, 2)}
     console.warn("ATS report failed validation, retrying with self-correction...", validation.issues);
     try {
       const correctionPrompt = buildCorrectionPrompt(userPrompt, validation.issues);
-      const retryResult = await callWithFallback(SYSTEM_PROMPT, correctionPrompt, { provider, model: usedModel, apiKey, backups, temperature: ATS_TEMPERATURE });
+      const retryResult = await callWithFallback(SYSTEM_PROMPT, correctionPrompt, { provider, model: usedModel, apiKey, backups, ...budget, temperature: ATS_TEMPERATURE });
       validation = extractAndValidate(retryResult.text, atsReportSchema);
     } catch (retryError) {
       console.error("Self-correction retry failed (ATS check):", retryError);
@@ -256,6 +259,7 @@ export async function POST(request: NextRequest) {
     const provider = body.provider ?? providerForModel(model ?? "");
     // Autres clés gratuites de l'utilisateur, si le secours est activé (opt-in).
     const backups = readBackups(body);
+    const budget = documentBudget(request.signal, "ats");
 
     if (!jobDescription || typeof jobDescription !== "string" || jobDescription.trim().length < 20) {
       return apiError("invalid_request", 400);
@@ -278,7 +282,7 @@ export async function POST(request: NextRequest) {
 
     // Engine B — the existing AI audit (skipped when the user has no key).
     const skipAi = body.deterministicOnly === true || !apiKey?.trim();
-    const ai: AiAuditResult | null = skipAi ? null : await runAiAudit(cvData, jobDescription, { provider, model, apiKey, backups });
+    const ai: AiAuditResult | null = skipAi ? null : await runAiAudit(cvData, jobDescription, { provider, model, apiKey, backups, ...budget });
     const aiStatus: EngineStatus = skipAi
       ? { status: "skipped", reason: apiKey?.trim() ? "requested" : "missing_key" }
       : ai?.ok

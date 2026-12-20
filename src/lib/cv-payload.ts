@@ -91,3 +91,8 @@ export function buildAtsKeywordSurface(cvData: CVData): string {
   if (lines.length === 0) return "(no explicit skills or tech stacks declared)";
   return lines.join("\n");
 }
+
+/** For routes that only read the CV and never return a replacement CV. */
+export function withoutProfilePhoto(cv: CVData): CVData {
+  return { ...cv, personalInfo: { ...cv.personalInfo, photo: undefined } };
+}

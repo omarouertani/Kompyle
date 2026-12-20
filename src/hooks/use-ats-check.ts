@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import type { ATSCheckResponse, ATSEngineError, ATSReport, AIProvider, CVData } from "@/types/cv";
 import type { HybridATSAnalysis } from "@/lib/ats/types";
+import { withoutProfilePhoto } from "@/lib/cv-payload";
 import { aiBackups } from "@/lib/ai-fallback";
 import { ApiError, fetchJson, toApiError } from "@/lib/api-error";
 
@@ -87,7 +88,7 @@ export function useATSCheck(): UseATSCheck {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           jobDescription: trimmed,
-          cvData,
+          cvData: withoutProfilePhoto(cvData),
           provider: prov,
           model,
           apiKey: deterministicOnly ? undefined : apiKey,

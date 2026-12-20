@@ -3,7 +3,7 @@ import { carrySkillLevels } from "@/lib/skill-levels";
 import type { RefineCVRequest, RefineCVResponse, CVData } from "@/types/cv";
 import { z } from "zod";
 import { resumeSchema, formatZodIssues, emptiedSections } from "@/schemas/resumeSchema";
-import { providerForModel, readBackups } from "@/lib/ai-orchestrator";
+import { documentBudget, providerForModel, readBackups } from "@/lib/ai-orchestrator";
 import { checkRateLimit } from "@/lib/rate-limiter";
 import { apiError, internalErrorResponse, rateLimitedResponse, readJsonBody } from "@/lib/api-response";
 import { cvForAiPrompt } from "@/lib/cv-payload";
@@ -112,6 +112,7 @@ export async function POST(request: NextRequest) {
     const { instruction, cvData, jobDescription, model, apiKey } = body;
     const provider = body.provider ?? providerForModel(model ?? "");
     const backups = readBackups(body);
+    const budget = documentBudget(request.signal, "cv");
 
     if (!instruction || typeof instruction !== "string" || instruction.trim().length < 3) {
       return apiError("invalid_request", 400);
@@ -141,7 +142,7 @@ export async function POST(request: NextRequest) {
     const jobContext = jobDescription?.trim()
       ? `## Target job posting (context only — its requirements are NOT candidate facts):\n${jobDescription.trim()}\n\n`
       : "";
-    const opts = { provider, model, apiKey, backups };
+    const opts = { provider, model, apiKey, backups, ...budget };
 
     let refinedCV: CVData;
     let call;

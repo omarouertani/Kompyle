@@ -1,5 +1,5 @@
 import type { CVData, CoverLetterData } from "@/types/cv";
-import { cvForAiPrompt } from "@/lib/cv-payload";
+import { cvForAiPrompt, withoutProfilePhoto } from "@/lib/cv-payload";
 import { cvGroundingText, cvScopeFragment, cvScopeKey, letterScopeKey, type CVScope, type LetterScope } from "@/lib/ai-scope";
 
 /**
@@ -170,7 +170,7 @@ export function snapshotRequestBody(s: AIRequestSnapshot, credentials: { apiKey?
     case "adapt-cv":
       return { url: "/api/adapt-cv", body: { jobDescription: s.job, instruction: s.instruction ?? undefined, cvData: s.cv, ...common } };
     case "generate-letter":
-      return { url: "/api/generate-cover-letter", body: { jobDescription: s.job, instruction: s.instruction ?? undefined, cvData: s.cv, ...common } };
+      return { url: "/api/generate-cover-letter", body: { jobDescription: s.job, instruction: s.instruction ?? undefined, cvData: withoutProfilePhoto(s.cv), ...common } };
     case "refine-cv":
       return { url: "/api/refine-cv", body: { instruction: s.instruction, cvData: s.cv, scope: s.cvScope, jobDescription: s.job ?? undefined, ...common } };
     case "refine-letter":
@@ -180,7 +180,7 @@ export function snapshotRequestBody(s: AIRequestSnapshot, credentials: { apiKey?
           instruction: s.instruction,
           // The signature image and the visual template never go to the AI.
           coverLetter: s.letter ? { ...s.letter, signature: undefined, template: undefined } : null,
-          cvData: s.cv,
+          cvData: withoutProfilePhoto(s.cv),
           scope: s.letterScope,
           jobDescription: s.job ?? undefined,
           ...common,

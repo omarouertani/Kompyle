@@ -5,7 +5,8 @@ import { useTranslations } from "next-intl";
 import type { AIProvider } from "@/types/cv";
 import { aiBackups } from "@/lib/ai-fallback";
 import { ApiError, fetchJson } from "@/lib/api-error";
-import { providerLabel, useErrorText } from "@/hooks/use-error-text";
+import { useProviderNames } from "@/hooks/use-ai-provider-config";
+import { useErrorText } from "@/hooks/use-error-text";
 import { importWarnings, type ImportedCV, type ImportResult } from "@/lib/cv-import/schema";
 import { translatedCopy, translationFields } from "@/lib/cv-import/translation";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,7 @@ interface Props {
 
 export function TranslationOffer({ fromAssistant, source, provider, model, apiKey, separateProfile, onSettings, onClose, onSave }: Props) {
   const t = useTranslations("CVImport");
+  const destinations = useProviderNames(provider);
   const describe = useErrorText();
   const [preview, setPreview] = useState<ImportResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -86,7 +88,7 @@ export function TranslationOffer({ fromAssistant, source, provider, model, apiKe
             onRestart={onClose} onApply={(cv, destination) => void run(() => onSave(cv, destination))} />
         ) : (
           <>
-            <p className="text-sm text-muted-foreground">{canTranslate ? t("translation_privacy", { provider: providerLabel(provider) }) : t("translation_empty")}</p>
+            <p className="text-sm text-muted-foreground">{canTranslate ? t("translation_privacy", { provider: destinations }) : t("translation_empty")}</p>
             {canTranslate && <p className="text-sm">{t(separateProfile ? "translation_separate" : "translation_language")}</p>}
             <div className="flex flex-wrap justify-end gap-2">
               <Button variant="outline" onClick={onClose}>{t(busy ? "translation_cancel" : fromAssistant ? "cancel" : "translation_skip")}</Button>

@@ -85,3 +85,8 @@ export function recentHistory(turns: PastTurn[]) {
   }
   return result;
 }
+
+/** Only standalone greetings and acknowledgements never need attachments. */
+export function isSmallTalk(prompt: string) {
+  return /^(bonjour|bonsoir|salut|coucou|merci( beaucoup)?|hi|hello|hey|thanks|thank you)[ !?.]*$/i.test(prompt.trim());
+}

@@ -1,3 +1,4 @@
+import { lines, previewAnswer } from "../src/lib/ai-stream";
 import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
 import { POST } from "../src/app/api/assistant/route";
@@ -19,7 +20,7 @@ async function main() {
   assert.ok(!context.includes(cv.personalInfo.email));
   const targets = targetsFor(cv, null, "experience");
   const compact = compactTurn({
-    id: 1, model: "test", prompt: "Review", targets,
+    id: 1, mode: "suggest", model: "test", prompt: "Review", targets,
     reply: { answer: "Try this", suggestions: [{ index: 1, reason: "Clarity", after: "Revised." }] },
   });
   assert.deepEqual(compact.targets, [targets[1]]);
@@ -28,6 +29,10 @@ async function main() {
     attachCV: false, attachJob: false, includeHistory: false, turns: [compact] };
   const archive = { active: 2, sessions: [saved] };
   assert.equal(archiveSchema.parse(archive).sessions[0].draft, "Draft");
+  const mixed = { ...saved, mode: "chat", option: "short", turns: [compact, { ...compact, id: 2, mode: undefined }] };
+  const restored = archiveSchema.parse({ active: 2, sessions: [mixed] }).sessions[0];
+  assert.equal(restored.turns[0].mode, "suggest");
+  assert.equal(restored.turns[1].mode, undefined); // legacy archives
   assert.equal(archiveSchema.safeParse({ ...archive, active: 1 }).success, false);
   assert.equal(archiveSchema.safeParse({ ...archive, sessions: [saved, saved] }).success, false);
   assert.equal(archiveSchema.safeParse({ ...archive, sessions: [{ ...saved, option: "hr" }] }).success, false);
@@ -62,8 +67,8 @@ async function main() {
     return Response.json({ choices: [{ message: { content: JSON.stringify(reply) } }] });
   };
   let ip = 1;
-  const send = (mode: string, option: string, prompt = "Help me prepare.") => POST(new NextRequest("http://localhost/api/assistant", {
-    method: "POST", headers: { "x-forwarded-for": "10.1.2." + ip++ },
+  const send = (mode: string, option: string, prompt = "Help me prepare.", stream = false) => POST(new NextRequest("http://localhost/api/assistant", {
+    method: "POST", headers: { ...(stream && { Accept: "application/x-ndjson" }), "x-forwarded-for": "10.1.2." + ip++ },
     body: JSON.stringify({ provider: "groq", apiKey: "fixture-key", model: "", locale: "en", mode, option,
       prompt, tone: "professional", job: "JOB_REFERENCE", history: history.slice(-2), document: context,
       fields: mode === "suggest" ? ["Created 3 tools.", "Led a team."] : [] }),
@@ -89,6 +94,34 @@ async function main() {
   assert.equal((await send("chat", "technical")).status, 400);
   assert.equal((await send("chat", "short", " ")).status, 400);
   assert.equal((await send("chat", "short", "a".repeat(10001))).status, 400);
+  assert.equal(previewAnswer('{"answer":"A\\nB\\u00'), "A\nB");
+  const encoder = new TextEncoder();
+  let upstream!: ReadableStreamDefaultController<Uint8Array>;
+  globalThis.fetch = async (_, init) => {
+    payload = String(init?.body);
+    return new Response(new ReadableStream({ start(c) { upstream = c; } }), {
+      headers: { "Content-Type": "text/event-stream" },
+    });
+  };
+  const response = await send("chat", "balanced", "Bonjour !", true);
+  assert.equal(JSON.parse(payload).stream, true);
+  assert.match(JSON.parse(payload).model, /20b$/);
+  assert.doesNotMatch(payload, /JOB_REFERENCE|Question 9/);
+  assert.deepEqual(JSON.parse(JSON.parse(payload).messages[1].content), { option: "balanced", prompt: "Bonjour !" });
+  const events = lines(response.body!);
+  const push = (content: string) => {
+    const bytes = encoder.encode("data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\r\n\r\n");
+    for (const byte of bytes) upstream.enqueue(Uint8Array.of(byte));
+  };
+  push('{"answer":"Déjà');
+  assert.deepEqual(JSON.parse((await events.next()).value!), { preview: "Déjà" });
+  push(' prêt."}');
+  upstream.enqueue(encoder.encode("data: [DONE]\n\n"));
+  upstream.close();
+  const remaining = [];
+  for await (const line of events) remaining.push(JSON.parse(line));
+  assert.equal(remaining.at(-1).body.answer, "Déjà prêt.");
+  assert.equal(remaining.at(-1).status, 200);
   console.log("Assistant checks passed with a simulated provider.");
 }
 void main();

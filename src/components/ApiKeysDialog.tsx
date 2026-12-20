@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { useDismiss } from "@/hooks/use-dismiss";
 import { useRef } from "react";
+import { getCloudflare, getServerCloudflare, setCloudflareField, subscribe } from "@/lib/api-keys";
 import { useApiKeys } from "@/hooks/use-api-keys";
 import { PROVIDER_META } from "@/hooks/use-ai-provider-config";
 import { FREE_PROVIDERS, PROVIDERS, PROVIDER_KEY_URLS } from "@/lib/ai-models";
@@ -31,7 +32,15 @@ function KeyRow({ provider }: { provider: AIProvider }) {
   const inputId = useId();
   const [reveal, setReveal] = useState(false);
   const meta = PROVIDER_META[provider];
-  const value = keys[provider] ?? "";
+  const cf = useSyncExternalStore(subscribe, getCloudflare, getServerCloudflare);
+  const isCloudflare = provider === "cloudflare";
+  const value = isCloudflare ? cf.token : keys[provider] ?? "";
+  if (isCloudflare && cf.managed) return (
+    <div className="flex flex-col gap-1">
+      <span className="text-sm font-semibold">{meta.label}</span>
+      <p className="text-xs text-muted-foreground">{t("cf_managed")}</p>
+    </div>
+  );
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -45,7 +54,7 @@ function KeyRow({ provider }: { provider: AIProvider }) {
             </span>
           )}
         </span>
-        {value ? (
+        {keys[provider] ? (
           <span className="inline-flex items-center gap-1 text-xs font-medium text-success">
             <Check size={12} /> {t("session_only")}
           </span>
@@ -60,13 +69,20 @@ function KeyRow({ provider }: { provider: AIProvider }) {
           </a>
         )}
       </div>
+      {isCloudflare && <>
+        <input type="text" value={cf.account} autoComplete="off" spellCheck={false}
+          placeholder={t("cf_account")} aria-label={t("cf_account")}
+          onChange={e => setCloudflareField("account", e.target.value)}
+          className="h-10 w-full rounded-lg border border-input bg-card px-3 font-mono text-sm" />
+        {cf.account && !/^[a-f0-9]{32}$/i.test(cf.account) && <p className="text-xs text-warning">{t("cf_invalid")}</p>}
+      </>}
       <div className="relative">
         <input
           id={inputId}
           type={reveal ? "text" : "password"}
           value={value}
-          onChange={(e) => setKey(provider, e.target.value)}
-          placeholder={t("placeholder")}
+          onChange={(e) => isCloudflare ? setCloudflareField("token", e.target.value) : setKey(provider, e.target.value)}
+          placeholder={t(isCloudflare ? "cf_token" : "placeholder")}
           autoComplete="off"
           spellCheck={false}
           className={cn(
@@ -155,13 +171,14 @@ export function ApiKeysPanel() {
   return (
     // data-tour="api-keys": target of the 0.3.0 "What's new" step (release.json).
     <div data-tour="api-keys" className="flex flex-col gap-4">
+      <p className="text-sm leading-relaxed">{t("auto_desc")}</p>
+      <FallbackToggle />
       <p className="text-xs leading-relaxed text-muted-foreground">{t("security_note")}</p>
       <div className="flex flex-col gap-4 py-1">
         {PROVIDERS.map((p) => (
           <KeyRow key={p} provider={p} />
         ))}
       </div>
-      <FallbackToggle />
     </div>
   );
 }

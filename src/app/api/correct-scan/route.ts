@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { isKnownProvider } from "@/lib/ai-models";
-import { callWithFallback, readBackups } from "@/lib/ai-orchestrator";
+import { documentBudget, callWithFallback, readBackups } from "@/lib/ai-orchestrator";
 import { aiFailureResponse, apiError, internalErrorResponse, rateLimitedResponse } from "@/lib/api-response";
 import { checkRateLimit } from "@/lib/rate-limiter";
 import { extractAndValidate } from "@/utils/ai-helpers";
@@ -33,7 +33,8 @@ export async function POST(request: NextRequest) {
     let result;
     try {
       result = await callWithFallback(prompt, JSON.stringify(source), {
-        provider, model, apiKey, backups: readBackups(body), temperature: 0.1,
+        accepts: raw => extractAndValidate(raw, payload, source).success,
+        provider, model, apiKey, ...documentBudget(request.signal, "scan"), backups: readBackups(body), temperature: 0.1,
       });
     } catch (error) {
       return aiFailureResponse(error, "correct-scan");

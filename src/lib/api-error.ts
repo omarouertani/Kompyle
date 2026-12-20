@@ -67,6 +67,7 @@ const AI_REASONS: ReadonlySet<string> = new Set<ProviderFailureReason>([
   "timeout",
   "network",
   "server",
+  "malformed",
   "empty",
   "unknown",
 ]);
@@ -92,7 +93,7 @@ export const isAIFailureCode = (code: string): code is AIFailureCode => AI_REASO
 
 /**
  * How actionable a reason is for the user, most first: something they can fix
- * (key, credit), then a known wait, then a model to pick, then transient
+ * (key, credit), then a known wait, then transient
  * failures. Used to pick the ONE diagnosis shown when several attempts failed.
  */
 const ACTIONABILITY: ProviderFailureReason[] = [
@@ -104,6 +105,7 @@ const ACTIONABILITY: ProviderFailureReason[] = [
   "network",
   "timeout",
   "server",
+  "malformed",
   "empty",
   "unknown",
 ];
@@ -113,6 +115,8 @@ export function primaryFailure<F extends { reason: ProviderFailureReason }>(fail
   if (!failures?.length) return undefined;
   let best: F | undefined;
   for (const f of failures) {
+    // A retired backup says nothing about availability of the selected model.
+    if (f.reason === "model_unavailable" && failures[0].reason !== "model_unavailable") continue;
     if (!best || ACTIONABILITY.indexOf(f.reason) < ACTIONABILITY.indexOf(best.reason)) best = f;
   }
   return best;

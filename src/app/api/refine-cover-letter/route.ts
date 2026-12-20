@@ -3,7 +3,7 @@ import type { CoverLetterData, CVData, RefineCoverLetterRequest, RefineCoverLett
 import { z } from "zod";
 import { coverLetterSchema } from "@/schemas/coverLetterSchema";
 import { resumeSchema, formatZodIssues } from "@/schemas/resumeSchema";
-import { providerForModel, readBackups } from "@/lib/ai-orchestrator";
+import { documentBudget, providerForModel, readBackups } from "@/lib/ai-orchestrator";
 import { checkRateLimit } from "@/lib/rate-limiter";
 import { apiError, internalErrorResponse, rateLimitedResponse, readJsonBody } from "@/lib/api-response";
 import { stripHtml } from "@/utils/strip-html";
@@ -58,6 +58,7 @@ export async function POST(req: NextRequest) {
     const { instruction, coverLetter, jobDescription, model, apiKey } = body;
     const provider = body.provider ?? providerForModel(model ?? "");
     const backups = readBackups(body);
+    const budget = documentBudget(req.signal, "letter");
 
     if (!instruction || typeof instruction !== "string" || instruction.trim().length < 3) {
       return apiError("invalid_request", 400);
@@ -104,7 +105,7 @@ Return ${shapeFor(scope)} (or {"question": "..."}).`;
 
     let result;
     try {
-      result = await callForJson(SYSTEM_PROMPT, userPrompt, z.union([questionSchema, letterPatchSchema(scope)]), { provider, model, apiKey, backups });
+      result = await callForJson(SYSTEM_PROMPT, userPrompt, z.union([questionSchema, letterPatchSchema(scope)]), { provider, model, apiKey, backups, ...budget });
     } catch (err) {
       return aiFailureResponse(err, "refine-cover-letter");
     }

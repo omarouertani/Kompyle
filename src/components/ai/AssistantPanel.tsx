@@ -5,16 +5,13 @@ import { useTranslations } from "next-intl";
 import type { CVData, CoverLetterData } from "@/types/cv";
 import {
   ArrowUp,
-  BotMessageSquare,
   Check,
   CircleAlert,
   Copy,
   CornerUpLeft,
   Crosshair,
   Eye,
-  FilePenLine,
   FileText,
-  FileUp,
   Info,
   KeyRound,
   Loader2,
@@ -24,8 +21,6 @@ import {
   Paperclip,
   ShieldCheck,
   Square,
-  SquarePen,
-  WandSparkles,
   X,
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
@@ -35,21 +30,18 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Shimmer } from "@/components/ai-elements/shimmer";
-import { Conversation, ConversationEmptyState } from "@/components/ai-elements/conversation";
 import { Message, MessageContent, MessageFooter } from "@/components/ai-elements/message";
-import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion";
+import { Suggestion } from "@/components/ai-elements/suggestion";
 import { CareerChat, type ChatProps } from "./CareerChat";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import { ModelSelect } from "@/components/ai/ModelSelect";
 import {
-  effectiveLetterIntent,
   resolveAIAction,
   snapshotContent,
   type AIAction,
+  type AIActionKind,
+  type AIActionInput,
   type AIDocument,
   type AIRequestSnapshot,
-  type CVIntent,
-  type LetterIntent,
 } from "@/lib/ai-action";
 import { useShortcutPlatform } from "@/lib/shortcuts";
 import { matchesShortcut, shortcutAria, shortcutKeys } from "@/lib/shortcut-bindings";
@@ -67,7 +59,7 @@ import {
   type LetterScope,
 } from "@/lib/ai-scope";
 import type { AIReply } from "@/hooks/use-ai-submission";
-import { getModelName } from "@/lib/ai-models";
+import { AUTO_MODEL, getModelName } from "@/lib/ai-models";
 import { useFormatMonths } from "@/lib/format-duration";
 import { stripHtml } from "@/utils/strip-html";
 import { copyText } from "@/lib/clipboard";
@@ -121,14 +113,11 @@ interface AssistantPanelProps extends Pick<ChatProps, "provider" | "apiKey" | "o
   onOpenKeys: () => void;
   busy: boolean;
   thread: ChatItem[];
-  onClearThread: () => void;
+  onRemoveRequests: (ids: string[]) => void;
   onSubmit: (snapshot: AIRequestSnapshot) => Promise<SubmitOutcome>;
   onCancel: () => void;
-  onOpenImport: () => void;
   /** Actions shown under a successful answer (view the document, run the ATS…). */
   replyActions: (item: Extract<ChatItem, { role: "assistant" }>) => React.ReactNode;
-  /** Cross-document shortcuts (clearly labelled as such). */
-  onSecondary: (kind: "generate-letter" | "adapt-cv") => void;
   /** Incremented by the page to switch the CV composer to "Edit" (after an adaptation). */
   editAfterKey?: number;
   /** Hides the dock (header button). */
@@ -145,28 +134,21 @@ const wordCount = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
 
 export function AssistantPanel(props: AssistantPanelProps) {
   const {
-    document: doc, cv, letter, profile, versionId, identity, versionLabel, jobDescription, onJobDescriptionChange,
-    provider, model, onModelChange, keyMissing, onOpenKeys, busy, thread, onClearThread, onSubmit, onCancel, onOpenImport,
-    replyActions, onSecondary, editAfterKey, onHide,
+    cv, letter, profile, versionId, identity, versionLabel, jobDescription, onJobDescriptionChange,
+    provider, model, onModelChange, keyMissing, onOpenKeys, busy, thread, onSubmit, onCancel,
+    replyActions, editAfterKey, onHide,
   } = props;
   const coach = useTranslations("Coach");
-  const [view, setView] = useState<"chat" | "document">(doc === "cv" ? "chat" : "document");
-  const [lastDoc, setLastDoc] = useState(doc);
-  if (props.prepareInterview && view !== "chat") setView("chat");
-  const latest = thread.at(-1);
-  const [seenTurn, setSeenTurn] = useState(thread.at(-1)?.id);
-  if (doc !== lastDoc || thread.at(-1)?.id !== seenTurn) {
-    setLastDoc(doc);
-    setSeenTurn(thread.at(-1)?.id);
-    if (doc === "ats" || thread.at(-1)?.id !== seenTurn) setView("document");
-  }
+  const [selected, select] = useState<AIActionKind | null>(null);
+  const doc: AIDocument = selected === "ats-check" ? "ats"
+    : selected === "generate-letter" || selected === "refine-letter" ? "letter" : "cv";
+  const cvIntent = selected === "refine-cv" ? "edit" : "adapt";
+  const letterIntent = selected === "refine-letter" ? "edit" : "draft";
   const tc = useTranslations("Composer");
   const tw = useTranslations("Workspace");
   const te = useTranslations("AIErrors");
   const tl = useTranslations("LeftPanel");
 
-  const [cvIntent, setCvIntent] = useState<CVIntent>("adapt");
-  const [letterIntent, setLetterIntent] = useState<LetterIntent>("edit");
   const [cvScopeKeyState, setCvScopeKey] = useState("summary");
   const [letterScopeKeyState, setLetterScopeKey] = useState("letter");
   const [attachJob, setAttachJob] = useState(true);
@@ -177,7 +159,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
   const [seenEditKey, setSeenEditKey] = useState(editAfterKey);
   if (seenEditKey !== editAfterKey) {
     setSeenEditKey(editAfterKey);
-    setCvIntent("edit");
+    select("refine-cv");
   }
 
   // Scopes that no longer exist (other version, deleted item) fall back to a real one.
@@ -197,7 +179,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
       const scope = scopeFromCanvasSelection(ids, cv);
       if (scope) setCvScopeKey(cvScopeKey(scope));
     };
-    const showSelection = () => setView("document");
+    const showSelection = () => select("refine-cv");
     window.addEventListener(CANVAS_SELECTION_EVENT, onSelection);
     window.addEventListener("kompyle:edit-selection", showSelection);
     return () => {
@@ -206,7 +188,7 @@ export function AssistantPanel(props: AssistantPanelProps) {
     };
   }, [cv]);
 
-  const baseInput = {
+  const baseInput: Omit<AIActionInput, "instruction"> = {
     document: doc, cvIntent, letterIntent, cvScope, letterScope, jobDescription, attachJob, hasLetter: !!letter, busy,
   };
   const purposeOf = resolveAIAction({ ...baseInput, instruction: "" }).purpose;
@@ -315,14 +297,12 @@ export function AssistantPanel(props: AssistantPanelProps) {
 
   /** "Reuse": puts a sent request back in the composer (same document only). */
   const reuse = (s: AIRequestSnapshot) => {
-    if (s.document !== doc) return;
-    if (s.kind === "adapt-cv") setCvIntent("adapt");
-    if (s.kind === "refine-cv") { setCvIntent("edit"); if (s.cvScope) setCvScopeKey(cvScopeKey(s.cvScope)); }
-    if (s.kind === "generate-letter") setLetterIntent("draft");
-    if (s.kind === "refine-letter") { setLetterIntent("edit"); if (s.letterScope) setLetterScopeKey(letterScopeKey(s.letterScope)); }
+    select(s.kind);
+    if (s.cvScope) setCvScopeKey(cvScopeKey(s.cvScope));
+    if (s.letterScope) setLetterScopeKey(letterScopeKey(s.letterScope));
     if (s.job) onJobDescriptionChange(s.job);
     if (s.instruction) {
-      const key = `${s.profile}::${s.versionId ?? "main"}::${s.document}::${PURPOSE_OF[s.kind]}`;
+      const key = `${profile}::${versionId ?? "main"}::${s.document}::${PURPOSE_OF[s.kind]}`;
       setDrafts((d) => ({ ...d, [key]: s.instruction ?? "" }));
     }
   };
@@ -356,42 +336,6 @@ export function AssistantPanel(props: AssistantPanelProps) {
   );
 
   // ─── Intent + scope dropdowns (bottom bar) ───────────────────────────────
-  const intentSelect =
-    doc === "cv" ? (
-      <Select value={cvIntent} items={{ adapt: tc("intent_adapt"), edit: tc("intent_edit") }} onValueChange={(v) => v && setCvIntent(v as CVIntent)} disabled={busy}>
-        <SelectTrigger size="xs" className="shrink-0" aria-label={tc("intent_label")} title={tc(cvIntent === "adapt" ? "intent_adapt" : "intent_edit")}>
-          {cvIntent === "adapt" ? <WandSparkles className="size-3.5" /> : <FilePenLine className="size-3.5" />}
-          <SelectValue>{tc(cvIntent === "adapt" ? "intent_adapt_short" : "intent_edit_short")}</SelectValue>
-        </SelectTrigger>
-        <SelectContent side="top" className="w-52">
-          <SelectItem value="adapt"><WandSparkles className="size-3.5 text-muted-foreground" />{tc("intent_adapt")}</SelectItem>
-          <SelectItem value="edit"><FilePenLine className="size-3.5 text-muted-foreground" />{tc("intent_edit")}</SelectItem>
-        </SelectContent>
-      </Select>
-    ) : doc === "letter" ? (
-      <Select
-        value={effectiveLetterIntent({ letterIntent, hasLetter: !!letter })}
-        items={{ draft: tc("intent_draft"), edit: tc("intent_revise") }}
-        onValueChange={(v) => v && setLetterIntent(v as LetterIntent)}
-        disabled={busy}
-      >
-        <SelectTrigger size="xs" className="shrink-0" aria-label={tc("intent_label")}>
-          {effectiveLetterIntent({ letterIntent, hasLetter: !!letter }) === "draft" ? <FileText className="size-3.5" /> : <FilePenLine className="size-3.5" />}
-          <SelectValue>{tc(effectiveLetterIntent({ letterIntent, hasLetter: !!letter }) === "draft" ? "intent_draft_short" : "intent_revise_short")}</SelectValue>
-        </SelectTrigger>
-        <SelectContent side="top" className="w-56">
-          <SelectItem value="draft"><FileText className="size-3.5 text-muted-foreground" />{tc("intent_draft")}</SelectItem>
-          <SelectItem value="edit" disabled={!letter}>
-            <FilePenLine className="size-3.5 text-muted-foreground" />
-            <span className="flex min-w-0 flex-col">
-              {tc("intent_revise")}
-              {!letter && <span className="text-xs font-normal text-muted-foreground">{tc("intent_revise_hint")}</span>}
-            </span>
-          </SelectItem>
-        </SelectContent>
-      </Select>
-    ) : null;
-
   const cvScopeItems = Object.fromEntries(cvScopeOptions(cv).map((o) => [o.key, cvScopeLabel(o.scope)]));
   const letterScopeItems = Object.fromEntries(letterScopeOptions(letter).map((s) => [letterScopeKey(s), letterScopeLabel(s)]));
   const scopeSelect =
@@ -430,66 +374,36 @@ export function AssistantPanel(props: AssistantPanelProps) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {/* Header: title + icon actions */}
-      <div className="flex h-12 shrink-0 items-center justify-between gap-1 px-3">
-        <SegmentedControl value={view} onChange={setView} aria-label={tw("assistant")}
-          options={[{ value: "chat", label: coach("discussion") }, { value: "document", label: coach("document") }]} />
-        <div className="flex items-center gap-0.5">
-          {view === "document" && <IconButton label={tc("clear_thread")} onClick={onClearThread} disabled={busy || thread.length === 0}>
-            <SquarePen />
-          </IconButton>}
+      {props.storageKey && <CareerChat key={props.chatKey} {...props} letterView={props.document === "letter"}
+        selected={selected ? action.kind : null}
+        selectAction={kind => { select(kind); setPreviewOpen(false); }}
+        header={<>
           <IconButton label={coach(props.expanded ? "collapse" : "expand")} aria-pressed={props.expanded} onClick={props.onExpand}><Maximize2 /></IconButton>
           {onHide && (
             <IconButton label={tw("assistant_hide")} shortcut={shortcutKeys("togglePanel", platform).join("+")} onClick={onHide}>
               <X />
             </IconButton>
           )}
-        </div>
-      </div>
-
-      <div hidden={view !== "chat"} className={view === "chat" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-        {props.storageKey && <CareerChat key={props.chatKey} {...props} letterView={doc === "letter"} onDocument={() => setView("document")} />}
-      </div>
-      {view === "document" && <>
-      <div className="sr-only" role="status" aria-atomic="true">
-        {latest?.role === "assistant" && latest.reply.text}
-      </div>
-      <Conversation aria-live="off" scrollKey={thread.map((m) => (m.role === "assistant" ? `${m.id}:${m.reply.status}:${m.reply.review?.state ?? ""}` : m.id)).join(",")}>
-        {thread.length === 0 ? (
-          <ConversationEmptyState
-            icon={<BotMessageSquare size={22} strokeWidth={1.5} />}
-            title={tc(`empty_title_${doc}`)}
-            description={tc(`empty_body_${doc}`)}
-          >
-            {doc === "cv" && (
-              <Suggestions className="mt-1">
-                <Suggestion icon={<FileUp className="size-3" />} onClick={onOpenImport}>{tc("s_import")}</Suggestion>
-                <Suggestion icon={<FilePenLine className="size-3" />} onClick={() => { setCvIntent("edit"); setCvScopeKey("summary"); }}>{tc("s_edit_summary")}</Suggestion>
-              </Suggestions>
-            )}
-          </ConversationEmptyState>
-        ) : (
-          thread.map((item) =>
-            item.role === "user" ? (
-              <SentMessage key={item.id} snapshot={item.snapshot} onReuse={item.snapshot.document === doc && !busy ? () => reuse(item.snapshot) : undefined} />
-            ) : (
-              <ReplyMessage key={item.id} item={item} actions={replyActions(item)} />
-            ),
-          )
-        )}
-      </Conversation>
-
-      {/* Composer */}
-      <div className="assistant-composer flex max-h-[68%] shrink-0 flex-col gap-1.5 overflow-y-auto px-3 pt-1 pb-3">
-        {/* Suggestions fill the field; sending stays an explicit action */}
-        {suggestionKeys.length > 0 && !busy && (
-          <div className="assistant-suggestions no-scrollbar -mx-3 flex gap-1 overflow-x-auto px-3">
-            {suggestionKeys.map((k) => (
-              <Suggestion key={k} className="shrink-0" onClick={() => setInstruction(instruction.trim() ? `${instruction.trim()} ${tc(k)}` : tc(k))}>
-                {tc(k)}
-              </Suggestion>
-            ))}
-          </div>
+        </>}
+        documents={thread.map(item => ({
+          id: item.role === "user" ? item.snapshot.id : item.snapshotId,
+          key: item.id,
+          status: item.role === "assistant" ? item.reply.status + (item.reply.review?.state ?? "") : "",
+          content: item.role === "user"
+            ? <SentMessage snapshot={item.snapshot} onReuse={!busy ? () => reuse(item.snapshot) : undefined} />
+            : <ReplyMessage item={item} actions={replyActions(item)} />,
+        }))}
+        composer={actionMenu => (
+          <div className="assistant-composer flex max-h-[68%] shrink-0 flex-col gap-1.5 overflow-y-auto px-3 pt-1 pb-3">
+            {/* Suggestions fill the field; sending stays an explicit action */}
+            {previewOpen && suggestionKeys.length > 0 && !busy && (
+              <div className="assistant-suggestions no-scrollbar -mx-3 flex gap-1 overflow-x-auto px-3">
+                {suggestionKeys.map((k) => (
+                  <Suggestion key={k} className="shrink-0" onClick={() => setInstruction(instruction.trim() ? `${instruction.trim()} ${tc(k)}` : tc(k))}>
+                    {tc(k)}
+                  </Suggestion>
+                ))}
+              </div>
         )}
 
         <PromptInput data-tour="composer" className="shrink-0 rounded-2xl bg-elevated">
@@ -541,8 +455,8 @@ export function AssistantPanel(props: AssistantPanelProps) {
           {action.secondaryField === "instruction" && instructionField}
 
           <PromptInputToolbar data-tour="assistant-context" className="justify-start">
-            {intentSelect}
-            <ModelSelect compact model={model} onModelChange={onModelChange} disabled={busy} />
+            {actionMenu}
+            {action.kind !== "ats-check" && <ModelSelect compact model={model} onModelChange={onModelChange} disabled={busy} />}
             <div className="ml-auto flex shrink-0 items-center">
               {busy ? (
                 <IconButton label={tl("btn_cancel")} variant="secondary" size="sm" className="rounded-full text-foreground" onClick={onCancel}>
@@ -582,19 +496,10 @@ export function AssistantPanel(props: AssistantPanelProps) {
           ) : (
             <span>{blockerText ?? tc("hint_shortcut", { shortcut })}</span>
           )}
-          {/* Intentional cross-document shortcut, labelled as such */}
-          {!busy && hasJob && (doc === "cv" || doc === "letter") && (
-            <button
-              type="button"
-              className="shrink-0 underline-offset-2 hover:text-foreground hover:underline"
-              onClick={() => onSecondary(doc === "cv" ? "generate-letter" : "adapt-cv")}
-            >
-              {doc === "cv" ? tc("secondary_letter_short") : tc("secondary_adapt_short")}
-            </button>
-          )}
         </div>
       </div>
-      </>}
+        )}
+      />}
     </div>
   );
 }
@@ -611,13 +516,14 @@ const PURPOSE_OF: Record<AIRequestSnapshot["kind"], string> = {
 
 function SnapshotDetails({ snapshot }: { snapshot: AIRequestSnapshot }) {
   const tc = useTranslations("Composer");
+  const tk = useTranslations("ApiKeys");
   return (
     <div className="flex flex-col gap-1.5">
       {snapshot.instruction && <Block label={tc("sent_instruction")}>{snapshot.instruction}</Block>}
       {snapshot.job && <Block label={tc("sent_job", { words: String(wordCount(snapshot.job)) })} collapsible>{snapshot.job}</Block>}
       {snapshot.content && <Block label={tc("sent_content")} collapsible mono>{snapshot.content}</Block>}
       <p className="text-xs text-muted-foreground">
-        {tc("sent_model", { model: getModelName(snapshot.model) })} · {tc("sent_private")}
+        {tc("sent_model", { model: snapshot.model === AUTO_MODEL ? tk("auto") : getModelName(snapshot.model) })} · {tc("sent_private")}
       </p>
     </div>
   );
@@ -725,6 +631,7 @@ function RecoveryButton({ recovery }: { recovery: NonNullable<AIReply["recovery"
 
 function ReplyMessage({ item, actions }: { item: Extract<ChatItem, { role: "assistant" }>; actions: React.ReactNode }) {
   const tc = useTranslations("Composer");
+  const tk = useTranslations("ApiKeys");
   const formatMonths = useFormatMonths();
   const [open, setOpen] = useState(false);
   const { copied, copy } = useCopy();
@@ -813,7 +720,7 @@ function ReplyMessage({ item, actions }: { item: Extract<ChatItem, { role: "assi
           {r.trace && (
             <p>
               {r.trace.fellBack && r.trace.requestedModel
-                ? tc("trace_fallback", { model: getModelName(r.trace.model), requested: getModelName(r.trace.requestedModel) })
+                ? tc("trace_fallback", { model: getModelName(r.trace.model), requested: r.trace.requestedModel === AUTO_MODEL ? tk("auto") : getModelName(r.trace.requestedModel) })
                 : tc("trace_model", { model: getModelName(r.trace.model) })}
             </p>
           )}

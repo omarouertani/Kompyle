@@ -45,7 +45,10 @@ services:
       # embedded database in KOMPYLE_DATA_DIR, as the desktop app does.)
       DATABASE_URL: postgresql://kompyle:${POSTGRES_PASSWORD:-kompyle_dev}@db:5432/kompyle
       # No AI key is required: keys are entered in the web UI (BYOK).
-      # Optional server-side fallback for OpenRouter only:
+      # Optional shared Workers AI access for a private instance (Workers Free).
+      KOMPYLE_CF_ACCOUNT_ID: ${KOMPYLE_CF_ACCOUNT_ID:-}
+      KOMPYLE_CF_API_TOKEN: ${KOMPYLE_CF_API_TOKEN:-}
+      # Optional server-side fallback for OpenRouter:
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       # « Mise à jour disponible » : lit release.json sur GitHub (désactivable).
       KOMPYLE_UPDATE_CHECK: ${KOMPYLE_UPDATE_CHECK:-true}

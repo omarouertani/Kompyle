@@ -33,6 +33,50 @@
   },
   "releases": [
     {
+      "version": "0.21.0",
+      "date": "2026-12-20",
+      "type": "feature",
+      "summary": {
+        "fr": "Auto choisit un modèle gratuit selon votre demande et les délais récents, avec Cloudflare Workers AI parmi les fournisseurs disponibles.",
+        "en": "Auto picks a free-tier model based on your task and recent response times, with Cloudflare Workers AI now available."
+      },
+      "features": [
+        {
+          "id": "automatic-ai",
+          "title": { "fr": "Choix automatique du modèle", "en": "Automatic model selection" },
+          "body": {
+            "fr": "Choisissez <b>Auto</b> pour adapter le modèle à votre tâche. Dans Paramètres → IA, autorisez plusieurs fournisseurs si vous souhaitez les mettre en concurrence selon leurs délais récents.",
+            "en": "Select <b>Auto</b> for a model suited to your task. In Settings → AI, allow multiple providers to include their recent response times in the choice."
+          }
+        },
+        {
+          "id": "workers-ai",
+          "target": "api-keys",
+          "title": { "fr": "Cloudflare Workers AI", "en": "Cloudflare Workers AI" },
+          "body": {
+            "fr": "Ajoutez votre identifiant de compte et votre jeton Workers AI dans <b>Paramètres → IA</b>. Utilisez un compte Workers Free sans facturation activée.",
+            "en": "Enter your account ID and Workers AI token in <b>Settings → AI</b>. Use a Workers Free account with billing disabled."
+          }
+        },
+        {
+          "id": "unified-assistant",
+          "title": { "fr": "Un seul fil pour l’assistant", "en": "One assistant conversation" },
+          "body": {
+            "fr": "Ouvrez le menu <b>Discussion</b> en bas du message pour changer d’action sans quitter la conversation. Pour adapter votre CV, vérifiez la version sélectionnée et collez l’offre.",
+            "en": "Use the <b>Chat</b> menu below your message to switch actions in the same conversation. To tailor your CV, check the selected version and paste the posting."
+          }
+        },
+        {
+          "id": "streaming-chat",
+          "title": { "fr": "Réponses en direct", "en": "Live replies" },
+          "body": {
+            "fr": "Posez une question dans la discussion ou lancez un entretien pour lire la réponse au fil de sa rédaction. Si le flux s’interrompt, le texte reçu reste visible comme extrait non enregistré.",
+            "en": "Ask a question in chat or start an interview to read the reply as it arrives. If the stream stops unexpectedly, the text received so far remains visible as an unsaved excerpt."
+          }
+        }
+      ]
+    },
+    {
       "version": "0.20.0",
       "date": "2026-12-19",
       "type": "feature",

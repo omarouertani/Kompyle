@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import type { AIProvider } from "@/types/cv";
-import { MODELS_BY_PROVIDER, DEFAULT_MODEL, getModelName, providerForModel } from "@/lib/ai-models";
+import { getFallbackEnabled, getFallbackServerSnapshot, subscribeFallback } from "@/lib/ai-fallback";
+import { useApiKeys, useModelProvider } from "./use-api-keys";
+import { currentModel, MODELS_BY_PROVIDER, DEFAULT_MODEL, getModelName, providerForModel } from "@/lib/ai-models";
 
 /** Clé localStorage : dernier modèle IA choisi, restauré au rechargement
  *  (avant, le choix retombait toujours sur le modèle par défaut). */
@@ -12,7 +14,7 @@ const MODEL_KEY = "kompyle_ai_model";
 
 /** Ensemble des IDs de modèles connus — pour ignorer une valeur stockée obsolète. */
 const KNOWN_MODELS = new Set(
-  Object.values(MODELS_BY_PROVIDER).flatMap((list) => list.map((m) => m.model)),
+  [DEFAULT_MODEL, ...Object.values(MODELS_BY_PROVIDER).flatMap((list) => list.map((m) => m.model))],
 );
 
 export { getModelName, DEFAULT_MODEL, providerForModel };
@@ -26,13 +28,13 @@ export const PROVIDER_META: Record<AIProvider, { label: string; color: string; f
   groq: { label: "Groq", color: "#f55036", free: true },
   openrouter: { label: "OpenRouter", color: "#6566f1", free: true },
   nvidia: { label: "NVIDIA NIM", color: "#76b900", free: true },
-  anthropic: { label: "Anthropic Claude", color: "#d97757", free: false },
-  openai: { label: "OpenAI", color: "#10a37f", free: false },
+  cloudflare: { label: "Cloudflare Workers AI", color: "#f48120", free: true },
 };
 
 export function useAIProviderConfig() {
   const [model, setModel] = useState<string>(DEFAULT_MODEL);
-  const provider = providerForModel(model);
+  const provider = useModelProvider(model);
+  const tKeys = useTranslations("ApiKeys");
   const tErr = useTranslations("AIErrors");
 
   // Restaure le dernier modèle choisi (après hydratation, côté client). Une
@@ -44,11 +46,13 @@ export function useAIProviderConfig() {
   // one-off restore after mount is the intended effect here.
   useEffect(() => {
     try {
-      const stored = localStorage.getItem(MODEL_KEY);
+      const saved = localStorage.getItem(MODEL_KEY);
+      const stored = saved && currentModel(saved);
       if (!stored) return;
       if (KNOWN_MODELS.has(stored)) {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- one-off restore from localStorage after hydration
         setModel(stored);
+        if (stored !== saved) localStorage.setItem(MODEL_KEY, stored);
         return;
       }
       // Différé : le <Toaster> du layout s'abonne dans son propre effet, qui
@@ -57,13 +61,13 @@ export function useAIProviderConfig() {
       // le double montage du mode strict n'efface pas la valeur sans prévenir.
       const timer = window.setTimeout(() => {
         try { localStorage.removeItem(MODEL_KEY); } catch { /* stockage indisponible */ }
-        toast.info(tErr("model_reset", { model: getModelName(DEFAULT_MODEL) }));
+        toast.info(tErr("model_reset", { model: tKeys("auto") }));
       }, 0);
       return () => window.clearTimeout(timer);
     } catch {
       // stockage indisponible — on garde le modèle par défaut
     }
-  }, [tErr]);
+  }, [tErr, tKeys]);
 
   /** Sélectionne un modèle (le provider en découle) et persiste le choix. */
   const selectModel = useCallback((modelId: string) => {
@@ -78,4 +82,13 @@ export function useAIProviderConfig() {
   const getProviderName = useCallback((p: AIProvider) => PROVIDER_META[p].label, []);
 
   return { provider, model, setModel, selectModel, getProviderName };
+}
+
+/** Show all possible destinations before sending a document. */
+export function useProviderNames(provider: AIProvider) {
+  const { keys } = useApiKeys();
+  const shared = useSyncExternalStore(subscribeFallback, getFallbackEnabled, getFallbackServerSnapshot);
+  return shared && keys[provider]
+    ? (Object.keys(keys) as AIProvider[]).map(p => PROVIDER_META[p].label).join(", ")
+    : PROVIDER_META[provider].label;
 }

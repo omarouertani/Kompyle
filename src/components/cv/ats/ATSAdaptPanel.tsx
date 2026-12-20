@@ -10,8 +10,8 @@ import { OperationStatus, type OperationState } from "@/components/ui/operation-
 import { cvRevision } from "@/lib/document-revision";
 import { PromptInput, PromptInputTextarea, PromptInputToolbar, PromptInputAction } from "@/components/ui/prompt-input";
 import { ModelSelect } from "@/components/ai/ModelSelect";
-import { providerForModel, DEFAULT_MODEL } from "@/hooks/use-ai-provider-config";
-import { useApiKeys } from "@/hooks/use-api-keys";
+import { DEFAULT_MODEL } from "@/hooks/use-ai-provider-config";
+import { useApiKeys, useModelProvider } from "@/hooks/use-api-keys";
 import type { ATSReport, AIProvider, CVData } from "@/types/cv";
 import { ApiError, fetchJson, toApiError } from "@/lib/api-error";
 import { ATSAIError } from "./ATSAIError";
@@ -64,7 +64,7 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
   const [model, setModel] = useState<string>(DEFAULT_MODEL);
   const [destination, setDestination] = useState<AdaptDestination>("copy");
   const [applied, setApplied] = useState<AdaptDestination>("copy");
-  const provider: AIProvider = providerForModel(model);
+  const provider: AIProvider = useModelProvider(model);
   const apiKey = keys[provider];
   const [extra, setExtra] = useState("");
   const [confirmed, setConfirmed] = useState<ReadonlySet<string>>(() => new Set());

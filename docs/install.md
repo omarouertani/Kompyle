@@ -132,6 +132,8 @@ Docker Compose reads `.env`; for `npm run dev`, use `.env.local`. [`.env.example
 | `POSTGRES_PASSWORD` | `kompyle_dev` | Database password used by Docker Compose |
 | `APP_PORT` / `DB_PORT` | `3000` / `5432` | Ports published on your machine |
 | `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` | Public URL, for link-preview images |
+| `KOMPYLE_CF_ACCOUNT_ID` | none | Cloudflare account ID for optional shared Workers AI on a private instance. Requires the token below. |
+| `KOMPYLE_CF_API_TOKEN` | none | Scoped Workers AI token. Use a dedicated Workers Free account with billing disabled. Anyone who can reach the app can consume this quota. Restrict access to trusted users. Leave both values blank to disable. |
 | `OPENROUTER_API_KEY` | none | Optional server-side fallback key for OpenRouter |
 | `KOMPYLE_UPDATE_CHECK` | `true` | `false` disables the update check (desktop app included: no automatic or manual check) |
 | `KOMPYLE_UPDATE_URL` | `release.json` on GitHub `main` | Manifest for the self-hosted update check (fork or internal mirror). Not used by the desktop app, which only offers published GitHub releases |
