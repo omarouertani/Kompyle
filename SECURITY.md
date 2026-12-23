@@ -24,7 +24,7 @@ Kompyle is under active development. Security fixes are applied to the latest ve
 
 Kompyle is designed so that your data stays under your control:
 
-- **AI provider keys (BYOK).** Keys are stored only in the user's browser `localStorage` and are never persisted server-side. They are included in transient request payloads to Kompyle's own API routes, which forward them to the official endpoint of the provider the user selected. The only server-side key is the optional `OPENROUTER_API_KEY` fallback.
+- **AI provider keys (BYOK).** Keys are saved only on the user's device, encrypted, and are never persisted server-side. The desktop app encrypts them with the operating system (`desktop/key-vault.cjs`). Browsers encrypt them with AES-GCM in IndexedDB under a non-exportable key (`src/lib/key-vault.ts`). This keeps plain-text keys out of storage. It does not stop a script running in Kompyle's page or malware under the same system account. Without encrypted storage, keys stay in memory. They are included in transient request payloads to Kompyle's own API routes, which forward them to the official endpoint of the provider the user selected. The only server-side key is the optional `OPENROUTER_API_KEY` fallback.
 - **CV content.** The text of a CV is sent only to the AI provider the user chose, when the user triggers an AI action (adapt, refine, import, cover letter, ATS check). It is never sent to another provider automatically. Uploaded files (PDF, DOCX, TXT) are read in the browser and are not uploaded.
 - **Profiles.** Saved profiles live in the PostgreSQL database of the deployment (in Docker, the `pgdata` volume).
 - **No tracking.** Kompyle contains no analytics or third-party tracking.

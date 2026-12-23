@@ -23,6 +23,8 @@ export const replySchema = z.object({
   answer: z.string().trim().min(1).max(16000),
   subject: z.string().trim().max(300).optional(),
   suggestions: z.array(suggestionSchema).max(6).optional(),
+  /** Set by the server when the end of the answer is missing. */
+  truncated: z.boolean().optional(),
 });
 export type Reply = z.infer<typeof replySchema>;
 export type Suggestion = z.infer<typeof suggestionSchema>;

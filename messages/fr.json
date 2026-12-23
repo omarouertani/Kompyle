@@ -116,7 +116,13 @@
     "subtitle": "Utilisez vos propres clés pour accéder à vos fournisseurs IA.",
     "get_key": "Obtenir une clé",
     "placeholder": "Collez votre clé API…",
-    "security_note": "Kompyle garde vos clés en mémoire jusqu’au rechargement ou à la fermeture de la page. Videz un champ pour retirer sa clé immédiatement.",
+    "storage_system": "Vos clés sont enregistrées sur cet appareil et chiffrées par votre système. Elles restent après la fermeture de Kompyle. Videz un champ pour supprimer sa clé.",
+    "storage_browser": "Vos clés sont enregistrées et chiffrées dans ce navigateur. Elles restent après sa fermeture. Toute personne qui utilise ce profil de navigateur peut s’en servir. Videz un champ pour supprimer sa clé.",
+    "storage_session": "Aucun stockage chiffré n’est disponible ici. Vos clés restent en mémoire jusqu’au rechargement ou à la fermeture de la page. Dans un navigateur, ouvrez Kompyle en HTTPS ou sur localhost pour les enregistrer.",
+    "save_failed": "L’enregistrement a échoué. Vos changements s’appliquent jusqu’à la fermeture de la page. Une clé supprimée peut encore être enregistrée. Modifiez le champ pour réessayer.",
+    "saved": "Enregistrée et chiffrée",
+    "saving": "Enregistrement…",
+    "not_saved": "Non enregistrée",
     "fallback_need_keys": "Ajoutez une deuxième clé pour permettre à Auto de choisir entre plusieurs fournisseurs.",
     "fallback_desc": "Auto peut envoyer votre demande et les documents joints à l’un de ces fournisseurs selon la tâche et la rapidité, puis essayer les autres en cas d’échec. En mode manuel, ils servent de secours. Fournisseurs autorisés : {providers}.",
     "fallback_title": "Autoriser plusieurs fournisseurs",
@@ -127,6 +133,7 @@
     "show_key": "Afficher la clé"
   },
   "AIErrors": {
+    "too_large": "Cette demande est trop longue pour ce modèle ou pour votre quota par minute. Choisissez un autre modèle ou raccourcissez le texte.",
     "malformed": "La réponse est incomplète ou mal formatée. Réessayez.",
     "missing_key": "Ajoutez une clé dans Paramètres → IA pour utiliser ce fournisseur.",
     "auth": "Clé API invalide ou révoquée. Vérifiez-la dans Clés API.",
@@ -405,6 +412,8 @@
     "error_reason_network": "Réseau",
     "error_reason_server": "Erreur serveur",
     "error_reason_empty": "Réponse vide",
+    "error_reason_too_large": "Demande trop longue",
+    "error_reason_malformed": "Réponse mal formatée",
     "error_reason_unknown": "Erreur inconnue",
     "adapt_title": "Adapter le CV avec ces recommandations",
     "adapt_subtitle": "Le CV est adapté à partir de l’analyse complète : exigences prouvées mises en avant, preuves existantes reformulées avec les termes de l’offre, lacunes jamais inventées.",
@@ -1580,6 +1589,7 @@
     "years_months": "{years, plural, one {# an} other {# ans}} et {months} mois"
   },
   "Coach": {
+    "truncated": "Réponse incomplète. Écrivez « continue » pour demander la suite.",
     "interrupted": "Réponse interrompue · Extrait non enregistré",
     "adapt-cv": "Collez l’offre ci-dessous. Une nouvelle version sera créée à partir du CV sélectionné.",
     "refine-cv": "Choisissez une section et décrivez la modification souhaitée.",

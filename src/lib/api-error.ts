@@ -68,6 +68,7 @@ const AI_REASONS: ReadonlySet<string> = new Set<ProviderFailureReason>([
   "network",
   "server",
   "malformed",
+  "too_large",
   "empty",
   "unknown",
 ]);
@@ -102,6 +103,7 @@ const ACTIONABILITY: ProviderFailureReason[] = [
   "quota",
   "rate_limit",
   "model_unavailable",
+  "too_large",
   "network",
   "timeout",
   "server",

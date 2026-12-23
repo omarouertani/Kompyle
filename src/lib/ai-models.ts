@@ -23,9 +23,11 @@ export const MODELS_BY_PROVIDER: Record<AIProvider, OpenRouterModel[]> = {
   google: [
     // Le Flash le plus capable, gratuit (clé AI Studio).
     { model: "gemini-3.8-flash", name: "Gemini 3.8 Flash" },
-    { model: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" },
-    { model: "gemini-3.6-flash", name: "Gemini 3.6 Flash" },
+    // Secours rapide : quelques secondes par document, contre 35 s et plus pour 3.6 Flash.
     { model: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash-Lite" },
+    { model: "gemini-3.6-flash", name: "Gemini 3.6 Flash" },
+    // Réfléchit plus longtemps : après les secours rapides.
+    { model: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" },
     { model: "gemini-3.1-flash-lite", name: "Gemini 3.1 Flash-Lite" },
   ],
   groq: [

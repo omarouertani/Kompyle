@@ -1,4 +1,5 @@
 import { autoPlan, recordTiming, resetTimings, type AITask } from "./ai-routing";
+import { IncompleteAnswerError, joinAnswer, looksLikeJson, stripThinking, wholeWords, wrapAnswer } from "./ai-stream";
 import type { AIProvider } from "@/types/cv";
 import { supportsFastNim, AI_CALL_TIMEOUT_MS, type Generation, callOpenRouter, callCloudflare, callGoogle, callGroq, callNvidia, ProviderHttpError } from "./ai-providers";
 import { AUTO_MODEL, currentModel, FALLBACK_MODELS, FREE_PROVIDERS, defaultModelFor, isKnownProvider, providerForModel } from "./ai-models";
@@ -14,6 +15,7 @@ export type ProviderFailureReason =
   | "network"
   | "server"
   | "malformed"
+  | "too_large"
   | "empty"
   | "unknown";
 
@@ -34,6 +36,8 @@ export interface CallWithFallbackResult {
   /** Modèle qui a effectivement répondu. */
   model: string;
   failures: ProviderFailure[];
+  /** The answer stops before its end: every continuation failed. */
+  truncated?: boolean;
 }
 
 /** Erreur enrichie : on connaît PRÉCISÉMENT pourquoi chaque modèle a planté. */
@@ -70,17 +74,26 @@ const MODEL_GONE_PATTERNS = [
 /** Corps d'erreur signalant un manque de crédit (à distinguer d'une limite de débit). */
 const BILLING_PATTERNS = ["insufficient_quota", "billing", "credit balance", "insufficient credit", "payment required", "out of credits"];
 
+/** The prompt does not fit this model or the account's per-minute budget. */
+const TOO_LARGE_PATTERNS = ["request too large", "context_length_exceeded", "maximum context length", "reduce the length", "exceeds the maximum number of tokens"];
+
 function classifyHttpError(model: string, err: ProviderHttpError): ProviderFailure {
   const { status, message, retryAfterSeconds } = err;
   const body = err.body.toLowerCase();
   const base = { model, message, ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}) };
 
   if (status === 401 || status === 403) return { ...base, reason: "auth" };
+  if (status === 413 || ((status === 400 || status === 422 || status === 429) && TOO_LARGE_PATTERNS.some((p) => body.includes(p)))) {
+    return { ...base, reason: "too_large" };
+  }
+  if (body.includes("json_validate_failed") || body.includes("failed to generate json")) return { ...base, reason: "malformed" };
   if (status === 402) return { ...base, reason: "quota" };
   if (status === 404 || status === 410) return { ...base, reason: "model_unavailable" };
   if (status === 429) {
     // OpenAI renvoie 429 + "insufficient_quota" quand le solde est épuisé.
-    return { ...base, reason: BILLING_PATTERNS.some((p) => body.includes(p)) ? "quota" : "rate_limit" };
+    // Groq links to its billing page in every per-minute limit message.
+    const perMinute = body.includes("rate_limit_exceeded") || body.includes("rate limit reached");
+    return { ...base, reason: !perMinute && BILLING_PATTERNS.some((p) => body.includes(p)) ? "quota" : "rate_limit" };
   }
   if (status === 408 || status === 504) return { ...base, reason: "timeout" };
   if (status >= 500 || body.includes("degraded function cannot be invoked")) return { ...base, reason: "server" };
@@ -108,7 +121,7 @@ export function classifyFailure(model: string, err: unknown): ProviderFailure {
   if (lower.includes("fetch failed") || lower.includes("network") || lower.includes("enotfound") || lower.includes("econnreset") || lower.includes("econnrefused")) {
     return { model, reason: "network", message: msg };
   }
-  if (msg === "Invalid model output") return { model, reason: "malformed", message: msg };
+  if (err instanceof IncompleteAnswerError || msg === "Invalid model output") return { model, reason: "malformed", message: msg };
   if (lower.includes("empty response")) return { model, reason: "empty", message: msg };
   return { model, reason: "unknown", message: msg };
 }
@@ -119,7 +132,29 @@ export function documentBudget(signal: AbortSignal, task: AITask = "cv") {
 }
 
 const latency = new Map<string, number>();
-const quickModel = /flash-lite|20b$|nemotron-3\.5-super-vl:free|qwen4-35b|llama-4-scout/;
+const quickModel = /flash-lite|-20b$|nemotron-3\.5-super-vl:free|qwen4-35b|llama-3\.3-70b-instruct-fp8-fast/;
+
+// Conversation: a model that is writing is never cut by a fixed limit, only by
+// a silence. The last bound protects the server from an endless stream.
+/** Auto leaves a slow document model early enough to finish with another one. */
+const AUTO_DOCUMENT_MS = 40_000;
+const STREAM_SILENCE_MS = 15_000;
+const STREAM_MAX_MS = 180_000;
+/** Shorter partial answers are replaced by another model's complete answer. */
+const MIN_KEPT_CHARS = 80;
+const MAX_CONTINUATIONS = 3;
+/** The reply schema accepts 16,000 characters. */
+const MAX_ANSWER_CHARS = 16_000;
+
+function continuationPrompt(userPrompt: string, written: string) {
+  return `${userPrompt}
+
+## Your answer so far
+${written}
+
+## Instruction
+Your answer was cut off. Continue from the exact point where it stops, in the same language and format. Output only the missing part. Do not repeat or comment on what is already written.`;
+}
 
 // ─── Mise en pause des modèles qui viennent d'échouer ──────────────────────
 // Un modèle retiré ou saturé échouerait encore au prochain appel : on le
@@ -208,12 +243,14 @@ async function dispatch(
   }
 }
 
-export interface CallWithFallbackOptions extends Generation {
+export interface CallWithFallbackOptions extends Pick<Generation, "signal" | "onText"> {
+  /** Streaming conversations: prompt that asks for plain text, wrapped here as { answer }. */
+  plainChatSystem?: string;
   task?: AITask;
   onAttempt?: (model: string) => void;
   deadline?: number;
   quick?: boolean;
-  /** Reject unusable replies before ranking a model as successful in Auto. */
+  /** Reject unusable replies in Auto and in streams. Other calls correct them with the same model. */
   accepts?: (text: string) => boolean;
   /** Provider choisi. Une valeur inconnue (ex. ancien "mistral") est refusée proprement. */
   provider: AIProvider | string;
@@ -280,6 +317,9 @@ export async function callWithFallback(
         const first = quick || preferred;
         return { ...entry, models: [first, ...orderModels(models.filter(m => m !== first))] };
       });
+  const plain = !!opts.onText && !!opts.plainChatSystem;
+  const system = plain ? opts.plainChatSystem! : systemPrompt;
+  const effort = opts.onText || opts.quick || task === "translation" || task === "scan" ? "low" as const : undefined;
   const blocked = new Set<AIProvider>();
   const failures: ProviderFailure[] = [];
   // Budget global : après un délai dépassé, on ne lance pas une chaîne de
@@ -296,28 +336,74 @@ export async function callWithFallback(
       // For these NIM models only, read the stream internally and give a long
       // document the remaining budget while it is actively making progress.
       const documentStream = !opts.onText && step.provider === "nvidia" && supportsFastNim(model);
-      const attemptLimit = opts.quick ? 18_000 : opts.onText ? 40_000 : AI_CALL_TIMEOUT_MS;
-      const timeout = AbortSignal.timeout(documentStream ? remaining : Math.min(remaining, attemptLimit));
-      // SSE heartbeats and reasoning tokens are not document content.
-      const silent = new AbortController();
-      const idleLimit = documentStream ? 20_000 : opts.quick ? 10_000 : 15_000;
-      const idleTimer = (documentStream || opts.onText) && FREE_PROVIDERS.has(step.provider)
-        ? setTimeout(() => silent.abort(new DOMException("Content timeout", "TimeoutError")), idleLimit)
-        : undefined;
-      const signal = AbortSignal.any([timeout, silent.signal, ...(opts.signal ? [opts.signal] : [])]);
+      const firstTextLimit = documentStream ? 20_000
+        : quickModel.test(model) ? (opts.quick ? 10_000 : 15_000) : (opts.quick ? 15_000 : 25_000);
       let first: number | undefined;
-      const onText = (documentStream || opts.onText) ? ((text: string) => {
-        if (first === undefined) {
-          if (!documentStream) clearTimeout(idleTimer);
-          first = Date.now() - startedAt;
+
+      /** One provider call. `show` receives the visible text as it grows. */
+      const call = async (prompt: string, show?: (text: string) => void) => {
+        const limit = documentStream ? remaining
+          : opts.onText ? STREAM_MAX_MS : Math.min(remaining, opts.quick ? 18_000 : auto ? AUTO_DOCUMENT_MS : AI_CALL_TIMEOUT_MS);
+        // SSE heartbeats and reasoning tokens are not document content.
+        const silent = new AbortController();
+        const expire = () => silent.abort(new DOMException("Content timeout", "TimeoutError"));
+        const streaming = documentStream || !!opts.onText;
+        let idleTimer = streaming
+          ? setTimeout(expire, first === undefined ? Math.min(remaining, firstTextLimit) : firstTextLimit) : undefined;
+        const signal = AbortSignal.any([AbortSignal.timeout(limit), silent.signal, ...(opts.signal ? [opts.signal] : [])]);
+        const onText = streaming ? (raw: string) => {
+          const text = plain ? stripThinking(raw) : raw;
+          if (!text.trim()) return;
+          first ??= Date.now() - startedAt;
+          clearTimeout(idleTimer);
+          idleTimer = setTimeout(expire, documentStream ? 20_000 : STREAM_SILENCE_MS);
+          show?.(text);
+        } : undefined;
+        try {
+          const text = await dispatch(step.provider, system, prompt, model, temperature, step.apiKey, { signal, onText, plain, effort });
+          return plain ? stripThinking(text) : text;
+        } catch (err) {
+          throw signal.aborted ? signal.reason : err;
+        } finally {
+          clearTimeout(idleTimer);
         }
-        if (documentStream) idleTimer?.refresh();
-        opts.onText?.(text);
-      }) : undefined;
+      };
+
+      /** Keeps a long plain answer that was cut, and asks the same model for the rest. */
+      const generate = async (): Promise<{ text: string; truncated?: boolean }> => {
+        if (!plain) return { text: await call(userPrompt, opts.onText) };
+        let kept = "";
+        for (let part = 0; ; part++) {
+          let latest = "";
+          try {
+            const text = await call(part ? continuationPrompt(userPrompt, kept) : userPrompt, (next) => {
+              latest = next;
+              opts.onText?.(wrapAnswer(joinAnswer(kept, next)));
+            });
+            const full = joinAnswer(kept, text);
+            if (looksLikeJson(full) || full.length <= MAX_ANSWER_CHARS) return { text: wrapAnswer(full) };
+            return { text: wrapAnswer(full.slice(0, MAX_ANSWER_CHARS)), truncated: true };
+          } catch (err) {
+            opts.signal?.throwIfAborted();
+            const whole = joinAnswer(kept, latest);
+            // A refused or filtered answer is not a cut answer.
+            const refused = err instanceof Error && err.message === "Invalid model output";
+            if (!kept && (refused || whole.length < MIN_KEPT_CHARS || looksLikeJson(whole))) throw err;
+            const progress = whole.length - kept.length >= MIN_KEPT_CHARS / 2;
+            const late = Date.now() - startedAt > STREAM_MAX_MS;
+            if (refused || late || !progress || part >= MAX_CONTINUATIONS || whole.length > MAX_ANSWER_CHARS - 2000) {
+              return { text: wrapAnswer((refused ? kept : whole).slice(0, MAX_ANSWER_CHARS)), truncated: true };
+            }
+            console.warn(`[ai] ${step.provider}/${model} answer cut after ${whole.length} chars, continuing`);
+            kept = wholeWords(whole);
+          }
+        }
+      };
+
       try {
         if (auto) opts.onAttempt?.(model);
-        const text = await dispatch(step.provider, systemPrompt, userPrompt, model, temperature, step.apiKey, { signal, onText, plainChatSystem: opts.plainChatSystem });
-        if (auto && opts.accepts && !opts.accepts(text)) {
+        const { text, truncated } = await generate();
+        if ((auto || opts.onText) && opts.accepts && !opts.accepts(text)) {
           throw new Error("Invalid model output");
         }
         const elapsed = Date.now() - startedAt;
@@ -328,11 +414,11 @@ export async function callWithFallback(
         }
         console.info(`[ai] ${step.provider}/${model} OK in ${elapsed}ms (first=${first ?? elapsed}ms, ${text.length} chars)`);
         cooldownUntil.delete(model);
-        return { text, provider: step.provider, model, failures };
+        return { text, provider: step.provider, model, failures, ...(truncated && { truncated }) };
       } catch (err) {
         opts.signal?.throwIfAborted();
         if (first !== undefined) opts.onText?.("");
-        const f = { ...classifyFailure(model, signal.aborted ? signal.reason : err), provider: step.provider };
+        const f = { ...classifyFailure(model, err), provider: step.provider };
         console.warn(`[ai] ${step.provider}/${model} failed (${f.reason}) after ${Date.now() - startedAt}ms`);
         failures.push(f);
         noteFailure(f);
@@ -341,8 +427,11 @@ export async function callWithFallback(
           blocked.add(step.provider);
           break;
         }
-      } finally {
-        clearTimeout(idleTimer);
+        // Every Groq model has the same per-minute size limit: the others would refuse too.
+        if (f.reason === "too_large" && step.provider === "groq") {
+          blocked.add(step.provider);
+          break;
+        }
       }
     }
     if (failures.length > 0 && Date.now() > deadline) break;

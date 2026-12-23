@@ -81,7 +81,7 @@ export async function POST(request: NextRequest) {
         return true;
       });
       return Response.json({
-        answer, model: result.model, provider: result.provider,
+        answer, model: result.model, provider: result.provider, ...(result.truncated && { truncated: true }),
         ...(mode === "email" && { subject }),
         ...(mode === "suggest" && { suggestions: edits ?? [] }),
       });

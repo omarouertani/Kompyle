@@ -18,13 +18,37 @@ import { cn } from "@/lib/utils";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { useDismiss } from "@/hooks/use-dismiss";
 import { useRef } from "react";
-import { getCloudflare, getServerCloudflare, setCloudflareField, subscribe } from "@/lib/api-keys";
+import { getCloudflare, getKeyStorage, getServerCloudflare, getServerKeyStorage, setCloudflareField, subscribe } from "@/lib/api-keys";
 import { useApiKeys } from "@/hooks/use-api-keys";
 import { PROVIDER_META } from "@/hooks/use-ai-provider-config";
 import { FREE_PROVIDERS, PROVIDERS, PROVIDER_KEY_URLS } from "@/lib/ai-models";
 import { getFallbackEnabled, getFallbackServerSnapshot, setFallbackEnabled, subscribeFallback } from "@/lib/ai-fallback";
 import type { AIProvider } from "@/types/cv";
 
+const useKeyStorage = () => useSyncExternalStore(subscribe, getKeyStorage, getServerKeyStorage);
+
+/** Whether this key will still be there after a restart. */
+function KeyStatus({ provider }: { provider: AIProvider }) {
+  const t = useTranslations("ApiKeys");
+  const { place, unsaved, failed } = useKeyStorage();
+  const pending = place === "loading" || unsaved.includes(provider);
+  if (place === "session" || (pending && failed)) return (
+    <span className="text-xs font-medium text-warning">{t(place === "session" ? "session_only" : "not_saved")}</span>
+  );
+  return (
+    <span className="inline-flex items-center gap-1 text-xs font-medium text-success">
+      {!pending && <Check size={12} />} {t(pending ? "saving" : "saved")}
+    </span>
+  );
+}
+
+function StorageNote() {
+  const t = useTranslations("ApiKeys");
+  const { place, failed } = useKeyStorage();
+  if (failed) return <p role="alert" className="text-xs leading-relaxed text-warning">{t("save_failed")}</p>;
+  if (place === "loading") return null;
+  return <p className="text-xs leading-relaxed text-muted-foreground">{t(`storage_${place}`)}</p>;
+}
 
 function KeyRow({ provider }: { provider: AIProvider }) {
   const t = useTranslations("ApiKeys");
@@ -55,9 +79,7 @@ function KeyRow({ provider }: { provider: AIProvider }) {
           )}
         </span>
         {keys[provider] ? (
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-success">
-            <Check size={12} /> {t("session_only")}
-          </span>
+          <KeyStatus provider={provider} />
         ) : (
           <a
             href={PROVIDER_KEY_URLS[provider]}
@@ -159,7 +181,7 @@ export function ProviderKeyPopover({ provider }: { provider: AIProvider }) {
       </Popover.Trigger>
       <PopoverContent ref={panel} className="flex w-80 flex-col gap-3 p-3" aria-label={t("manage_button")}>
         <KeyRow key={provider} provider={provider} />
-        <p className="text-xs leading-relaxed text-muted-foreground">{t("security_note")}</p>
+        <StorageNote />
         <Popover.Close render={<Button size="sm" className="self-end" />}>{t("done")}</Popover.Close>
       </PopoverContent>
     </Popover.Root>
@@ -173,7 +195,7 @@ export function ApiKeysPanel() {
     <div data-tour="api-keys" className="flex flex-col gap-4">
       <p className="text-sm leading-relaxed">{t("auto_desc")}</p>
       <FallbackToggle />
-      <p className="text-xs leading-relaxed text-muted-foreground">{t("security_note")}</p>
+      <StorageNote />
       <div className="flex flex-col gap-4 py-1">
         {PROVIDERS.map((p) => (
           <KeyRow key={p} provider={p} />

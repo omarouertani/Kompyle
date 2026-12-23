@@ -52,7 +52,7 @@ export function useErrorText() {
         action =
           code === "missing_key" || code === "auth"
             ? "check_key"
-            : code === "quota" || code === "model_unavailable"
+            : code === "quota" || code === "model_unavailable" || code === "too_large"
               ? "pick_model"
               : code === "rate_limit" && seconds
                 ? "wait"
