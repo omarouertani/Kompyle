@@ -341,6 +341,7 @@ function ChatWorkspace(props: Props & { archive: Archive | null; failed: boolean
           onCopy={copy} onSave={draft => patch({ turns: turns.map(item => item === turn
             ? { ...item, reply: { ...item.reply, ...draft } } : item) })} />
           : <div dir="auto" className="whitespace-pre-wrap">{turn.reply.answer}</div>}
+        {turn.reply.truncated && <p className="text-xs text-warning">{t("truncated")}</p>}
         {turn.reply.suggestions?.map(({ index, after, reason }) => {
           const target = turn.targets[index];
           const status = turn.decisions?.[index];

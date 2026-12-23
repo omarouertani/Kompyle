@@ -1,6 +1,6 @@
 {
   "name": "kompyle-app",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "private": true,
   "license": "MIT",
   "scripts": {
@@ -31,6 +31,7 @@
     "sparse-cv:check": "tsx scripts/check-sparse-cv.ts",
     "desktop-update:check": "tsx scripts/check-desktop-update.ts",
     "desktop-update:assets": "node scripts/check-update-assets.mjs",
+    "api-keys:check": "tsx scripts/check-api-keys.ts",
     "ai:auto-check": "tsx scripts/check-ai-auto.ts",
     "ai:fallback-check": "tsx scripts/check-ai-fallback.ts",
     "release:check": "node scripts/check-release.mjs",

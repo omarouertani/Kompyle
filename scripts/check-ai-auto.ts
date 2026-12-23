@@ -13,16 +13,17 @@ async function main() {
   const allowed = PROVIDERS.map(provider => ({ provider, apiKey: "fixture" }));
   const first = (task: AITask) => autoPlan(task, allowed, () => false, 1000)[0];
   assert.equal(first("chat").models[0], "openai/gpt-oss-20b");
-  assert.equal(first("cv").provider, "nvidia");
+  assert.equal(first("cv").provider, "groq");
   assert.equal(first("interview").provider, "groq");
-  assert.equal(first("letter").provider, "google");
-  assert.equal(first("ats").provider, "google");
+  assert.equal(first("letter").provider, "groq");
+  assert.equal(first("ats").provider, "groq");
   assert.equal(first("translation").provider, "groq");
   assert.equal(first("scan").provider, "google");
   recordTiming("chat", first("chat").models[0], 30000, 19000);
   assert.equal(first("chat").provider, "google");
   assert.equal(first("interview").provider, "groq");
-  assert.equal(autoPlan("cv", allowed, m => FALLBACK_MODELS.nvidia.includes(m), 500)[0].provider, "google");
+  assert.equal(autoPlan("cv", allowed, m => FALLBACK_MODELS.groq.includes(m), 500)[0].provider, "nvidia");
+  assert.equal(autoPlan("cv", allowed, () => false, 25000)[0].provider, "nvidia", "too long for Groq");
   resetModelCooldowns();
 
   const account = "a".repeat(32);
@@ -59,10 +60,10 @@ async function main() {
   }));
   const events = [];
   for await (const line of lines(response.body!)) events.push(JSON.parse(line));
-  assert.equal(events[0].attempt, FALLBACK_MODELS.cloudflare[1]);
+  assert.equal(events[0].attempt, FALLBACK_MODELS.cloudflare[0]);
   assert.equal(events[1].preview, 'Bonjour\n- Poste "Java"');
   assert.equal(events.at(-1).body.answer, events[1].preview);
-  assert.equal(events.at(-1).body.model, FALLBACK_MODELS.cloudflare[1]);
+  assert.equal(events.at(-1).body.model, FALLBACK_MODELS.cloudflare[0]);
   assert.equal(events.at(-1).body.provider, "cloudflare");
 
   process.env.KOMPYLE_CF_ACCOUNT_ID = account;
@@ -100,7 +101,7 @@ async function main() {
   const validated = await callWithFallback("sys", "user", { ...opts, task: "chat",
     accepts: raw => !!JSON.parse(raw).answer });
   assert.equal(attempt, 2);
-  assert.equal(validated.model, FALLBACK_MODELS.cloudflare[0]);
+  assert.equal(validated.model, FALLBACK_MODELS.cloudflare[1]);
   assert.equal(validated.failures.length, 1);
   assert.equal(validated.failures[0].reason, "malformed");
   resetModelCooldowns();

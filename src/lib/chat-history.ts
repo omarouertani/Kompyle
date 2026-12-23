@@ -31,7 +31,7 @@ export function compactTurn(t: Turn): Turn {
   return {
     id: t.id, mode: t.mode, model: t.model, prompt: t.prompt,
     targets: refs.map(s => t.targets[s.index]),
-    reply: { answer: t.reply.answer, subject: t.reply.subject,
+    reply: { answer: t.reply.answer, subject: t.reply.subject, ...(t.reply.truncated && { truncated: true }),
       suggestions: refs.map((s, index) => ({ ...s, index })) },
   };
 }

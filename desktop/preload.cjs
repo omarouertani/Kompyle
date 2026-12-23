@@ -25,6 +25,11 @@ contextBridge.exposeInMainWorld("kompyleDesktop", {
       };
     },
   },
+  // AI provider keys, encrypted by the system (desktop/key-vault.cjs).
+  keys: {
+    load: () => ipcRenderer.invoke("kompyle:keys-load"),
+    save: (id, value) => ipcRenderer.invoke("kompyle:keys-save", String(id), String(value)),
+  },
   setDocumentTitle: (title, locale) => ipcRenderer.send("kompyle:document-title", title, locale),
   setWindowMaterials: (enabled) => ipcRenderer.invoke("kompyle:materials", !!enabled),
   onCommand: (callback) => {

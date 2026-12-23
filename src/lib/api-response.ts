@@ -47,6 +47,8 @@ function statusForReason(reason: string): number {
       return 402;
     case "rate_limit":
       return 429;
+    case "too_large":
+      return 413;
     case "timeout":
       return 504;
     default:

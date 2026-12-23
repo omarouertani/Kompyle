@@ -90,6 +90,13 @@ export interface DesktopBridge {
     notify(title: string, body: string): void;
     subscribe(tick: () => void, open: () => void): () => void;
   };
+  /** AI provider keys, encrypted by the system (desktop/key-vault.cjs; older shells lack it). */
+  keys?: {
+    /** Null when the system has no vault. */
+    load(): Promise<Record<string, string> | null>;
+    /** An empty value deletes the key. False when nothing was saved. */
+    save(id: string, value: string): Promise<boolean>;
+  };
   setDocumentTitle?(title: string, locale: string): void;
   setWindowMaterials?(enabled: boolean): Promise<boolean>;
   onCommand?(callback: (command: DesktopCommand) => void): () => void;

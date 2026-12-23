@@ -33,6 +33,29 @@
   },
   "releases": [
     {
+      "version": "0.22.0",
+      "date": "2026-12-23",
+      "type": "feature",
+      "summary": {
+        "fr": "Vos clés API restent enregistrées et chiffrées, les réponses longues de l’assistant ne s’arrêtent plus en cours de route et les modèles gratuits répondent plus vite.",
+        "en": "Your API keys stay saved and encrypted, long assistant replies no longer stop partway through, and free models answer sooner."
+      },
+      "features": [
+        {
+          "id": "saved-api-keys",
+          "target": "api-keys",
+          "title": {
+            "fr": "Clés API enregistrées",
+            "en": "Saved API keys"
+          },
+          "body": {
+            "fr": "Collez une clé une seule fois dans <b>Paramètres › IA</b>. Elle reste enregistrée et chiffrée sur votre appareil après la fermeture de Kompyle. Videz le champ pour la supprimer.",
+            "en": "Paste a key once in <b>Settings › AI</b>. It stays saved and encrypted on your device after you close Kompyle. Clear the field to delete it."
+          }
+        }
+      ]
+    },
+    {
       "version": "0.21.0",
       "date": "2026-12-20",
       "type": "feature",

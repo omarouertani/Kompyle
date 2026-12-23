@@ -105,7 +105,7 @@ async function main() {
   };
   const response = await send("chat", "balanced", "Bonjour !", true);
   assert.equal(JSON.parse(payload).stream, true);
-  assert.match(JSON.parse(payload).model, /20b$/);
+  assert.match(JSON.parse(payload).model, /-20b$/);
   assert.doesNotMatch(payload, /JOB_REFERENCE|Question 9/);
   assert.deepEqual(JSON.parse(JSON.parse(payload).messages[1].content), { option: "balanced", prompt: "Bonjour !" });
   const events = lines(response.body!);

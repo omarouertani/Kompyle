@@ -6,8 +6,9 @@
 // 2. Shows the animated launch screen (splash.html), then the app window,
 //    once it is fully loaded. External links open in the default browser.
 
-const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, nativeTheme, net: electronNet, powerMonitor, screen, shell } = require("electron");
+const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, nativeTheme, net: electronNet, powerMonitor, safeStorage, screen, shell } = require("electron");
 const { createUpdateService, canWrite } = require("./updater.cjs");
+const { createKeyVault } = require("./key-vault.cjs");
 const { global: shortcuts, canvas: canvasShortcuts } = require("./shortcuts.json");
 const { spawn } = require("child_process");
 const fs = require("fs");
@@ -141,8 +142,8 @@ function serverDir() {
     : path.join(__dirname, "..", ".next", "standalone");
 }
 
-// The port must stay the same between launches: the browser storage (API keys,
-// preferences) is tied to the origin, port included.
+// The port must stay the same between launches: the browser storage (preferences,
+// chats) is tied to the origin, port included.
 function settingsFile() {
   return path.join(app.getPath("userData"), "desktop-settings.json");
 }
@@ -760,6 +761,18 @@ ipcMain.handle("kompyle:update-install", async (event) => {
     return true;
   });
 });
+
+let keyVault = null;
+const vault = () => keyVault ??= createKeyVault({ file: path.join(app.getPath("userData"), "ai-keys.json"), safeStorage });
+
+/** Keys only go to the main frame of the app's own page, on its exact origin. */
+function fromMainFrame(event) {
+  const frame = event.senderFrame;
+  return !!frame && !!mainWindow && frame === mainWindow.webContents.mainFrame && URL.parse(frame.url)?.origin === appOrigin;
+}
+
+ipcMain.handle("kompyle:keys-load", (event) => (fromMainFrame(event) ? vault().load() : null));
+ipcMain.handle("kompyle:keys-save", (event, id, value) => (fromMainFrame(event) ? vault().save(id, value) : false));
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

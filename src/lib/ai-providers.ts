@@ -1,7 +1,7 @@
 import { cloudflareCredentials, MANAGED_CLOUDFLARE } from "./cloudflare";
 import { managedCloudflare } from "./cloudflare-server";
 import { checkRateLimit } from "./rate-limiter";
-import { lines } from "./ai-stream";
+import { IncompleteAnswerError, lines } from "./ai-stream";
 import type { AIProvider } from "@/types/cv";
 import { defaultModelFor } from "./ai-models";
 
@@ -20,14 +20,31 @@ export const AI_CALL_TIMEOUT_MS = 60_000;
 export interface Generation {
   signal?: AbortSignal;
   onText?: (text: string) => void;
-  /** Alternative prompt for conversational streams without structured output. */
-  plainChatSystem?: string;
+  /** The prompt asks for plain text: do not request JSON mode. */
+  plain?: boolean;
+  /** "low" for conversations: less hidden reasoning before the first word. */
+  effort?: "low";
 }
 
-async function readEvents(response: Response, generation: Generation, provider: AIProvider) {
+const LENGTH_STOP = new Set(["length", "max_tokens", "MAX_TOKENS"]);
+const NORMAL_STOP = new Set(["stop", "eos", "end_turn", "STOP", "FINISH_REASON_UNSPECIFIED"]);
+
+/** A cut answer must never pass for a finished one. */
+function checkStop(reason: unknown, text: string) {
+  if (typeof reason !== "string" || NORMAL_STOP.has(reason)) return;
+  if (LENGTH_STOP.has(reason)) throw new IncompleteAnswerError(text);
+  throw new Error("Invalid model output");
+}
+
+/** Workers AI reports "stop" even when `max_tokens` ends the answer: compare its token count. */
+const hitLimit = (usage: { completion_tokens?: number } | undefined, maxTokens?: number) =>
+  maxTokens !== undefined && (usage?.completion_tokens ?? 0) >= maxTokens;
+
+async function readEvents(response: Response, generation: Generation, provider: AIProvider, maxTokens?: number) {
   const google = provider === "google";
   let text = "";
   let complete = false;
+  let stop: unknown;
   if (!response.body) throw new Error("Empty response");
   for await (const line of lines(response.body)) {
     if (!line.startsWith("data:")) continue;
@@ -40,21 +57,25 @@ async function readEvents(response: Response, generation: Generation, provider: 
       throw new ProviderHttpError(provider,
         "Stream", Number.isInteger(code) && code >= 400 && code < 600 ? code : 502, "Stream failed", "");
     }
-    if (provider === "cloudflare") {
-      const reason = event.choices?.[0]?.finish_reason;
-      if (reason && reason !== "stop") throw new Error("Invalid model output");
-      if (reason === "stop") complete = true;
-    }
     const delta = google
       ? (event.candidates?.[0]?.content?.parts ?? []).map((part: { thought?: boolean; text?: string }) => part.thought ? "" : part.text ?? "").join("")
       : chatContentText(event.choices?.[0]?.delta?.content);
-    if (!delta) continue;
-    text += delta;
-    if (text.length > 120000) throw new Error("Response too large");
-    generation.onText?.(text);
+    if (delta) {
+      text += delta;
+      if (text.length > 120000) throw new Error("Response too large");
+      generation.onText?.(text);
+    }
+    if (hitLimit(event.usage, maxTokens)) throw new IncompleteAnswerError(text);
+    stop = (google ? event.candidates?.[0]?.finishReason : event.choices?.[0]?.finish_reason) || stop;
+    if (stop) {
+      complete = true;
+      // Workers AI sends its token count after the stop event.
+      if (provider !== "cloudflare") break;
+    }
   }
+  checkStop(stop, text);
   if (!text.trim()) throw new Error("Empty response");
-  if (provider === "cloudflare" && !complete) throw new Error("Invalid model output");
+  if (!complete) throw new IncompleteAnswerError(text);
   return text;
 }
 
@@ -113,7 +134,14 @@ function chatContentText(content: unknown): string {
 function isResponseFormatRejected(err: ProviderHttpError): boolean {
   if (err.status !== 400 && err.status !== 422) return false;
   const lower = err.body.toLowerCase();
-  return lower.includes("response_format") || lower.includes("json_object") || lower.includes("json mode");
+  // gpt-oss sometimes fails Groq's own JSON check with an empty answer. The prompt already asks for JSON.
+  return lower.includes("json_validate_failed") || lower.includes("response_format") || lower.includes("json_object") || lower.includes("json mode");
+}
+
+/** Vrai si le modèle refuse un réglage facultatif (réflexion, longueur). */
+function isTuningRejected(err: ProviderHttpError): boolean {
+  if (err.status !== 400 && err.status !== 422) return false;
+  return /reasoning|thinking|max_completion_tokens/i.test(err.body);
 }
 
 interface OpenAICompatibleOptions extends Generation {
@@ -128,17 +156,19 @@ interface OpenAICompatibleOptions extends Generation {
   temperature?: number;
   /** Paramètres supplémentaires propres au provider (ex. reasoning_effort). */
   extraBody?: Record<string, unknown>;
+  /** Réglages facultatifs : l'appel est refait sans eux si le modèle les refuse. */
+  tuning?: Record<string, unknown>;
   extraHeaders?: Record<string, string>;
 }
 
 /**
  * Appel Chat Completions compatible OpenAI (Groq, OpenRouter, NVIDIA, Cloudflare).
  * Demande le mode JSON ; si ce modèle refuse `response_format` (400), on refait
- * UNE fois l'appel sans : les prompts imposent déjà « JSON only » et la sortie
+ * UNE fois l'appel sans (même règle pour les réglages facultatifs) : les prompts imposent déjà « JSON only » et la sortie
  * est de toute façon extraite + validée par zod.
  */
 export async function callOpenAICompatible(opts: OpenAICompatibleOptions): Promise<string> {
-  const send = async (jsonMode: boolean): Promise<string> => {
+  const send = async (jsonMode: boolean, tuned: boolean): Promise<string> => {
     const body: Record<string, unknown> = {
       model: opts.model,
       ...(opts.onText && { stream: true }),
@@ -149,8 +179,10 @@ export async function callOpenAICompatible(opts: OpenAICompatibleOptions): Promi
       ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
       ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
       ...opts.extraBody,
+      ...(tuned ? opts.tuning : {}),
     };
 
+    const maxTokens = opts.provider === "cloudflare" ? opts.extraBody?.max_tokens as number : undefined;
     const response = await fetch(opts.url, {
       method: "POST",
       redirect: "error",
@@ -167,9 +199,11 @@ export async function callOpenAICompatible(opts: OpenAICompatibleOptions): Promi
 
     if (!response.ok) throw await toHttpError(opts.provider, opts.label, response);
 
-    if (opts.onText && response.headers.get("content-type")?.includes("text/event-stream")) return readEvents(response, opts, opts.provider);
+    if (opts.onText && response.headers.get("content-type")?.includes("text/event-stream")) return readEvents(response, opts, opts.provider, maxTokens);
     const data = await response.json();
     const content = data?.choices?.[0]?.message?.content;
+    checkStop(data?.choices?.[0]?.finish_reason, chatContentText(content));
+    if (hitLimit(data?.usage, maxTokens)) throw new IncompleteAnswerError(chatContentText(content));
     const text = opts.provider === "cloudflare" && content && typeof content === "object" && !Array.isArray(content)
       ? JSON.stringify(content) : chatContentText(content);
     if (!text) throw new Error(`${opts.label} returned an empty response.`);
@@ -177,15 +211,18 @@ export async function callOpenAICompatible(opts: OpenAICompatibleOptions): Promi
   };
 
   // Workers AI JSON mode cannot stream. The chat prompt and reply schema still apply.
-  if (opts.provider === "cloudflare" && opts.onText) return send(false);
-  try {
-    return await send(true);
-  } catch (err) {
-    if (err instanceof ProviderHttpError && isResponseFormatRejected(err)) {
-      console.warn(`[ai] ${opts.label}/${opts.model} rejected response_format, retrying without JSON mode.`);
-      return send(false);
+  let jsonMode = !opts.plain && !(opts.provider === "cloudflare" && opts.onText);
+  let tuned = !!opts.tuning;
+  while (true) {
+    try {
+      return await send(jsonMode, tuned);
+    } catch (err) {
+      if (!(err instanceof ProviderHttpError)) throw err;
+      if (jsonMode && isResponseFormatRejected(err)) jsonMode = false;
+      else if (tuned && isTuningRejected(err)) tuned = false;
+      else throw err;
+      console.warn(`[ai] ${opts.label}/${opts.model} rejected an option, retrying (json=${jsonMode}, tuned=${tuned}).`);
     }
-    throw err;
   }
 }
 
@@ -216,7 +253,18 @@ export async function callOpenRouter(
     userPrompt,
     temperature,
     extraHeaders,
+    ...(generation.effort && { tuning: { reasoning: { effort: generation.effort } } }),
   });
+}
+
+/**
+ * Groq's documented default is 1,024 output tokens, too short for a document.
+ * Small accounts have about 8,000 tokens per minute for input and output, so
+ * leave what the prompt does not use, within sensible bounds.
+ */
+function groqOutputLimit(inputChars: number, chat: boolean) {
+  const left = 7500 - Math.ceil(inputChars / 3.5);
+  return chat ? Math.min(4096, Math.max(2048, left)) : Math.min(8192, Math.max(4096, left));
 }
 
 /** Groq — API compatible OpenAI, offre gratuite. JSON mode sur tous les modèles. */
@@ -239,6 +287,12 @@ export async function callGroq(
     systemPrompt,
     userPrompt,
     temperature,
+    tuning: {
+      max_completion_tokens: groqOutputLimit(systemPrompt.length + userPrompt.length, !!generation.onText),
+      ...(generation.effort && { reasoning_effort: generation.effort }),
+      // Otherwise Qwen prints its reasoning inside plain text answers.
+      ...(model.startsWith("qwen/") && { reasoning_format: "hidden" }),
+    },
   });
 }
 
@@ -289,21 +343,21 @@ export async function callCloudflare(
     const limit = checkRateLimit("shared:workers-ai", { max: 10 });
     if (!limit.allowed) throw new ProviderHttpError("cloudflare", "Cloudflare", 429, "Rate limited", "", Math.ceil((limit.retryAfterMs ?? 60000) / 1000));
   }
-  // Workers AI streams without JSON mode. Wrap free text locally so quotes
-  // and line breaks survive the same validation path as structured replies.
-  const plain = generation.onText && generation.plainChatSystem;
-  const wrap = (text: string) => plain && !/^\s*(?:[\[{]|\x60{3})/.test(text) ? JSON.stringify({ answer: text }) : text;
-  const result = await callOpenAICompatible({
+  return callOpenAICompatible({
     ...generation, provider: "cloudflare", label: "Cloudflare",
-    onText: generation.onText && (text => generation.onText?.(wrap(text))),
     url: "https://api.cloudflare.com/client/v4/accounts/" + credentials.account + "/ai/v1/chat/completions",
-    apiKey: credentials.token, model, temperature, systemPrompt: plain || systemPrompt, userPrompt,
-    extraBody: { max_tokens: generation.onText ? 2048 : 8192 },
+    apiKey: credentials.token, model, temperature, systemPrompt, userPrompt,
+    extraBody: { max_tokens: generation.onText ? 4096 : 8192 },
   });
-  return wrap(result);
 }
 
-/** Google Gemini — generateContent REST, sortie JSON forcée. */
+/**
+ * The default level spends most of a document's time budget on hidden reasoning.
+ * Flash-Lite already uses the lowest level.
+ */
+const geminiThinking = (model: string) => model.includes("flash-lite") ? undefined : "low";
+
+/** Google Gemini — generateContent REST, sortie JSON (sauf conversation en texte simple). */
 export async function callGoogle(
   systemPrompt: string,
   userPrompt: string,
@@ -316,7 +370,8 @@ export async function callGoogle(
 
   // Clé en en-tête (pas dans l'URL) : elle ne peut pas fuiter dans un log d'URL.
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:${generation.onText ? "streamGenerateContent?alt=sse" : "generateContent"}`;
-  const response = await fetch(url, {
+  const level = geminiThinking(model);
+  const send = (thinkingLevel?: string) => fetch(url, {
     method: "POST",
     redirect: "error",
     // Un modèle qui ne répond jamais ne doit pas bloquer la requête : délai max,
@@ -328,12 +383,19 @@ export async function callGoogle(
       contents: [{ role: "user", parts: [{ text: userPrompt }] }],
       generationConfig: {
         temperature,
-        responseMimeType: "application/json",
+        ...(!generation.plain && { responseMimeType: "application/json" }),
+        ...(thinkingLevel && { thinkingConfig: { thinkingLevel } }),
       },
     }),
   });
 
-  if (!response.ok) throw await toHttpError("google", "Google", response);
+  let response = await send(level);
+  if (!response.ok) {
+    const error = await toHttpError("google", "Google", response);
+    if (!level || !isTuningRejected(error)) throw error;
+    response = await send();
+    if (!response.ok) throw await toHttpError("google", "Google", response);
+  }
 
   if (generation.onText && response.headers.get("content-type")?.includes("text/event-stream")) return readEvents(response, generation, "google");
   const data = await response.json();
@@ -343,6 +405,7 @@ export async function callGoogle(
   // Les parts « thought » (résumés de réflexion) ne font pas partie de la réponse.
   const parts: { text?: string; thought?: boolean }[] = data?.candidates?.[0]?.content?.parts ?? [];
   const text = parts.filter((p) => !p.thought).map((p) => p.text ?? "").join("");
+  checkStop(data?.candidates?.[0]?.finishReason, text);
   if (!text) throw new Error("Google returned an empty response.");
   return text;
 }
