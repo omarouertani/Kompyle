@@ -308,5 +308,11 @@ test("'Chef de projet' is not the Chef tool; 'Nice to have: …' on one line kee
   assert.ok(has(run(cv(), "Requirements:\n- Excel\nNice to have: GraphQL, Terraform").requirements, /Terraform/));
 });
 
+test("'Good …' is not 'goods-in' and 'Check …' is not 'check-in'", () => {
+  const { requirements: r } = run(cv(), "Requirements:\n- Good communication skills\n- Check deliveries every day\n- Goods-in experience");
+  assert.ok(!has(r, /^(?:good|check)$/i));
+  assert.ok(has(r, /^goods-in$/i));
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

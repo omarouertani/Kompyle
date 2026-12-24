@@ -24,6 +24,9 @@ const categoryOf = (c: KeywordCategory): RequirementCategory => (c === "technica
 /** A single word with a capital is a name ("Sage", "Notion"): spelled exactly, so "des notions de" never names a tool. */
 const isName = (form: string) => !/\s/.test(form) && /\p{Lu}/u.test(form);
 
+/** "goods-in" folds to "good" and "check-in" to "check": spelled exactly, or "Good communication" would name a warehouse skill. */
+const losesMeaning = (form: string) => /[\s-]/.test(form) && !foldPhrase(form).includes(" ");
+
 function build() {
   const packaged = defaultKeywordRegistry.map((e): TermCandidate => ({
     id: normalizeText(e.canonical),
@@ -41,7 +44,7 @@ function build() {
     return {
       id: twins[0]?.id ?? o.id,
       forms: [...new Set([...o.forms, ...twins.flatMap((t) => t.forms)])],
-      phrases: [...new Set(o.forms.filter((f) => !isName(f)).map(foldPhrase))],
+      phrases: [...new Set(o.forms.filter((f) => !isName(f) && !losesMeaning(f)).map(foldPhrase))],
       category: twins[0] && o.category === "skill" ? twins[0].category : o.category,
       ...(o.soft || twins.some((t) => t.soft) ? { soft: true } : {}),
     };
