@@ -20,8 +20,12 @@ export type RequirementImportance = "critical" | "important" | "optional";
  *                 and that quote was found verbatim in the CV.
  *  - missing    : not demonstrated anywhere in the CV.
  *  - unverified : the AI claims a match but its evidence could not be found in the CV.
+ *  - to_check   : the posting asks for it, but Kompyle cannot tell whether the CV covers it. Not scored.
  */
-export type RequirementStatus = "matched" | "partial" | "contextual" | "missing" | "unverified";
+export type RequirementStatus = "matched" | "partial" | "contextual" | "missing" | "unverified" | "to_check";
+
+/** Where a match was found: in a job, project, degree or certificate, or only in a list or summary. */
+export type ProofLevel = "proven" | "mentioned";
 
 /** How a match was established. */
 export type MatchType = "exact" | "alias" | "normalized" | "fuzzy" | "partial" | "computed" | "contextual" | "none";
@@ -59,8 +63,14 @@ export interface DeterministicRequirement {
   importance: RequirementImportance;
   /** Relative weight in the requirement coverage (importance × category). */
   weight: number;
-  status: "matched" | "partial" | "missing";
+  status: "matched" | "partial" | "missing" | "to_check";
   matchType: MatchType;
+  /** Set on matched requirements only. */
+  proof?: ProofLevel;
+  /** Human quality ("rigueur"): silence in the CV says nothing, for or against. */
+  soft?: boolean;
+  /** "React ou Vue.js": each accepted answer. One is enough. */
+  alternatives?: string[];
   cvEvidence: CvEvidence[];
   /** Line of the job posting that expresses the requirement. */
   jdEvidence: string | null;
@@ -136,6 +146,8 @@ export interface DeterministicAnalysis {
   requirementCoverage: number | null;
   /** Share of skill/keyword requirements matched, unweighted (0-100). */
   keywordCoverage: number | null;
+  /** Share of the requirements' weight that could be judged (0-100). Below the minimum, no score. */
+  readingCoverage: number | null;
   readability: ReadabilityReport;
   requirements: DeterministicRequirement[];
   experience: ExperienceInfo;
@@ -245,6 +257,8 @@ export interface HybridScores {
   requirementCoverage: number | null;
   keywordCoverage: number | null;
   readability: number | null;
+  /** Share of the requirements' weight that could be judged (0-100). */
+  readingCoverage: number | null;
 }
 
 export interface HybridATSAnalysis {

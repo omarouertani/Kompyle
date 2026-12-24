@@ -1157,6 +1157,7 @@ export default function AdaptPage() {
               onSaveApplication={saveApplicationFromAts}
               onApplicationAudit={recordApplicationAudit}
               onChecked={atsChecked.markChecked}
+              onEditCV={(cv) => profile.setCurrentCV(markUndoableChange(cv))}
               onApplyRefinedCV={(cv, destination) => {
                 // Default: a new adapted version, the original is kept (same as the
                 // Assistant). "replace" is the user's explicit choice: undoable edit.

@@ -39,7 +39,7 @@ export const applicationAuditSchema = z.object({
   score: z.number().min(0).max(100).nullable(),
   requirements: z.array(z.object({
     label: z.string().max(300),
-    status: z.enum(["matched", "partial", "contextual", "missing", "unverified"]),
+    status: z.enum(["matched", "partial", "contextual", "missing", "unverified", "to_check"]),
     postingLine: z.string().max(800).nullable().optional(),
     evidence: z.array(z.string().max(500)).max(3).optional(),
   })).max(200),

@@ -14,8 +14,15 @@ import { cn } from "@/lib/utils";
 import { OperationStatus, type OperationState } from "@/components/ui/operation-status";
 import { ModelSelect } from "@/components/ai/ModelSelect";
 import { useATSCheck } from "@/hooks/use-ats-check";
+import { useATSAnswers } from "@/hooks/use-ats-answers";
+import type { ATSComparison } from "@/lib/ats/compare";
+import { withoutProfilePhoto } from "@/lib/cv-payload";
+import { cvLanguage } from "@/lib/cv-i18n";
+import { fetchJson } from "@/lib/api-error";
+import { toast } from "sonner";
 import { DEFAULT_MODEL, useProviderNames } from "@/hooks/use-ai-provider-config";
 import { useApiKeys, useModelProvider } from "@/hooks/use-api-keys";
+import { ATSComparisonCard } from "./ATSComparisonCard";
 import { ATSResultsView } from "./ATSResultsView";
 import { ATSAdaptPanel } from "./ATSAdaptPanel";
 import { ATSAIError } from "./ATSAIError";
@@ -45,6 +52,8 @@ interface ATSCheckerProps {
   onChecked: (versionId: string | null) => void;
   /** Le panneau « Adapter ce CV » applique le CV raffiné via cette callback. */
   onApplyRefinedCV: (cv: CVData, destination: AdaptDestination) => void;
+  /** Edits the CV in place (undoable) and stays on this screen. */
+  onEditCV: (cv: CVData) => void;
   /** Opens the AI key settings (missing or rejected key). */
   onOpenKeys?: () => void;
 }
@@ -71,6 +80,7 @@ export function ATSChecker({
   onApplicationAudit,
   onChecked,
   onApplyRefinedCV,
+  onEditCV,
   onOpenKeys,
 }: ATSCheckerProps) {
   const t = useTranslations("ATS");
@@ -98,6 +108,44 @@ export function ATSChecker({
     cancel,
     reset,
   } = useATSCheck();
+
+  const { has, lacks, answer, forget } = useATSAnswers(cvData.personalInfo.name);
+  // Proofs written since the report on screen.
+  const [proofs, setProofs] = useState<{ of: typeof hybrid; ids: ReadonlySet<string> }>({ of: null, ids: new Set() });
+  const addedProofs = proofs.of === hybrid ? proofs.ids : new Set<string>();
+  // Before/after of the last change made from this screen; hidden as soon as the CV is no longer that one.
+  const [comparison, setComparison] = useState<{ result: ATSComparison; revisions: string[] } | null>(null);
+  const compareWith = async (next: CVData, text: string) => {
+    setComparison(null);
+    try {
+      const result = await fetchJson<ATSComparison>("/api/ats-compare", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jobDescription: text, before: withoutProfilePhoto(cvData), after: withoutProfilePhoto(next) }),
+      }, (v): v is ATSComparison => !!v && typeof v === "object" && Array.isArray((v as ATSComparison).gained));
+      // Saving a new version writes its language in the document.
+      setComparison({ result, revisions: [next, { ...next, language: cvLanguage(next) }].map(applicationCvRevision) });
+      return result;
+    } catch {
+      return null; // The change itself succeeded: the comparison is only a bonus.
+    }
+  };
+  const announce = (result: ATSComparison | null) => {
+    if (!result) return;
+    const { before, after, gained } = result;
+    toast(before !== null && after !== null ? t("compare_toast", { before: String(before), after: String(after) }) : t("compare_title"), {
+      description: t("compare_gained", { count: gained.length }),
+    });
+  };
+  const applyAdapted = (cv: CVData, destination: AdaptDestination) => {
+    void compareWith(cv, lastJobDescription || jobDescription).then(announce);
+    onApplyRefinedCV(cv, destination);
+  };
+  const addProofToCV = (id: string, cv: CVData) => {
+    setProofs({ of: hybrid, ids: new Set([...addedProofs, id]) });
+    onEditCV(cv);
+    void compareWith(cv, lastJobDescription);
+  };
 
   const [posting, setPosting] = useState(jobDescription);
   const [aiOptionsOpen, setAiOptionsOpen] = useState(false);
@@ -173,7 +221,8 @@ export function ATSChecker({
     const audit: ApplicationAudit = {
       checkedAt,
       cvRevision: applicationCvRevision(cvData),
-      score: result.hybrid.scores.hybrid ?? result.report?.overallScore ?? null,
+      // A withheld score stays withheld: the AI's own number does not replace it.
+      score: result.hybrid.scores.hybrid,
       requirements: result.hybrid.requirements.slice(0, 200).map((r) => ({
         label: r.name.slice(0, 300),
         status: r.status,
@@ -202,6 +251,9 @@ export function ATSChecker({
     (!!savedAudit && savedAudit.cvRevision !== applicationCvRevision(cvData)));
 
   const currentReport = !!hybrid && !isPrevious && !changedAfterAudit && status === "success";
+  // A proof added from the report makes it older than the CV, not wrong: answering goes on.
+  const answering = !!hybrid && !isPrevious && status === "success" && !adapting && lastJobDescription === posting.trim() && (!changedAfterAudit || addedProofs.size > 0);
+  const shownComparison = comparison?.revisions.includes(applicationCvRevision(cvData)) ? comparison.result : null;
   const saveApplication = (
     <Button variant="outline" size="sm" disabled={!posting.trim() || posting.trim().length > 60_000}
       onClick={() => onSaveApplication(posting.trim(), savedAudit)}>
@@ -348,6 +400,8 @@ export function ATSChecker({
                 </div>
               )}
 
+              {shownComparison && <ATSComparisonCard comparison={shownComparison} onClose={() => setComparison(null)} />}
+
               {!hybrid && status !== "error" && (
                 <div className="flex flex-col gap-4 py-2">
                   <div className="flex flex-col gap-1">
@@ -375,7 +429,7 @@ export function ATSChecker({
                       <span>{changedAfterAudit ? ta("stale_audit") : t("previous_hint")}</span>
                     </div>
                   )}
-                  <ATSResultsView report={report} hybrid={hybrid} aiError={aiError} onRetry={canRun ? runAudit : undefined} onOpenKeys={onOpenKeys}
+                  <ATSResultsView answers={{ has, lacks, onAnswer: answering ? answer : undefined, cv: cvData, added: addedProofs, onAddProof: addProofToCV, onForget: forget }} report={report} hybrid={hybrid} aiError={aiError} onRetry={canRun ? runAudit : undefined} onOpenKeys={onOpenKeys}
                     actions={currentReport && (
                     <div className="flex flex-wrap items-center gap-2 border-b border-divider pb-3">
                       <Button size="sm" onClick={() => {
@@ -401,8 +455,11 @@ export function ATSChecker({
                         report={report}
                         hybrid={hybrid}
                         versionId={cvVersionId}
-                        onApplied={onApplyRefinedCV}
+                        onApplied={applyAdapted}
                         onAdaptingChange={setAdapting}
+                        confirmed={has}
+                        denied={lacks}
+                        onToggleConfirmed={(id) => answer(id, "has")}
                         onOpenKeys={onOpenKeys}
                       />
                       </div>

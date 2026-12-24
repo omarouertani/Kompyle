@@ -15,7 +15,7 @@ export type Preferences = Record<string, string>;
 // decisions, onboarding state or unrelated keys from the same browser origin.
 const keys = new Set([
   "theme", "kompyle_ai_model", "kompyle_active_profile", "kompyle_document_visits_v1",
-  "kompyle.ats.checkedVersions", "kompyle.assistant.open", "kompyle_assistant_width",
+  "kompyle.ats.checkedVersions", "kompyle_ats_answers_v1", "kompyle.assistant.open", "kompyle_assistant_width",
   "kompyle_assistant_height", "kompyle_applications_list_width", "kompyle_library_list_width",
 ]);
 

@@ -28,7 +28,7 @@ export interface AdaptationContextInput {
 
 const MAX_ITEMS = 12;
 
-const label = (r: HybridRequirement) => `"${r.name}" (${r.importance}${r.category !== "skill" ? `, ${r.category}` : ""})`;
+const label = (r: HybridRequirement) => `${r.alternatives ? "one of " : ""}"${r.name}" (${r.importance}${r.category !== "skill" ? `, ${r.category}` : ""})`;
 const where = (r: HybridRequirement) => r.cvEvidence[0]?.location ?? "";
 
 function readabilityLine(rec: HybridRecommendation): string | null {
@@ -52,9 +52,9 @@ export function isAdaptationGap(r: HybridRequirement): r is HybridRequirement & 
 export function adaptationConstraints(reqs: HybridRequirement[], confirmedIds: ReadonlySet<string>): AdaptationConstraints {
   return {
     blocked: reqs.filter(isAdaptationGap).filter((r) => !confirmedIds.has(r.id))
-      .map(({ name, category, jdEvidence }) => ({ name, category, jdEvidence })),
+      .map(({ name, category, jdEvidence, alternatives }) => ({ name: name.slice(0, 500), category, jdEvidence, ...(alternatives ? { alternatives } : {}) })),
     allowedSkills: reqs.filter((r) => (r.category === "skill" || r.category === "keyword") &&
-      (canReword(r) || (isAdaptationGap(r) && confirmedIds.has(r.id)))).map((r) => r.name),
+      (canReword(r) || (isAdaptationGap(r) && confirmedIds.has(r.id)))).flatMap((r) => (r.alternatives ?? [r.name]).map((name) => name.slice(0, 500))),
   };
 }
 
@@ -62,7 +62,8 @@ export function buildAdaptationInstruction({ analysis, report, userInstructions 
   const reqs = analysis.requirements;
   const matched = reqs.filter((r) => r.status === "matched").slice(0, MAX_ITEMS);
   const reword = reqs.filter(canReword).slice(0, MAX_ITEMS);
-  const notDemonstrated = reqs.filter((r) => isAdaptationGap(r) && !confirmedIds.has(r.id));
+  const notDemonstrated = reqs.filter((r) => isAdaptationGap(r) && r.status !== "to_check" && !confirmedIds.has(r.id));
+  const unclear = reqs.filter((r) => r.status === "to_check" && !confirmedIds.has(r.id));
   const userConfirmed = reqs.filter((r) => isAdaptationGap(r) && confirmedIds.has(r.id));
 
   const s = analysis.scores;
@@ -104,6 +105,15 @@ export function buildAdaptationInstruction({ analysis, report, userInstructions 
         "These requirements are listed only so you know the gaps. They are NOT facts about the candidate. " +
         "Do not add them, imply them, or rename existing items to look like them.\n" +
         notDemonstrated.slice(0, MAX_ITEMS * 2).map((r) => `- ${label(r)}`).join("\n"),
+    );
+  }
+
+  if (unclear.length) {
+    out.push(
+      "## 3b. UNCLEAR — not verified, DO NOT CLAIM\n" +
+        "Nobody has checked whether the candidate meets these lines. Never state them as facts. " +
+        "If the CV already contains related facts, make those facts easier to find, in the CV's own terms.\n" +
+        unclear.slice(0, MAX_ITEMS).map((r) => `- ${label(r)}`).join("\n"),
     );
   }
 

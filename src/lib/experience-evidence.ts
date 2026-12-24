@@ -38,7 +38,7 @@ const MONTH_NAMES: Record<string, number> = {
 };
 const FULL_NAMES = Object.keys(MONTH_NAMES);
 
-const fold = (s: string) =>
+export const fold = (s: string) =>
   s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\./g, " ").replace(/\s+/g, " ").trim();
 
 /** Month index (year*12 + month, month 0-based). */

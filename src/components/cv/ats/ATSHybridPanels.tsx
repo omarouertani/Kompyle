@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
-import type { ATSEngineError, ATSReport } from "@/types/cv";
+import type { ATSEngineError, ATSReport, CVData } from "@/types/cv";
 import { KeyRound, RotateCcw } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { ErrorDetails } from "@/components/ui/error-details";
@@ -18,6 +19,7 @@ import { HYBRID_SCORING } from "@/lib/ats/config";
 import { cn } from "@/lib/utils";
 import { useFormatMonths } from "@/lib/format-duration";
 import { Dot, Empty, Panel, PanelHeader, Tag } from "./ats-ui";
+import { ATSProofForm } from "./ATSProofForm";
 import { cssVarForScore } from "./ats-utils";
 
 type T = ReturnType<typeof useTranslations<"ATS">>;
@@ -27,6 +29,20 @@ export function cssVarForRequirement(status: RequirementStatus): string {
   if (status === "partial" || status === "contextual") return "var(--ats-warning)";
   if (status === "missing") return "var(--ats-poor)";
   return "var(--muted-foreground)";
+}
+
+/** What the user said about unproven requirements, by id. An answer never edits the CV nor the score. */
+export interface RequirementAnswers {
+  has: ReadonlySet<string>;
+  lacks: ReadonlySet<string>;
+  /** Absent when the report no longer matches the CV or the posting. */
+  onAnswer?: (id: string, answer: "has" | "lacks") => void;
+  /** CV the proof is added to. */
+  cv: CVData;
+  /** Requirements the user just wrote a proof for. */
+  added: ReadonlySet<string>;
+  onAddProof: (id: string, cv: CVData) => void;
+  onForget?: () => void;
 }
 
 function requirementName(r: HybridRequirement, t: T): string {
@@ -117,6 +133,7 @@ const SCORE_ROWS = [
   { key: "ai", label: "score_ai", desc: "score_ai_desc" },
   { key: "requirementCoverage", label: "score_requirements", desc: "score_requirements_desc" },
   { key: "keywordCoverage", label: "score_keywords", desc: "score_keywords_desc" },
+  { key: "readingCoverage", label: "score_reading", desc: "score_reading_desc" },
   { key: "readability", label: "score_readability", desc: "score_readability_desc" },
 ] as const;
 
@@ -198,6 +215,7 @@ export function ATSMethodology({ analysis, report }: { analysis: HybridATSAnalys
             {t("methodology_ai_subscores")} — {t("sub_keywords")} {report.subScores.keywords} · {t("sub_skills")} {report.subScores.skills} · {t("sub_experience")} {report.subScores.experience} · {t("sub_formatting")} {report.subScores.formatting}
           </p>
         )}
+        <p className="text-xs leading-relaxed">{t("methodology_esco")}</p>
         <p className="text-xs">{t("methodology_version", { version: String(analysis.methodologyVersion) })}</p>
       </div>
     </details>
@@ -206,28 +224,40 @@ export function ATSMethodology({ analysis, report }: { analysis: HybridATSAnalys
 
 // ─── Requirements ─────────────────────────────────────────────────────────
 
-export function ATSRequirementsPanel({ analysis }: { analysis: HybridATSAnalysis }) {
+export function ATSRequirementsPanel({ analysis, answers }: { analysis: HybridATSAnalysis; answers: RequirementAnswers }) {
   const t = useTranslations("ATS");
   const reqs = analysis.requirements;
-  const missing = reqs.filter((r) => r.status === "missing" || r.status === "unverified");
+  const denied = (r: HybridRequirement) => r.status === "to_check" && answers.lacks.has(r.id);
+  const missing = reqs.filter((r) => r.status === "missing" || r.status === "unverified" || denied(r));
+  const toCheck = reqs.filter((r) => r.status === "to_check" && !denied(r));
   const partial = reqs.filter((r) => r.status === "partial" || r.status === "contextual");
   const matched = reqs.filter((r) => r.status === "matched");
+  const answered = reqs.some((r) => r.status !== "matched" && (answers.has.has(r.id) || answers.lacks.has(r.id)));
   return (
     <Panel>
       <PanelHeader title={t("requirements_title")} meta={t("requirements_meta", { matched: String(matched.length), total: String(reqs.length) })} />
       <div className="flex flex-col gap-6">
-        <RequirementGroup title={t("group_missing")} color="var(--ats-poor)" items={missing} empty={t("group_missing_empty")} />
+        <RequirementGroup title={t("group_missing")} color="var(--ats-poor)" items={missing} empty={t("group_missing_empty")} answers={answers} />
+        {toCheck.length > 0 && (
+          <RequirementGroup title={t("group_to_check")} hint={t("group_to_check_hint")} color="var(--muted-foreground)" items={toCheck} empty="" answers={answers} />
+        )}
         <RequirementGroup title={t("group_partial")} color="var(--ats-warning)" items={partial} empty={t("group_partial_empty")} />
         <RequirementGroup collapsed title={t("group_matched")} color="var(--ats-excellent)" items={matched} empty={t("group_matched_empty")} />
+        {answered && answers.onForget && (
+          <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            {t("answers_kept")}
+            <Button variant="ghost" size="sm" className="h-6 px-1.5 text-xs" onClick={answers.onForget}>{t("answers_forget")}</Button>
+          </p>
+        )}
       </div>
     </Panel>
   );
 }
 
-function RequirementGroup({ title, color, items, empty, collapsed }: { collapsed?: boolean; title: string; color: string; items: HybridRequirement[]; empty: string }) {
+function RequirementGroup({ title, hint, color, items, empty, collapsed, answers }: { collapsed?: boolean; title: string; hint?: string; answers?: RequirementAnswers; color: string; items: HybridRequirement[]; empty: string }) {
   const rows = items.length === 0 ? <Empty>{empty}</Empty> : (
     <ul className="flex flex-col divide-y divide-border rounded-lg border border-border/70">
-      {items.map(r => <RequirementRow key={r.id} r={r} />)}
+      {items.map(r => <RequirementRow key={r.id} r={r} answers={answers} />)}
     </ul>
   );
   if (collapsed && items.length) return (
@@ -245,18 +275,26 @@ function RequirementGroup({ title, color, items, empty, collapsed }: { collapsed
         {title}
         <span className="tabular-nums text-muted-foreground">{items.length}</span>
       </div>
+      {hint && <p className="text-xs leading-relaxed text-muted-foreground text-pretty">{hint}</p>}
       {rows}
     </div>
   );
 }
 
-function RequirementRow({ r }: { r: HybridRequirement }) {
+function RequirementRow({ r, answers }: { r: HybridRequirement; answers?: RequirementAnswers }) {
   const t = useTranslations("ATS");
   const formatMonths = useFormatMonths();
   const color = cssVarForRequirement(r.status);
+  // Years come from the dates of the CV: an answer cannot replace them.
+  const answerable = (r.status === "to_check" || r.status === "missing") && r.category !== "experience" && answers?.onAnswer;
+  const [proofOpen, setProofOpen] = useState(false);
+  const has = !!answers?.has.has(r.id);
+  const added = !!answers?.added.has(r.id);
+  // A diploma, licence or language is not proven by a sentence in a job.
+  const provable = !!answerable && has && !added && (r.category === "skill" || r.category === "keyword");
   return (
-    <li>
-      <details className="group">
+    <li className={answerable ? "flex flex-wrap items-start" : undefined}>
+      <details className={cn("group", answerable && "min-w-0 flex-[1_1_16rem]")}>
         <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-sm [&::-webkit-details-marker]:hidden">
           <Dot color={color} />
           <span className="font-medium text-foreground">{requirementName(r, t)}</span>
@@ -264,7 +302,9 @@ function RequirementRow({ r }: { r: HybridRequirement }) {
             <span className="text-xs font-medium text-primary group-open:hidden">{t("review_evidence")}</span>}
           <Tag color={r.importance === "critical" ? "var(--ats-poor)" : undefined}>{t(`importance_${r.importance}`)}</Tag>
           <Tag>{t(`category_${r.category}`)}</Tag>
-          <span className="ml-auto text-xs" style={{ color }}>{t(`status_req_${r.status}`)}</span>
+          {r.status === "matched" && r.proof
+            ? <span className="ml-auto text-xs" style={{ color: r.proof === "proven" ? color : "var(--ats-warning)" }} title={t(`proof_${r.proof}_hint`)}>{t(`proof_${r.proof}`)}</span>
+            : <span className="ml-auto text-xs" style={{ color }}>{t(`status_req_${r.status}`)}</span>}
         </summary>
         <div className="flex flex-col gap-2 border-t border-border/60 bg-muted/30 px-3 py-2.5 text-xs leading-relaxed">
           <p className="text-muted-foreground">
@@ -304,6 +344,23 @@ function RequirementRow({ r }: { r: HybridRequirement }) {
           {r.conflict && <p className="text-[color:var(--ats-warning)]">{t(`conflict_${r.conflict}`)}</p>}
         </div>
       </details>
+      {answerable && (
+        <div role="group" aria-label={requirementName(r, t)} className="ml-auto flex shrink-0 gap-1 px-2 py-1">
+          {(["has", "lacks"] as const).map((answer) => (
+            <Button key={answer} variant="ghost" size="sm" aria-pressed={answers[answer].has(r.id)} onClick={() => { setProofOpen(answer === "has" && !has); answerable(r.id, answer); }}
+              className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground aria-pressed:bg-muted aria-pressed:text-foreground">
+              {t(`answer_${answer}`)}
+            </Button>
+          ))}
+        </div>
+      )}
+      {provable && !proofOpen && (
+        <Button variant="ghost" size="sm" className="mb-1 ml-2 h-7 px-2 text-xs text-primary" onClick={() => setProofOpen(true)}>{t("proof_form_open")}</Button>
+      )}
+      {provable && proofOpen && answers && (
+        <ATSProofForm name={r.alternatives?.[0] ?? r.name} cv={answers.cv} onCancel={() => setProofOpen(false)} onAdd={(cv) => { setProofOpen(false); answers.onAddProof(r.id, cv); }} />
+      )}
+      {answerable && added && <p role="status" className="w-full px-3 pb-2 text-xs text-muted-foreground">{t("proof_form_added")}</p>}
     </li>
   );
 }

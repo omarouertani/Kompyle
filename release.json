@@ -33,6 +33,89 @@
   },
   "releases": [
     {
+      "version": "0.23.0",
+      "date": "2026-12-24",
+      "type": "feature",
+      "summary": {
+        "fr": "L’analyse ATS lit les offres de tous les métiers en français, anglais et allemand, compte les années par métier, vous aide à prouver une compétence et montre le score avant et après une adaptation.",
+        "en": "The ATS check reads postings for all trades in French, English and German, counts years by trade, helps you prove a skill and shows the score before and after an adaptation."
+      },
+      "features": [
+        {
+          "id": "ats-all-trades",
+          "target": "ats-tab",
+          "title": {
+            "fr": "Analyse ATS pour tous les métiers",
+            "en": "ATS check for all trades"
+          },
+          "body": {
+            "fr": "Collez une offre de soin, de comptabilité, de logistique, de bâtiment ou d’un autre métier dans <b>Analyse ATS</b>. Kompyle reconnaît les diplômes, permis, certificats, langues et compétences, et comprend les choix comme « React ou Vue ».",
+            "en": "Paste a posting for nursing, accounting, logistics, construction or any other trade in <b>ATS check</b>. Kompyle recognises diplomas, licences, certificates, languages and skills, and understands choices such as “React or Vue”."
+          }
+        },
+        {
+          "id": "ats-add-proof",
+          "target": "ats-tab",
+          "title": {
+            "fr": "De « Je l’ai » à la preuve",
+            "en": "From “I have it” to proof"
+          },
+          "body": {
+            "fr": "Répondez <b>Je l’ai</b> à une exigence, choisissez l’expérience et complétez la phrase proposée : elle est ajoutée à votre CV. Vos réponses sont gardées sur votre appareil pour les offres suivantes.",
+            "en": "Answer <b>I have it</b> to a requirement, choose the job and complete the suggested sentence: it is added to your CV. Your answers are kept on your device for the next postings."
+          }
+        },
+        {
+          "id": "ats-before-after",
+          "target": "ats-tab",
+          "title": {
+            "fr": "Score avant et après",
+            "en": "Score before and after"
+          },
+          "body": {
+            "fr": "Après une adaptation ou une preuve ajoutée, <b>Analyse ATS</b> compare les deux versions du CV sur la même offre et liste les exigences gagnées ou perdues.",
+            "en": "After an adaptation or an added proof, <b>ATS check</b> compares both versions of the CV on the same posting and lists the requirements gained or lost."
+          }
+        },
+        {
+          "id": "ats-years-by-trade",
+          "target": "ats-tab",
+          "title": {
+            "fr": "Années d’expérience par métier",
+            "en": "Years of experience by trade"
+          },
+          "body": {
+            "fr": "« 5 ans en développement web » est comparé aux postes de ce métier, même si l’intitulé dit « Développeuse full-stack ». Une spécialité comme « vente B2B » reste à confirmer.",
+            "en": "“5 years in web development” is compared with your jobs in that trade, even when the title says “Full-stack developer”. A speciality such as “B2B sales” still needs your confirmation."
+          }
+        },
+        {
+          "id": "ats-to-check",
+          "target": "ats-tab",
+          "title": {
+            "fr": "Lignes à vérifier",
+            "en": "Lines to check"
+          },
+          "body": {
+            "fr": "Les exigences que Kompyle ne peut pas juger sont listées dans <b>À vérifier</b>, hors du score. Répondez <b>Je l’ai</b> ou <b>Je ne l’ai pas</b> : l’adaptation du CV en tient compte.",
+            "en": "Requirements Kompyle cannot judge are listed under <b>To check</b>, outside the score. Answer <b>I have it</b> or <b>I don’t</b>: the CV adaptation takes it into account."
+          }
+        },
+        {
+          "id": "ats-proof",
+          "target": "ats-tab",
+          "title": {
+            "fr": "Prouvée ou seulement citée",
+            "en": "Proven or only mentioned"
+          },
+          "body": {
+            "fr": "Chaque compétence trouvée indique si une expérience la montre ou si elle est seulement citée. Montrez-la dans une expérience pour un crédit complet.",
+            "en": "Each matched skill says whether a job shows it or it is only listed. Show it in a job for full credit."
+          }
+        }
+      ]
+    },
+    {
       "version": "0.22.0",
       "date": "2026-12-23",
       "type": "feature",

@@ -188,8 +188,10 @@ async function main() {
     assert.equal(ids.size, detEn.requirements.length, "each requirement counted once");
   });
   await test("deterministic score = weighted coverage × 0.85 + readability × 0.15", () => {
-    const total = detEn.requirements.reduce((s, r) => s + r.weight, 0);
-    const earned = detEn.requirements.reduce((s, r) => s + r.weight * HYBRID_SCORING.statusCredit[r.status], 0);
+    // Since 0.23.0: a skill only listed earns 0.75, and "to check" lines are left out of the score.
+    const judged = detEn.requirements.filter((r) => r.status !== "to_check");
+    const total = judged.reduce((s, r) => s + r.weight, 0);
+    const earned = judged.reduce((s, r) => s + r.weight * (r.status === "matched" && r.proof === "mentioned" ? HYBRID_SCORING.mentionedCredit : HYBRID_SCORING.statusCredit[r.status]), 0);
     assert.equal(detEn.requirementCoverage, Math.round((earned / total) * 100));
     assert.equal(detEn.score, Math.round(detEn.requirementCoverage! * 0.85 + detEn.readability.score * 0.15));
     assert.ok(detEn.keywordCoverage !== null && detEn.keywordCoverage <= 100);
@@ -239,7 +241,9 @@ async function main() {
     const a = runDeterministicAnalysis(empty, JD_EN);
     assert.ok(a.warnings.includes("cv_empty"));
     assert.ok(a.requirements.length > 0);
-    assert.ok(a.requirements.every((r) => r.status === "missing"));
+    // Wording no lexicon knows is "to check" since 0.23.0, never "missing".
+    assert.ok(a.requirements.every((r) => r.status === "missing" || r.status === "to_check"));
+    assert.ok(a.requirements.filter((r) => r.status === "missing").length > a.requirements.length / 2);
     assert.ok((a.score ?? 0) < 30);
   });
   await test("posting without recognisable requirement: score is n/a, not invented", () => {

@@ -30,7 +30,9 @@ export const atsSubScoresSchema = z.object({
  * imbriqués (skills.items, projects.stack, experiences.bullets…) avant de
  * conclure, ce qui élimine les faux négatifs du syndrome "Lost in the Middle".
  */
-export const atsMatchedKeywordSchema = z.object({
+export const atsMatchedKeywordSchema = z.preprocess((value) =>
+  // Some models list bare terms: the keyword verifier finds the place itself, or drops the term.
+  typeof value === "string" ? { term: value, foundInSection: "CV" } : value, z.object({
   term: z.string().min(1).describe("Le mot-clé/compétence de l'offre trouvé dans le CV (forme exacte de l'offre)."),
   foundInSection: z
     .string()
@@ -38,7 +40,14 @@ export const atsMatchedKeywordSchema = z.object({
     .describe(
       "PREUVE : où exactement ce terme apparaît dans le CV. Cite le chemin précis, ex: 'skills.items (catégorie Backend)', 'projects.stack (projet X)', 'experiences.bullets (poste Y)', 'personalInfo.techLine', 'personalInfo.summary'.",
     ),
-});
+}));
+
+/** One sentence. Some models send { title, detail } instead: its texts are joined. */
+const sentenceSchema = z.preprocess((value) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const texts = Object.values(value).filter((v): v is string => typeof v === "string" && v.trim() !== "");
+  return texts.length ? texts.join(" : ") : value;
+}, z.string().min(1));
 
 export const atsReportSchema = z.object({
   overallScore: z.number().int().min(0).max(100).describe("Score ATS global du CV face à l'offre (0-100)."),
@@ -52,8 +61,8 @@ export const atsReportSchema = z.object({
     ),
   missingKeywords: z.array(z.string().min(1)).describe("Mots-clés/compétences explicitement demandés par l'offre et RÉELLEMENT ABSENTS du CV — uniquement après avoir scanné TOUTES les sections, y compris skills.items, projects.stack et experiences.bullets."),
   sectionFeedback: z.array(atsSectionFeedbackSchema).min(1).describe("Une ligne par section pertinente du CV."),
-  strengths: z.array(z.string().min(1)).describe("Points forts du candidat pour cette offre (phrases courtes)."),
-  recommendations: z.array(z.string().min(1)).describe("Actions concrètes et atomiques à appliquer au CV pour grimper en score (impératif)."),
+  strengths: z.array(sentenceSchema).describe("Points forts du candidat pour cette offre (phrases courtes)."),
+  recommendations: z.array(sentenceSchema).describe("Actions concrètes et atomiques à appliquer au CV pour grimper en score (impératif)."),
   postingPriorities: z.array(z.object({
     requirement: z.string().trim().min(1).max(160),
     importance: z.enum(["critical", "optional"]),

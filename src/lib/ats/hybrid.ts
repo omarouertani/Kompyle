@@ -1,8 +1,9 @@
 import type { ATSReport, CVData } from "@/types/cv";
 import { stripHtml } from "@/utils/strip-html";
-import { HYBRID_SCORING } from "./config";
-import { evaluateTerm, registryEntry, requirementWeight } from "./deterministic-engine";
-import { classifyJdLines, degreeLevel, LANGUAGE_NAMES, locateInPosting } from "./jd-requirements";
+import { coverageOf, HYBRID_SCORING, requirementCredit } from "./config";
+import { evaluateTerm, registryEntry, requirementWeight, runDeterministicAnalysis } from "./deterministic-engine";
+import { foldTokens } from "./fold";
+import { classifyJdLines, degreeLevel, LANGUAGE_NAMES, languageLevel, locateInPosting } from "./jd-requirements";
 import { buildCvSegments, compact, containsToken, normalizeText, verifyQuote } from "./matching";
 import type {
   AIContextualMatch,
@@ -28,6 +29,8 @@ import type {
  *  2. The AI can add credit only through a contextual match whose CV quote is
  *     found in the CV; otherwise the claim is shown as "unverified" (0 credit).
  *  3. A requirement the AI lists but the posting never mentions is dropped.
+ *     A line the deterministic engine could not judge ("to check") is settled
+ *     the same way: by a quote found in the CV, never by the AI's word alone.
  *  4. Each requirement is scored once (no keyword + skill double count).
  *  5. The AI holistic score is a bounded adjustment, never the base.
  */
@@ -51,7 +54,10 @@ function structuralId(term: string): string | null {
   if (/\d+\s*\+?\s*(?:years?|yrs?|ans|années?)/iu.test(term)) return "experience-years";
   if (degreeLevel(term)) return "education-degree";
   const n = normalizeText(term).replace(/\s*(?:\(.*\)|[abc][12])$/, "").trim();
-  for (const [lang, names] of Object.entries(LANGUAGE_NAMES)) if (names.includes(n)) return `language-${lang}`;
+  // "Anglais courant" is the language requirement, not a second one.
+  const words = n.split(/\s+/);
+  const levelled = words.length <= 3 && languageLevel(term) !== undefined;
+  for (const [lang, names] of Object.entries(LANGUAGE_NAMES)) if (names.includes(n) || (levelled && words.some((w) => names.includes(w)))) return `language-${lang}`;
   return null;
 }
 
@@ -61,24 +67,31 @@ function findRequirement(reqs: HybridRequirement[], term: string): HybridRequire
   if (structural) return reqs.find((r) => r.id === structural);
   const key = keyOf(term);
   const c = compact(term);
-  return reqs.find((r) => r.id === key || compact(r.name) === c || compact(r.id) === c);
+  return reqs.find((r) => r.id === key || compact(r.name) === c || compact(r.id) === c)
+    ?? reqs.find((r) => r.alternatives?.some((a) => compact(a) === c || keyOf(a) === key));
+}
+
+/** "Maîtrise de": a line cut before what it asks for. */
+const isCutShort = (term: string) => {
+  const words = term.trim().split(/\s+/);
+  return words.length > 1 && foldTokens(words[words.length - 1]).length === 0 && /\p{L}$/u.test(term.trim());
+};
+
+/** A whole posting line ("Maîtrise de React et TypeScript") whose requirements are all listed already. */
+function alreadySplit(reqs: HybridRequirement[], term: string, cv: CVData): boolean {
+  if (term.trim().split(/\s+/).length < 3) return false;
+  const parts = runDeterministicAnalysis(cv, `Requirements:\n- ${term}`).requirements;
+  return parts.length > 0 && parts.every((part) => reqs.some((r) => r.id === part.id));
 }
 
 function toHybrid(r: DeterministicRequirement): HybridRequirement {
   return {
     ...r,
-    confidence: r.status === "matched" ? "high" : r.status === "partial" ? "medium" : "high",
+    confidence: r.status === "to_check" ? "low" : r.status === "partial" ? "medium" : "high",
     aiOpinion: null,
     aiReasoning: null,
     conflict: null,
   };
-}
-
-function weightedCoverage(reqs: HybridRequirement[]): number | null {
-  const total = reqs.reduce((s, r) => s + r.weight, 0);
-  if (total <= 0) return null;
-  const earned = reqs.reduce((s, r) => s + r.weight * HYBRID_SCORING.statusCredit[r.status], 0);
-  return clamp((earned / total) * 100);
 }
 
 /** Requirements when the deterministic engine failed: built from the AI lists, which the keyword verifier already string-checked. */
@@ -123,9 +136,12 @@ export function buildHybridAnalysis(input: HybridInput): HybridATSAnalysis {
         ...postingPriorities.map((p) => ({ term: p.requirement, opinion: null })),
       ];
       for (const { term } of aiTerms) {
-        if (findRequirement(requirements, term) || structuralId(term)) continue;
+        if (findRequirement(requirements, term) || structuralId(term) || isCutShort(term) || alreadySplit(requirements, term, cv)) continue;
         const evaluated = evaluateTerm(term, cv, jobDescription, "ai", segments, lines);
-        if (evaluated) requirements.push(toHybrid(evaluated));
+        // The AI calling part of an unread line "missing" does not make it missing.
+        const line = evaluated?.status === "missing" ? requirements.find((r) => r.status === "to_check" && containsToken(r.name, term)) : undefined;
+        if (line) line.aiOpinion = "missing";
+        else if (evaluated) requirements.push(toHybrid(evaluated));
         else if (!conflicts.some((c) => c.requirement === term)) conflicts.push({ kind: "ai_requirement_not_in_jd", requirement: term });
       }
 
@@ -161,6 +177,8 @@ export function buildHybridAnalysis(input: HybridInput): HybridATSAnalysis {
             r.matchType = "contextual";
             r.cvEvidence = [proof];
             r.confidence = "medium";
+          } else if (r.status === "to_check") {
+            r.conflict = "ai_unverified_evidence";
           } else {
             r.status = "unverified";
             r.confidence = "low";
@@ -197,14 +215,16 @@ export function buildHybridAnalysis(input: HybridInput): HybridATSAnalysis {
     if (!conflicts.some((c) => c.requirement === t)) conflicts.push({ kind: "ai_missed_present", requirement: t });
   }
 
-  const statusRank = { missing: 0, unverified: 1, partial: 2, contextual: 3, matched: 4 } as const;
+  const statusRank = { missing: 0, unverified: 1, to_check: 2, partial: 3, contextual: 4, matched: 5 } as const;
   requirements.sort((a, b) => b.weight - a.weight || statusRank[a.status] - statusRank[b.status] || a.name.localeCompare(b.name));
 
   // ─── Scores ───
-  const requirementCoverage = weightedCoverage(requirements);
+  const { coverage: requirementCoverage, reading: readingCoverage } = coverageOf(requirements);
+  // Most of the posting could not be judged: any number would be a guess, the AI's included.
+  const withheld = det !== null && (readingCoverage === null || readingCoverage < HYBRID_SCORING.minReadingCoverage);
   const readability = det?.readability.score ?? null;
   const aiScore = ai ? clamp(ai.overallScore) : null;
-  const kw = requirements.filter((r) => r.category === "skill" || r.category === "keyword");
+  const kw = requirements.filter((r) => (r.category === "skill" || r.category === "keyword") && r.status !== "to_check");
   const keywordCoverage = det?.keywordCoverage ?? (kw.length ? clamp((kw.filter((r) => r.status === "matched").length / kw.length) * 100) : null);
 
   const w = HYBRID_SCORING.hybrid;
@@ -215,7 +235,7 @@ export function buildHybridAnalysis(input: HybridInput): HybridATSAnalysis {
   ];
   const available = parts.filter((p) => p.value !== null) as { id: ScoreComponent["id"]; weight: number; value: number }[];
   const totalWeight = available.reduce((s, p) => s + p.weight, 0);
-  const components: ScoreComponent[] = available.map((p) => {
+  const components: ScoreComponent[] = withheld ? [] : available.map((p) => {
     const weight = Math.round((p.weight / totalWeight) * 1000) / 1000;
     return { id: p.id, weight, value: p.value, contribution: Math.round(p.value * weight * 10) / 10 };
   });
@@ -256,6 +276,7 @@ export function buildHybridAnalysis(input: HybridInput): HybridATSAnalysis {
       requirementCoverage,
       keywordCoverage,
       readability,
+      readingCoverage,
     },
     components,
     caps,
@@ -300,13 +321,14 @@ function buildRecommendations(
 ): HybridRecommendation[] {
   const totalWeight = reqs.reduce((s, r) => s + r.weight, 0) || 1;
   const points = (r: HybridRequirement) =>
-    Math.round(((r.weight * (1 - HYBRID_SCORING.statusCredit[r.status])) / totalWeight) * 100 * requirementsShare * 10) / 10;
+    Math.round(((r.weight * (1 - (requirementCredit(r) ?? 1))) / totalWeight) * 100 * requirementsShare * 10) / 10;
   const priority = (r: HybridRequirement): HybridRecommendation["priority"] =>
     r.importance === "critical" ? "high" : r.importance === "important" ? "medium" : "low";
 
   const out: HybridRecommendation[] = [];
   for (const r of reqs) {
-    if (r.status === "matched") continue;
+    // "To check" lines are answered in the report itself.
+    if (r.status === "matched" || r.status === "to_check") continue;
     const evidence = r.cvEvidence[0];
     const common = {
       id: `req-${r.id}`,
