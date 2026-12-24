@@ -121,8 +121,15 @@ If you edit the document while the AI works, the result waits until you choose *
 
 Open the **ATS** view, paste the job posting and click **Run audit**.
 
-- Expand the matched group to review confirmed criteria. Each requirement shows its status (*matched*, *partial*, *contextual*, *missing*, *unverified*), its importance, the line of the posting and the exact excerpt of your CV that supports it.
-- Experience requirements (for example *3+ years with Node.js*) are compared in months against your dated roles.
+- Expand the matched group to review confirmed criteria. Each requirement shows its status (*matched*, *partial*, *contextual*, *missing*, *unverified*, *to check*), its importance, the line of the posting and the exact excerpt of your CV that supports it.
+- Kompyle reads postings for all trades in French, English and German: skills, diplomas, driving licences, safety certificates, languages and years of experience. "React, Vue or Angular" counts as one requirement: one of them is enough.
+- **To check** lists the lines Kompyle read but cannot judge from your CV. They do not count in the score. Answer *I have it* or *I don't*, there or on a missing requirement: your answers are used in this report and in the adaptation. They are kept on this device, per name on the CV, for the next postings. **Forget my answers** erases them.
+- After *I have it*, choose the job and complete the suggested sentence, then click **Add to CV**. The sentence is added as you wrote it (<kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes it). Run the audit again to update the report.
+- After an adaptation or an added proof, **Before and after** shows the local score of both versions for the same posting and the requirements gained or lost. It can differ from the hybrid score.
+- A matched skill is **Proven** when a job, project, degree or certification shows it, and **Mentioned** when it only appears in your skills, headline or summary. Mentioned skills earn 75% of the credit.
+- When less than 60% of the posting's requirements could be read, or when too few of its lines could be judged, the report gives **no score** and says why. This is common with postings that mostly describe a personality.
+- Experience requirements (for example *3+ years with Node.js*) are compared in months against your dated roles. For a trade (*5 years in web development*), a role counts when its title belongs to that trade. A speciality such as *B2B sales* must also appear in the role.
+- Close wording in a job (*organising schedules* for *managing rotas*) gives a partial match at most.
 - The summary shows the overall score and whether it is local or hybrid. Expand the score details to see the breakdown. Scores are shown separately (requirement coverage, keyword coverage, readability, overall) with how they are calculated. Missing critical requirements cap the score.
 - **Works without an AI key**: the rule-based analysis runs on its own. With a key, an AI review adds context and advice; an AI claim counts only if its quote is found in your CV.
 - From the report, mark gaps you can confirm with *I have it*, choose the destination and run the adaptation. **New version** (default) creates an adapted copy linked to the CV and keeps the original, like the assistant; **Replace this version** changes the analysed CV in place (<kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes it).
@@ -267,7 +274,7 @@ Open **Settings › Backups**, or press **Ctrl+K** (**⌘+K** on macOS) and sear
 
 ![Preview of the workspace before and after restoration](screenshots/backup.png)
 
-The archive includes active and archived profiles, favorites, CVs and tailored versions, layouts, photos, letters, signatures, revisions, applications, saved ATS reviews, history, submissions and attached files. It carries this browser’s theme, panel preferences, recent documents, checked versions and model choice when local storage is available. It excludes API keys, provider fallback consent, unsaved forms, chat sessions, logs and device settings. Re-enter your API keys after reloading.
+The archive includes active and archived profiles, favorites, CVs and tailored versions, layouts, photos, letters, signatures, revisions, applications, saved ATS reviews, history, submissions and attached files. It carries this browser’s theme, panel preferences, recent documents, checked versions, ATS answers and model choice when local storage is available. It excludes API keys, provider fallback consent, unsaved forms, chat sessions, logs and device settings. Re-enter your API keys after reloading.
 
 In self-hosted mode, your own Kompyle server prepares and validates backups. Password protection is applied in the browser after export and removed before uploading for preview. No backup is sent to an AI provider. The limit is 128 MiB before and after compression.
 

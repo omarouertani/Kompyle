@@ -271,7 +271,7 @@ async function main() {
   const retired = "mistralai/mistral-large-4-1t-a52b";
   assert.equal(providerForModel(retired), "nvidia");
   const migrated = await callWithFallback(SYS, USR, { provider: "nvidia", apiKey: "fixture", model: retired });
-  assert.equal(migrated.model, "qwen/qwen4-35b-a3b");
+  assert.equal(migrated.model, "nvidia/nemotron-3.5-lightning-30b-a3b");
   assert.equal(primaryFailure([{ reason: "timeout" }, { reason: "model_unavailable" }, { reason: "unknown" }])?.reason, "timeout");
   assert.equal(primaryFailure([{ reason: "model_unavailable" }])?.reason, "model_unavailable");
 

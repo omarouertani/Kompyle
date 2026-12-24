@@ -58,6 +58,15 @@ jobs:
           npm run ats:check
           npm run pdf-ats:check
 
+      - name: Check ATS engine (rules, benchmark, AI merge)
+        run: |
+          npm run ats:rules-check
+          npm run ats:bench
+          npm run ats:hybrid-check
+          npm run sparse-cv:check
+          npm run experience:check
+          npm run facts:check
+
       - name: Build
         run: npm run build
         env:

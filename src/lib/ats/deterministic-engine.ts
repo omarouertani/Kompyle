@@ -1,9 +1,12 @@
-import { analyzeResume, defaultKeywordRegistry, type KeywordCategory } from "@pranavraut033/ats-checker";
+import { analyzeResume } from "@pranavraut033/ats-checker";
 import { z } from "zod";
 import type { CVData } from "@/types/cv";
 import { stripHtml } from "@/utils/strip-html";
-import { currentAsOf, experienceEvidence, positionEvidence, scopedMonths } from "@/lib/experience-evidence";
-import { HYBRID_SCORING } from "./config";
+import { currentAsOf, experienceEvidence, mergedMonths, positionEvidence, scopedMonths } from "@/lib/experience-evidence";
+import { coverageOf, HYBRID_SCORING } from "./config";
+import { credentialsIn, satisfies } from "./credentials";
+import { AMBIGUOUS_FORMS, registryEntry, type TermCandidate } from "./lexicon/registry";
+import { meaningfulWords, readPosting, type FoundTerm, type Leftover } from "./requirement-lines";
 import {
   classifyJdLines,
   degreeLevel,
@@ -16,11 +19,13 @@ import {
   locateInPosting,
   matchesDegreeField,
   meetsLanguageLevel,
-  postingMentions,
   surfaceForm,
+  postingText,
   type JdLine,
 } from "./jd-requirements";
-import { buildCvSegments, compact, containsToken, excerptAround, matchTerm, normalizeText, type CvSegment } from "./matching";
+import { hasNearWord } from "./synonyms";
+import { askedTrade, tradesOfTitle } from "./trades";
+import { buildCvSegments, compact, containsToken, evidenceFrom, excerptAround, matchTerm, normalizeText, proofOf, segmentTokens, type CvSegment, type TermMatch } from "./matching";
 import type {
   CvEvidence,
   DeterministicAnalysis,
@@ -92,7 +97,7 @@ function runPackage(cv: CVData, jobDescription: string): { result: PackageResult
   try {
     const raw = analyzeResume({
       resumeText: cvToAtsText(cv),
-      jobDescription: stripHtml(jobDescription),
+      jobDescription: postingText(jobDescription),
       config: { referenceDate: new Date().toISOString().slice(0, 10) },
     });
     const parsed = packageResultSchema.safeParse(raw);
@@ -105,34 +110,14 @@ function runPackage(cv: CVData, jobDescription: string): { result: PackageResult
 
 // ─── Term discovery ───────────────────────────────────────────────────────
 
-interface TermCandidate {
-  id: string;
-  forms: string[];
-  category: RequirementCategory;
-}
+export { registryEntry };
 
-/** Short forms that are ordinary words or acronyms in CV/job vocabulary ("CV", "PR", "go", "R"). */
-const AMBIGUOUS_FORMS = new Set(["cv", "pr", "go", "r", "ap", "ar", "tf", "dl", "rl", "sem", "cro", "lean", "organization", "documentation", "creativity"]);
 /** Job-title noise the package returns as keywords. */
 const GENERIC_TERMS = new Set([
+  "check", "good",
   "engineer", "engineering", "developer", "development", "senior", "junior", "lead", "manager", "team", "experience", "years",
   "ingénieur", "développeur", "developpeur", "chef", "équipe", "expérience", "ans", "poste", "profil", "job", "role", "work",
 ]);
-
-const categoryOf = (c: KeywordCategory): RequirementCategory => (c === "technical" || c === "tool" ? "skill" : "keyword");
-
-const REGISTRY: TermCandidate[] = defaultKeywordRegistry.map((e) => ({
-  id: normalizeText(e.canonical),
-  forms: [e.canonical, ...e.aliases].filter((f) => f.length >= 2 && !AMBIGUOUS_FORMS.has(normalizeText(f))),
-  category: categoryOf(e.category),
-}));
-
-/** Registry entry whose canonical or alias equals `term` (case/punctuation-insensitive). */
-export function registryEntry(term: string): TermCandidate | null {
-  const key = compact(term);
-  if (!key) return null;
-  return REGISTRY.find((e) => e.forms.some((f) => compact(f) === key)) ?? null;
-}
 
 /** Drops each complete parenthetical qualifier without scanning the same text again. */
 function stripListQualifiers(text: string): string {
@@ -165,40 +150,25 @@ function cvSkillTokens(cv: CVData): string[] {
   ];
 }
 
-function discoverTerms(cv: CVData, jobDescription: string, pkg: PackageResult | null): TermCandidate[] {
+/**
+ * Terms outside the lexicon: skills the package extracted (its plain keywords are
+ * ordinary words and are ignored) and skills the CV declares, which covers tools
+ * no list knows ("Dapr"). They count only where the posting names them.
+ */
+function extraTerms(cv: CVData, pkg: PackageResult | null): TermCandidate[] {
   const found = new Map<string, TermCandidate>();
-  const add = (c: TermCandidate) => {
-    if (!found.has(c.id) && c.forms.length && postingMentions(jobDescription, c.forms)) found.set(c.id, c);
-  };
-  const fromTerm = (term: string, category: RequirementCategory): TermCandidate | null => {
+  for (const term of [...(pkg ? [...pkg.matchedSkills, ...pkg.missingSkills] : []), ...cvSkillTokens(cv)]) {
     const clean = term.trim();
-    if (clean.length < 2 || GENERIC_TERMS.has(normalizeText(clean)) || AMBIGUOUS_FORMS.has(normalizeText(clean))) return null;
-    if (degreeLevel(clean)) return null; // "Bac+5", "Master": evaluated as the education requirement
-    if (/^\d+$/.test(clean)) return null;
-    return registryEntry(clean) ?? { id: compact(clean), forms: [clean], category };
-  };
-
-  // 1. Package keyword registry (canonical terms + aliases).
-  for (const entry of REGISTRY) add(entry);
-  // 2. Skills the package extracted (its plain "keywords" outside the registry are
-  //    ordinary words — "office", "friendly" — and are ignored). Kept only if the posting contains them.
-  if (pkg) {
-    for (const t of [...pkg.matchedSkills, ...pkg.missingSkills]) { const c = fromTerm(t, "skill"); if (c) add(c); }
-    for (const t of [...pkg.matchedKeywords, ...pkg.missingKeywords]) { const c = registryEntry(t); if (c) add(c); }
+    const key = normalizeText(clean);
+    if (clean.length < 2 || GENERIC_TERMS.has(key) || AMBIGUOUS_FORMS.has(key)) continue;
+    // Web addresses and words glued by punctuation ("Right...even", "customer/industry").
+    if (/\.{2}|…|\.(?:com|org|net|io|ai|fr|de)(?:\/|$)|^\p{Ll}{3,}\/\p{Ll}{3,}$/u.test(clean)) continue;
+    // "Bac+5" and "Permis B" are read as a degree and a licence; an ordinary word is not a skill.
+    if (degreeLevel(clean) || credentialsIn(clean).length || /^\d+$/.test(clean) || meaningfulWords(clean).length === 0 || registryEntry(clean)) continue;
+    const id = compact(clean);
+    if (id && !found.has(id)) found.set(id, { id, forms: [clean], category: "skill" });
   }
-  // 3. Skills the CV declares that the posting also names (covers tools absent from the registry, e.g. "Dapr").
-  for (const t of cvSkillTokens(cv)) { const c = fromTerm(t, "skill"); if (c) add(c); }
-
-  // A term contained in a longer matched term ("testing" inside "unit testing") is kept only if it also appears alone.
-  const all = [...found.values()];
-  return all.filter((c) => !all.some((o) => o !== c && o.forms.some((f) => f.length > c.forms[0].length && containsToken(f, c.forms[0]) && !standaloneIn(jobDescription, c.forms[0], f))));
-}
-
-/** True when `term` appears in the posting outside of `longer`. */
-function standaloneIn(jobDescription: string, term: string, longer: string): boolean {
-  const text = stripHtml(jobDescription).normalize("NFKC");
-  const re = new RegExp(longer.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu");
-  return containsToken(text.replace(re, " "), term);
+  return [...found.values()];
 }
 
 // ─── Requirement weights ──────────────────────────────────────────────────
@@ -216,6 +186,30 @@ export function requirementWeight(importance: RequirementImportance, category: R
  * against the dated CV evidence (src/lib/experience-evidence.ts). Overall
  * career length never stands in for skill- or domain-specific experience.
  */
+/**
+ * Months spent in the trade a posting asks for. A role counts when its text names
+ * the subject, or when its title belongs to the trade ("Développeuse full-stack"
+ * for "développement web"). `elsewhere`: every role is in another known trade.
+ */
+function monthsInTrade(cv: CVData, subject: string, asOf: number) {
+  const named = scopedMonths(cv, subject, asOf);
+  const trade = askedTrade(subject);
+  if (!trade) return { ...named, possible: named.months, elsewhere: false };
+  const roles = (cv.experiences ?? []).map((e, i) => ({ position: positionEvidence(e, i, asOf), trades: tradesOfTitle(stripHtml(e.title ?? "")) }));
+  const inTrade = roles.filter((r) => r.trades.has(trade.id)).map((r) => r.position);
+  const namedIndexes = new Set(named.positions.map((p) => p.index));
+  const all = [...named.positions, ...inTrade.filter((p) => !namedIndexes.has(p.index))].sort((a, b) => a.index - b.index);
+  const months = (positions: typeof all) => mergedMonths(positions.map((p) => p.certain));
+  return {
+    // "Vente B2B": the title proves the sales part only, so these months are possible, not certain.
+    months: months(trade.qualifier ? named.positions : all),
+    possible: months(all),
+    upperMonths: mergedMonths(all.map((p) => p.plausible)),
+    positions: all,
+    elsewhere: roles.length > 0 && !all.length && roles.every((r) => r.trades.size > 0),
+  };
+}
+
 function experienceRequirements(cv: CVData, lines: JdLine[], asOf = currentAsOf()): { reqs: DeterministicRequirement[]; info: ExperienceInfo } {
   const ev = experienceEvidence(cv, asOf);
   const wanted = extractYearsRequirements(lines);
@@ -233,7 +227,7 @@ function experienceRequirements(cv: CVData, lines: JdLine[], asOf = currentAsOf(
 
   const reqs = wanted.map((w): DeterministicRequirement => {
     const required = w.years * 12;
-    const scoped = w.subject ? scopedMonths(cv, w.subject, asOf) : null;
+    const scoped = w.subject ? monthsInTrade(cv, w.subject, asOf) : null;
     const positions = scoped ? scoped.positions : ev.positions.filter((p) => p.status !== "unusable");
     const documented = scoped ? scoped.months : ev.months;
     // The candidate's own (non-contradicted) total claim may cover an overall requirement, but never proves it.
@@ -244,13 +238,16 @@ function experienceRequirements(cv: CVData, lines: JdLine[], asOf = currentAsOf(
     const state: ExperienceComparison =
       positions.length === 0 && claimed === 0 ? "no_evidence"
         : documented >= required ? "met"
+          : scoped && scoped.possible >= required ? "uncertain"
           : upper >= required ? "uncertain"
             : "short";
     const status: DeterministicRequirement["status"] =
       state === "met" ? "matched"
         : state === "uncertain" ? "partial"
           : state === "short" && documented >= required * HYBRID_SCORING.experiencePartialRatio ? "partial"
-            : "missing";
+            // No role names the subject, yet the career is long enough: only the candidate knows.
+            : state === "no_evidence" && w.subject && upper >= required && !scoped?.elsewhere ? "to_check"
+              : "missing";
     const cvEvidence: CvEvidence[] = positions.slice(0, 3).map((p) => ({
       section: "experience",
       location: `experiences (${p.title || "role"})`,
@@ -375,6 +372,72 @@ export function readabilityReport(cv: CVData, packageParseability: number | null
 
 export class DeterministicInputError extends Error {}
 
+const missing: TermMatch = { status: "missing", matchType: "none", evidence: [] };
+
+function matchCandidate(name: string, c: TermCandidate, segments: CvSegment[]): TermMatch {
+  if (/^(?:licence-|caces)/.test(c.id)) {
+    for (const seg of segments) {
+      const held = credentialsIn(seg.searchable).find((x) => satisfies(x.id, c.id));
+      if (held) return { status: "matched", matchType: "exact", evidence: [evidenceFrom(seg, held.start, held.end - held.start)] };
+    }
+    return missing;
+  }
+  return matchTerm(name, c.forms, segments, { phrases: c.phrases, related: c.related, exactOnly: c.category === "education" || c.category === "certification" });
+}
+
+const withProof = (m: TermMatch) => (m.status === "matched" ? { proof: proofOf(m.evidence) } : {});
+
+function termRequirement({ candidate, name, importance, mentions, evidence }: FoundTerm, segments: CvSegment[], source: "jd" | "ai" = "jd"): DeterministicRequirement {
+  const match = matchCandidate(name, candidate, segments);
+  // A quality nobody wrote down is not a gap: only the candidate can tell.
+  const unsaid = candidate.soft && match.status !== "matched" && source === "jd";
+  return {
+    id: candidate.id,
+    name,
+    category: candidate.category,
+    importance,
+    weight: requirementWeight(importance, candidate.category, mentions),
+    status: unsaid ? "to_check" : match.status,
+    matchType: unsaid ? "none" : match.matchType,
+    ...withProof(match),
+    ...(candidate.soft ? { soft: true } : {}),
+    cvEvidence: unsaid ? [] : match.evidence,
+    jdEvidence: evidence,
+    source,
+  };
+}
+
+/** Wording no lexicon knows: matched when the CV has the same words, otherwise left for the user to check. */
+function leftoverRequirement({ name, soft, importance, evidence }: Leftover, segments: CvSegment[]): DeterministicRequirement {
+  const words = [...new Set(meaningfulWords(name))];
+  let match: TermMatch = words.length ? matchTerm(name, [], segments, { phrases: [words.join(" ")], exactOnly: true }) : missing;
+  if (match.status !== "matched" && words.length > 1) {
+    const seg = segments.find((s) => { const keys = new Set(segmentTokens(s).map((t) => t.key)); return words.every((w) => keys.has(w)); });
+    const at = seg && segmentTokens(seg).find((t) => t.key === words[0]);
+    // "Gestion des plannings" ~ "Organisation des horaires", in one passage and never in a bare list of skills.
+    const near = seg ? undefined : segments.find((s) => { if (s.section === "skills") return false; const keys = new Set(segmentTokens(s).map((t) => t.key)); return words.every((w) => hasNearWord(w, keys)); });
+    if (near) match = { status: "partial", matchType: "partial", evidence: [evidenceFrom(near, 0, 0)] };
+    else if (seg && at) match = { status: "partial", matchType: "partial", evidence: [evidenceFrom(seg, at.start, at.end - at.start)] };
+  }
+  const unknown = match.status === "missing";
+  return {
+    id: `line-${compact(name) || normalizeText(name)}`,
+    name,
+    category: "keyword",
+    importance,
+    weight: requirementWeight(importance, "keyword"),
+    status: unknown ? "to_check" : match.status,
+    matchType: match.matchType,
+    ...(soft ? { soft } : {}),
+    ...withProof(match),
+    cvEvidence: match.evidence,
+    jdEvidence: evidence,
+    source: "jd",
+  };
+}
+
+const BEST = { matched: 3, partial: 2, to_check: 1, missing: 0 } as const;
+
 /** Evaluates one extra term (e.g. proposed by the AI) with the same rules as the engine. */
 export function evaluateTerm(
   term: string,
@@ -388,21 +451,24 @@ export function evaluateTerm(
   const forms = entry ? [...new Set([term, ...entry.forms])] : [term];
   const where = locateInPosting(forms, lines);
   if (!where) return null; // not in the posting → not a requirement
-  const name = surfaceForm(forms, jobDescription) ?? term;
-  const match = matchTerm(name, forms, segments);
-  const category = entry?.category ?? (/\s/.test(term.trim()) ? "keyword" : "skill");
-  return {
-    id: entry?.id ?? compact(term),
-    name,
-    category,
-    importance: where.importance,
-    weight: requirementWeight(where.importance, category, where.mentions),
-    status: match.status,
-    matchType: match.matchType,
-    cvEvidence: match.evidence,
-    jdEvidence: where.evidence,
-    source,
-  };
+  const candidate = entry ? { ...entry, forms } : { id: compact(term), forms, category: /\s/.test(term.trim()) ? "keyword" as const : "skill" as const };
+  return termRequirement({ candidate, name: surfaceForm(forms, jobDescription) ?? term, ...where }, segments, source);
+}
+
+/** Every requirement of the posting that is a term, a choice between terms, or an unknown line. */
+function postingRequirements(cv: CVData, lines: JdLine[], pkg: PackageResult | null, segments: CvSegment[]): { reqs: DeterministicRequirement[]; diplomaGroups: Set<number> } {
+  const posting = readPosting(lines, extraTerms(cv, pkg));
+  const reqs = posting.terms.map((t) => termRequirement(t, segments));
+  for (const g of posting.groups) {
+    const members = g.members.map((m) => termRequirement({ ...m, importance: g.importance }, segments));
+    const unknown = g.unknown.map((name) => leftoverRequirement({ name, soft: false, importance: g.importance, evidence: g.evidence }, segments));
+    const options = [...members, ...unknown];
+    const best = options.reduce((a, b) => (BEST[b.status] > BEST[a.status] || (b.status === a.status && b.proof === "proven" && a.proof !== "proven") ? b : a));
+    const alternatives = options.map((o) => o.name);
+    reqs.push({ ...best, id: options.map((o) => o.id).sort().join("|"), name: alternatives.join(" / "), alternatives, category: members[0].category, importance: g.importance, weight: requirementWeight(g.importance, members[0].category), jdEvidence: g.evidence });
+  }
+  reqs.push(...posting.leftovers.map((l) => leftoverRequirement(l, segments)));
+  return { reqs, diplomaGroups: posting.diplomaGroups };
 }
 
 export function runDeterministicAnalysis(cv: CVData, jobDescription: string): DeterministicAnalysis {
@@ -417,43 +483,38 @@ export function runDeterministicAnalysis(cv: CVData, jobDescription: string): De
   if (segments.length === 0) warnings.push("cv_empty");
   const lines = classifyJdLines(jobDescription);
 
-  const requirements: DeterministicRequirement[] = [];
-  for (const term of discoverTerms(cv, jobDescription, pkg)) {
-    const req = evaluateTerm(term.forms[0], cv, jobDescription, "jd", segments, lines);
-    if (req && !requirements.some((r) => r.id === req.id)) requirements.push({ ...req, category: term.category });
-  }
+  const { reqs, diplomaGroups } = postingRequirements(cv, lines, pkg, segments);
   // Languages are evaluated as languages, not as keywords.
   const languageWords = new Set(Object.values(LANGUAGE_NAMES).flat());
-  const termReqs = requirements.filter((r) => !languageWords.has(normalizeText(r.name)));
-  requirements.length = 0;
-  requirements.push(...termReqs);
+  const requirements = reqs.filter((r) => !languageWords.has(normalizeText(r.name)));
 
   const { reqs: expReqs, info: experience } = experienceRequirements(cv, lines);
   requirements.push(...expReqs);
-  const eduReq = educationRequirement(cv, segments, lines);
+  const eduReq = educationRequirement(cv, segments, lines.filter((l) => !diplomaGroups.has(l.group)));
   if (eduReq) requirements.push(eduReq);
   requirements.push(...languageRequirements(cv, segments, lines));
   requirements.push(...certificationRequirements(segments, lines));
 
   // Most important first, then missing before matched (what to fix first).
-  const statusRank = { missing: 0, partial: 1, matched: 2 } as const;
+  const statusRank = { missing: 0, to_check: 1, partial: 2, matched: 3 } as const;
   requirements.sort((a, b) => b.weight - a.weight || statusRank[a.status] - statusRank[b.status] || a.name.localeCompare(b.name));
 
   if (requirements.length === 0) warnings.push("no_requirements_detected");
 
   const readability = readabilityReport(cv, pkg ? pkg.breakdown.parseability : null);
-  const totalWeight = requirements.reduce((s, r) => s + r.weight, 0);
-  const earned = requirements.reduce((s, r) => s + r.weight * HYBRID_SCORING.statusCredit[r.status], 0);
-  const requirementCoverage = totalWeight > 0 ? clamp((earned / totalWeight) * 100) : null;
-  const kw = requirements.filter((r) => r.category === "skill" || r.category === "keyword");
+  const { coverage: requirementCoverage, reading: readingCoverage } = coverageOf(requirements);
+  const understood = readingCoverage !== null && readingCoverage >= HYBRID_SCORING.minReadingCoverage;
+  if (requirements.length && !understood) warnings.push("posting_poorly_read");
+  const kw = requirements.filter((r) => (r.category === "skill" || r.category === "keyword") && r.status !== "to_check");
   const keywordCoverage = kw.length ? clamp((kw.filter((r) => r.status === "matched").length / kw.length) * 100) : null;
   const d = HYBRID_SCORING.deterministic;
-  const score = requirementCoverage === null ? null : clamp(requirementCoverage * d.requirements + readability.score * d.readability);
+  const score = requirementCoverage === null || !understood ? null : clamp(requirementCoverage * d.requirements + readability.score * d.readability);
 
   return {
     score,
     requirementCoverage,
     keywordCoverage,
+    readingCoverage,
     readability,
     requirements,
     experience,

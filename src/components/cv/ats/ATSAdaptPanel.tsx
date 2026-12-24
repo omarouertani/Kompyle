@@ -36,6 +36,11 @@ interface ATSAdaptPanelProps {
   onApplied: (refinedCV: CVData, destination: AdaptDestination) => void;
   /** Remonte l'état « adaptation en cours » pour piloter l'overlay de progression. */
   onAdaptingChange?: (adapting: boolean) => void;
+  /** Requirements the user says they meet, shared with the report's "to check" lines. */
+  confirmed: ReadonlySet<string>;
+  /** Requirements the user says they do not meet: never offered here. */
+  denied: ReadonlySet<string>;
+  onToggleConfirmed: (id: string) => void;
 }
 
 /** "copy": new adapted version, the original is kept (as the Assistant does). "replace": explicit choice. */
@@ -56,7 +61,7 @@ const isRefineResponse = (v: unknown): v is { refinedCV: CVData } =>
  * created and the original kept, like the Assistant; "replace" updates the audited
  * version in place (auto-save on the same row, undoable with Ctrl+Z).
  */
-export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionId, onApplied, onAdaptingChange, onOpenKeys }: ATSAdaptPanelProps) {
+export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionId, onApplied, onAdaptingChange, onOpenKeys, confirmed, denied, onToggleConfirmed }: ATSAdaptPanelProps) {
   const t = useTranslations("ATS");
   const tOp = useTranslations("Operation");
   const tErr = useTranslations("AIErrors");
@@ -67,7 +72,6 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
   const provider: AIProvider = useModelProvider(model);
   const apiKey = keys[provider];
   const [extra, setExtra] = useState("");
-  const [confirmed, setConfirmed] = useState<ReadonlySet<string>>(() => new Set());
   const [status, setStatus] = useState<AdaptStatus>("idle");
   const [error, setError] = useState<ApiError | null>(null);
   // Annulation de l'adaptation ATS en cours.
@@ -87,18 +91,12 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
   }, [cvData]);
   const [held, setHeld] = useState<CVData | null>(null);
 
-  const gaps = hybrid.requirements.filter(isAdaptationGap);
+  const gaps = hybrid.requirements.filter((r) => isAdaptationGap(r) && !denied.has(r.id));
   const counts = {
     matched: hybrid.requirements.filter((r) => r.status === "matched").length,
     reword: hybrid.requirements.filter(canReword).length,
     gaps: gaps.filter((r) => !confirmed.has(r.id)).length,
   };
-  const toggleGap = (id: string) => setConfirmed((previous) => {
-    const next = new Set(previous);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    return next;
-  });
 
   const submit = useCallback(async () => {
     if (!apiKey || !apiKey.trim()) {
@@ -239,7 +237,7 @@ export function ATSAdaptPanel({ cvData, jobDescription, report, hybrid, versionI
                   type="button"
                   disabled={status === "loading"}
                   aria-pressed={confirmed.has(r.id)}
-                  onClick={() => toggleGap(r.id)}
+                  onClick={() => onToggleConfirmed(r.id)}
                   className="rounded-md border border-dashed border-[color-mix(in_oklab,var(--ats-poor)_45%,transparent)] px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted aria-pressed:border-solid aria-pressed:bg-muted disabled:opacity-60"
                 >
                   {r.name}

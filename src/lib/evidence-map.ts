@@ -31,6 +31,7 @@ function kindOf(r: DeterministicRequirement): EvidenceKind {
   }
   if (r.status === "matched") return r.matchType === "fuzzy" ? "transferable" : "direct";
   if (r.status === "partial") return "transferable";
+  if (r.status === "to_check") return "unknown";
   return "missing";
 }
 
@@ -62,7 +63,7 @@ export function evidenceMapPromptBlock(cv: CVData, jobDescription: string): stri
   const mandatory = reqs.filter((r) => r.mandatory).slice(0, LIMIT);
   const preferred = reqs.filter((r) => !r.mandatory).slice(0, Math.max(4, LIMIT - mandatory.length));
   return `## REQUIREMENT EVIDENCE MAP (computed from the posting and the CV — posting requirements are NOT candidate facts)
-Legend: DIRECT = the CV states it · TRANSFERABLE = related CV evidence, present it honestly as such · MISSING = not in the CV, never claim it · UNKNOWN = the CV cannot prove or disprove it (e.g. imprecise dates), do not assert it.
+Legend: DIRECT = the CV states it · TRANSFERABLE = related CV evidence, present it honestly as such · MISSING = not in the CV, never claim it · UNKNOWN = the CV cannot prove or disprove it (e.g. imprecise dates, or a line nobody could check), do not assert it.
 - Mandatory:
 ${mandatory.map(line).join("\n") || "  - (none detected)"}
 - Preferred:

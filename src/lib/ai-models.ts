@@ -45,8 +45,9 @@ export const MODELS_BY_PROVIDER: Record<AIProvider, OpenRouterModel[]> = {
     { model: "openrouter/free", name: "OpenRouter Auto" },
   ],
   nvidia: [
-    { model: "qwen/qwen4-35b-a3b", name: "Qwen4 35B A3B" },
+    // Qwen4 gave no answer to seven requests on 2026-12-24; Lightning answered in about 30 s.
     { model: "nvidia/nemotron-3.5-lightning-30b-a3b", name: "Nemotron 3.5 Lightning 30B" },
+    { model: "qwen/qwen4-35b-a3b", name: "Qwen4 35B A3B" },
     { model: "nvidia/nemotron-3.5-super-vl-120b-a12b", name: "Nemotron 3.5 Super 120B" },
     { model: "z-ai/glm-5.3-flash", name: "GLM 5.3 Flash" },
     { model: "moonshotai/kimi-k3.1-pro", name: "Kimi K3.1 Pro" },
